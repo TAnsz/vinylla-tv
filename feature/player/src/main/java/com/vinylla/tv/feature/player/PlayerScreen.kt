@@ -95,6 +95,15 @@ fun PlayerScreen(
                     modifier = Modifier.size(360.dp),
                     shape = RoundedCornerShape(GlassTokens.RadiusCard),
                     focusStyle = FocusStyle.BORDER,
+                    backdrop = {
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.linearGradient(
+                                    listOf(GlassTokens.FocusGlow.copy(alpha = 0.35f), GlassTokens.BackgroundElevated),
+                                ),
+                            ),
+                        )
+                    },
                 ) {
                     Box(
                         modifier = Modifier
@@ -153,6 +162,15 @@ fun PlayerScreen(
                     .clickable { },
                 focused = lyricsFocused,
                 focusStyle = FocusStyle.INSET,
+                backdrop = {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(
+                                listOf(GlassTokens.FocusGlow.copy(alpha = 0.15f), GlassTokens.BackgroundElevated),
+                            ),
+                        ),
+                    )
+                },
             ) {
                 Text(
                     text = state.lyricsHint,
@@ -187,6 +205,15 @@ fun PlayerScreen(
                     .clickable { },
                 focused = progressFocused,
                 focusStyle = FocusStyle.INSET,
+                backdrop = {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(
+                                listOf(GlassTokens.FocusGlow.copy(alpha = 0.12f), GlassTokens.BackgroundElevated),
+                            ),
+                        ),
+                    )
+                },
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -295,9 +322,17 @@ private fun PlayerControl(
             }
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = interaction, indication = null) { onClick() },
-        // 三态复用 designsystem：有焦点或按下都画描边
         focused = focused || pressed,
         focusStyle = FocusStyle.BORDER,
+        backdrop = {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        listOf(GlassTokens.FocusGlow.copy(alpha = 0.16f), GlassTokens.BackgroundElevated),
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

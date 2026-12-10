@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,7 @@ fun GlassListRow(
     leading: (@Composable BoxScope.() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
     focusStyle: FocusStyle = FocusStyle.INSET,
+    backdrop: (@Composable () -> Unit)? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
 ) {
@@ -100,6 +102,13 @@ fun GlassListRow(
         focused = focused,
         focusStyle = focusStyle,
         contentPadding = GlassTokens.SpaceM,
+        backdrop = backdrop ?: {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(GlassTokens.FocusGlow.copy(alpha = 0.18f), GlassTokens.BackgroundElevated)),
+                ),
+            )
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -176,6 +185,7 @@ fun GlassTrackRow(
             )
         },
         onFocused = onFocused,
+        backdrop = backdrop,
         onClick = onClick,
     )
 }
