@@ -7,6 +7,7 @@ import android.util.Log
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.JSFunction
+import com.whl.quickjs.wrapper.JSObject
 import com.whl.quickjs.wrapper.QuickJSContext
 import com.whl.quickjs.wrapper.QuickJSException
 import com.vinylla.tv.source.SourceEngine
@@ -143,9 +144,12 @@ class QuickJSSourceEngine : SourceEngine {
                     }
                     is Number -> deferred.complete(MusicUrlResult(code = 200, message = result.toString()))
                     null -> { /* Promise 路径，等 bridge */ }
-                    else -> {
-                        val obj = ctx.stringify(result as Any)
+                    is JSObject -> {
+                        val obj = ctx.stringify(result)
                         deferred.complete(parseMusicUrlResult(obj))
+                    }
+                    else -> {
+                        deferred.complete(MusicUrlResult(code = -1, message = "脚本返回了不支持的类型: ${result?.javaClass?.simpleName}"))
                     }
                 }
             } catch (e: Throwable) {

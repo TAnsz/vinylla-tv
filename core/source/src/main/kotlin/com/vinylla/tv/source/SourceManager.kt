@@ -61,7 +61,7 @@ class SourceManager private constructor(private val context: Context) {
 
     /** 启用/停用音源。 */
     suspend fun setEnabled(id: String, enabled: Boolean) = mutex.withLock {
-        _sources.update { list => list.map { if (it.id == id) it.copy(enabled = enabled) else it } }
+        _sources.update { list -> list.map { if (it.id == id) it.copy(enabled = enabled) else it } }
         store.save(_sources.value)
     }
 
@@ -69,7 +69,7 @@ class SourceManager private constructor(private val context: Context) {
     suspend fun remove(id: String) = mutex.withLock {
         engines.remove(id)?.destroy()
         File(context.filesDir, "sources/$id.js").delete()
-        _sources.update { list => list.filter { it.id != id } }
+        _sources.update { list -> list.filter { it.id != id } }
         store.save(_sources.value)
     }
 
@@ -82,7 +82,7 @@ class SourceManager private constructor(private val context: Context) {
         return mutex.withLock {
             engines.remove(id)?.destroy()
             val result = checkEngine(id, file, file.readText(), info.name)
-            _sources.update { list => list.map { if (it.id == id) it.copy(checkResult = result) else it } }
+            _sources.update { list -> list.map { if (it.id == id) it.copy(checkResult = result) else it } }
             store.save(_sources.value)
             result
         }
