@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,6 +16,32 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+
+        // One universal APK carrying both ABIs: the dev phone is arm64-v8a,
+        // the Mi TV is armeabi-v7a only. No splits on purpose.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    // Release signing material is never stored in the repo. CI injects it as
+    // environment variables (GitHub Actions secrets). When they are absent the
+    // release APK is simply produced unsigned instead of failing the build.
+    signingConfigs {
+        val keystoreBase64 = System.getenv("VINYLLA_KEYSTORE_BASE64").orEmpty()
+        if (keystoreBase64.isNotBlank()) {
+            create("release") {
+                val keystoreFile =
+                    project.layout.buildDirectory.file("signing/release.jks").get().asFile
+                keystoreFile.parentFile?.mkdirs()
+                keystoreFile.writeBytes(Base64.getMimeDecoder().decode(keystoreBase64))
+                storeFile = keystoreFile
+                storePassword = System.getenv("VINYLLA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VINYLLA_KEY_ALIAS") ?: "vinylla"
+                keyPassword = System.getenv("VINYLLA_KEY_PASSWORD")
+                    ?: System.getenv("VINYLLA_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -27,6 +55,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

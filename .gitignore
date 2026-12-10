@@ -28,3 +28,10 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local artifact drop folder (CI downloads, screenshots, logcat dumps)
+build-out/
+
+# LX music source scripts must never enter the repository (see docs/PLAN.md)
+_lxsrc/
+*.lxmc

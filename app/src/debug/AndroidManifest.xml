@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Debug-only overrides, so the same APK installs and shows up on a
+         plain phone during development. The release build keeps the TV-only
+         setup from src/main: leanback required + LEANBACK_LAUNCHER only. -->
+
+    <!-- Phones do not declare android.software.leanback; a required feature
+         would keep the launcher icon off the phone. -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false"
+        tools:replace="android:required" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            tools:node="merge">
+            <!-- Added next to the LEANBACK_LAUNCHER filter from src/main. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
