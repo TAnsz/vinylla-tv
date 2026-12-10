@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,8 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
+import com.vinylla.tv.designsystem.rememberGlassQualityPolicy
 import com.vinylla.tv.ui.theme.VinyllaTheme
 import com.vinylla.tv.feature.settings.SettingsScreen
 
@@ -37,8 +40,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             VinyllaTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    AppRoot()
+                // 全局玻璃档位：按机型能力一次决定，只降不升，全程沿用。
+                val glassPolicy = rememberGlassQualityPolicy(this)
+                CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        AppRoot()
+                    }
                 }
             }
         }
