@@ -171,6 +171,12 @@ private fun PlayAllButton(
             .clickable { onClick() },
         shape = RoundedCornerShape(GlassTokens.RadiusPill),
         focused = focused,
+        backdrop = Brush.verticalGradient(
+            colors = listOf(
+                GlassTokens.FocusGlow.copy(alpha = 0.22f),
+                GlassTokens.BackgroundElevated,
+            ),
+        ),
         contentPadding = GlassTokens.SpaceM,
     ) {
         Box(
@@ -202,6 +208,12 @@ private fun PlaylistTrackRow(
             .clickable { onClick() },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         focused = focused,
+        backdrop = Brush.verticalGradient(
+            colors = listOf(
+                GlassTokens.FocusGlow.copy(alpha = 0.14f),
+                GlassTokens.BackgroundElevated,
+            ),
+        ),
         contentPadding = GlassTokens.SpaceM,
     ) {
         Row(
