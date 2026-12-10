@@ -104,6 +104,9 @@ class QuickJSSourceEngine : SourceEngine {
                         }
                     }, INIT_WAIT_MS)
                 }
+                // 顶层执行阶段已拿到脚本自带错误（throw / inited 带 error）：立即透出，
+                // 不等 3 秒兜底，也不被「未注册」文案覆盖。
+                loadError?.let { onError(it) }
             } catch (e: Throwable) {
                 // 脚本自身错误原样透出
                 val msg = e.message ?: e.javaClass.simpleName
@@ -237,14 +240,32 @@ class QuickJSSourceEngine : SourceEngine {
             }
             bytes
         })
+        // preload 的 utils.buffer.from(x, 'base64') 需要：b64 → 字节数组
+        global.setProperty("__lx_native_call__utils_b642buf", JSCallFunction { args ->
+            try {
+                val s = args[0] as? String ?: return@JSCallFunction "[]"
+                Base64.decode(s, Base64.DEFAULT).joinToString(",", "[", "]") { it.toString() }
+            } catch (e: Exception) { "[]" }
+        })
     }
 
     private fun handleNativeCall(ctx: QuickJSContext, action: String, data: String) {
         when (action) {
-            // 脚本 → 宿主：inited 注册
+            // 脚本 → 宿主：inited 注册。
+            // 注意：脚本可能在 send('inited') 之前就先发了自己的提示
+            // （六音/野草被远程关停时是 send('inited') 前 throw 或 send 带 error 字段），
+            // 这类文案必须原样存进 loadError 透出，不能被「未注册」兜底文案覆盖。
             "inited" -> {
                 try {
                     val json = JSONObject(data)
+                    // 脚本自带错误提示（如「当前版本音源已关闭…」）：原样记录
+                    val scriptError = json.optString("error", "").ifEmpty { null }
+                        ?: json.optString("message", "").ifEmpty { null }
+                    if (scriptError != null) {
+                        loadError = scriptError
+                        emitLog("error", scriptError)
+                        return
+                    }
                     val sources = json.optJSONObject("sources")
                     val registered = sources?.let { s ->
                         buildList {
