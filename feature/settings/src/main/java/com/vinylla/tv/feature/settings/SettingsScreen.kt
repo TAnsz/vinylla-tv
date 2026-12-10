@@ -2,10 +2,10 @@ package com.vinylla.tv.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusStyle
@@ -46,8 +50,8 @@ import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
+import com.vinylla.tv.source.SourceInfo
 import com.vinylla.tv.source.SourceManager
-import com.vinylla.tv.source.model.SourceInfo
 import kotlinx.coroutines.launch
 
 /**
@@ -56,6 +60,11 @@ import kotlinx.coroutines.launch
  * 遥控器导航：进入时焦点落在第一行音源（或「从本地导入」按钮）；
  * D-pad 上下在行间移动；焦点行内左右切启用/停用开关；回车点「自检」/「导入」。
  * 焦点表现：描边 + 缩放 + 亮度一起上。
+ *
+ * 反馈：import 失败原因原文（SourceManager.lastImportError）与导入成功提示
+ * 显示在标题下方横幅；横幅可聚焦（确认为「知道了」，或按返回键逐级退出），
+ * 长文本限高 + 竖向滚动，焦点可达、不被截断。
+ * 自检失败原因原文由行内 checkResult 直接展示。
  */
 @Composable
 fun SettingsScreen(
@@ -66,21 +75,44 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val sourceManager = remember { SourceManager.get(context) }
     val sources by sourceManager.sources.collectAsState()
+    val lastImportError by sourceManager.lastImportError.collectAsState()
+
+    // 横幅内容：null=不显示；失败原文优先，其次最近一次导入成功提示。
+    var importSuccessText by remember { mutableStateOf<String?>(null) }
+    var bannerFocused by remember { mutableStateOf(false) }
+    // 失败原因没有 clear 接口（契约只有 StateFlow），用界面本地「已确认」标记隐藏：
+    // 记下已确认的那条原文，新错误（原文不同）会重新弹出。
+    var bannerDismissedError by remember { mutableStateOf<String?>(null) }
+    val bannerText = when {
+        lastImportError != null && lastImportError != bannerDismissedError -> lastImportError
+        else -> importSuccessText
+    }
+    val bannerIsError = bannerText != null && bannerText == lastImportError
 
     val policy = remember {
         DefaultGlassQualityPolicy(GlassCapabilities.recommendedLevel(context))
     }
 
-    // 每行的操作提示，暂存一次自检失败时的 errorMessage 原文由行内直接展示。
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            scope.launch { sourceManager.import(uri) }
+            scope.launch {
+                val result = sourceManager.import(uri)
+                result.onSuccess { info ->
+                    importSuccessText = "导入成功：${info.name}"
+                }
+            }
         }
     }
 
+    // 失败原因点「知道了」只在本界面隐藏（记下已确认的原文）；成功提示直接清空。
+    val dismissBanner = {
+        if (bannerIsError) bannerDismissedError = lastImportError else importSuccessText = null
+    }
+
     val firstFocus = remember { FocusRequester() }
+    val bannerFocus = remember { FocusRequester() }
 
     CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
         Column(
@@ -103,19 +135,36 @@ fun SettingsScreen(
                 subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
             )
 
+            bannerText?.let { text ->
+                MessageBanner(
+                    text = text,
+                    isError = bannerIsError,
+                    focusRequester = bannerFocus,
+                    focused = bannerFocused,
+                    onFocusChanged = { bannerFocused = it },
+                    onDismiss = dismissBanner,
+                )
+            }
+
             if (sources.isEmpty()) {
                 GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                ) {
                     sources.forEachIndexed { index, info ->
                         SourceRow(
                             info = info,
-                            focusRequester = if (index == 0) firstFocus else null,
+                            focusRequester = if (index == 0 && bannerText == null) firstFocus else null,
                             onToggle = { enabled ->
                                 scope.launch { sourceManager.setEnabled(info.id, enabled) }
                             },
                             onCheck = {
-                                scope.launch { sourceManager.check(info.id) }
+                                // 结果写回 SourceInfo.checkResult，行内直接展示原文，无需额外处理。
+                                sourceManager.check(info.id)
                             },
                             onRemove = {
                                 scope.launch { sourceManager.remove(info.id) }
@@ -128,7 +177,7 @@ fun SettingsScreen(
             Spacer(Modifier.weight(1f))
 
             ImportButton(
-                focusRequester = if (sources.isEmpty()) firstFocus else null,
+                focusRequester = if (sources.isEmpty() && bannerText == null) firstFocus else null,
                 onClick = {
                     importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
                 },
@@ -137,6 +186,79 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
+    LaunchedEffect(bannerText) {
+        // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
+        if (bannerIsError) bannerFocus.requestFocus()
+    }
+}
+
+/**
+ * 消息横幅：导入失败原文或导入成功提示。
+ * 长文本（脚本报错可能几百字）限最大高度、可竖向滚动；可聚焦，
+ * 确定键 =「知道了」清除；错误横幅有醒目配色。
+ */
+@Composable
+private fun MessageBanner(
+    text: String,
+    isError: Boolean,
+    focusRequester: FocusRequester?,
+    focused: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.02f else 1f,
+        animationSpec = tween(GlassTokens.MotionMillis),
+        label = "bannerScale",
+    )
+    val scroll = rememberScrollState()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { onFocusChanged(it.isFocused) }
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.DirectionCenter) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(onClick = onDismiss),
+    ) {
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            focused = focused,
+            focusStyle = FocusStyle.BORDER,
+            contentPadding = GlassTokens.SpaceM,
+        ) {
+            Column {
+                Text(
+                    text = if (isError) "导入失败" else "提示",
+                    style = GlassTokens.TypeBody,
+                    color = if (isError) GlassTokens.OnGlass else GlassTokens.OnGlass,
+                )
+                Text(
+                    text = text,
+                    style = GlassTokens.TypeCaption,
+                    color = GlassTokens.OnGlassMuted,
+                    modifier = Modifier
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(scroll)
+                        .padding(top = GlassTokens.SpaceXs),
+                )
+                Text(
+                    text = "确定键 · 知道了",
+                    style = GlassTokens.TypeCaption,
+                    color = GlassTokens.OnGlassMuted,
+                    modifier = Modifier.padding(top = GlassTokens.SpaceXs),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -234,6 +356,9 @@ private fun SourceRow(
                         },
                         style = GlassTokens.TypeCaption,
                         color = if (result.ok) GlassTokens.OnGlass else GlassTokens.OnGlassMuted,
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
                     )
                 }
 
