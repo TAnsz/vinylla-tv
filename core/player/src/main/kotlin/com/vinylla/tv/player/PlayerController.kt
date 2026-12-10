@@ -156,7 +156,7 @@ class PlayerController private constructor(
                 track = track,
                 positionMs = 0,
                 bufferedMs = 0,
-                durationMs = track.durationMs,
+                durationMs = 0, // lx 的 interval 是格式化字符串，时长以播放器解析结果为准
                 isPrepared = false,
                 isPlaying = false,
                 error = null,
@@ -169,12 +169,12 @@ class PlayerController private constructor(
 
     private fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
         .setUri(url)
-        .setMediaId(id)
+        .setMediaId(lxId)
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
+                .setTitle(name)
+                .setArtist(singer)
+                .setAlbumTitle(albumName)
                 .setIsPlayable(true)
                 .build(),
         )

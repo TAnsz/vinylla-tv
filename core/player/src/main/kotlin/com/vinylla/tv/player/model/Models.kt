@@ -1,15 +1,75 @@
 package com.vinylla.tv.player.model
 
-/** 播放曲目元数据：feature 层构造，控制器消费。不含任何 Media3 类型。 */
+/**
+ * 音质条目：对齐 lx-music-mobile src/types/music.d.ts 的 MusicQualityType。
+ * 例：{"type": "128k", "size": "3.56M"}
+ */
+data class MusicQuality(
+    /** 128k / 320k / flac / flac24bit / ape 等 */
+    val type: String,
+    /** 体积字符串，如 "3.56M"；未知为 null */
+    val size: String? = null,
+)
+
+/**
+ * 播放曲目元数据：字段直译 lx-music-mobile 的 musicInfo（旧版 SDK 输出格式，
+ * 见参考树 src/utils/index.ts toNewMusicInfo 的入参一侧），不自创字段名。
+ * feature 层构造，控制器消费；不含任何 Media3 类型。
+ */
 data class Track(
-    val id: String,
-    val url: String,
-    val title: String = "",
-    val artist: String = "",
-    val album: String = "",
-    val durationMs: Long = 0,
-    /** 音源常要求特定 UA / Referer / 自定义头，逐曲携带。 */
+    /** 歌曲ID（旧版 songmid；mg 源为 copyrightId，local 为文件路径） */
+    val songmid: String,
+    /** 歌曲名 */
+    val name: String = "",
+    /** 艺术家名 */
+    val singer: String = "",
+    /** 源：kw / kg / wy / tx / mg / local */
+    val source: String = "",
+    /** 格式化时长，例 "03:55"；未知为 null */
+    val interval: String? = null,
+    /** 专辑名称 */
+    val albumName: String = "",
+    /** 专辑ID；未知为 null */
+    val albumId: String? = null,
+    /** 歌曲图片链接 */
+    val img: String = "",
+    /** 各音质条目列表（MusicQualityType[]） */
+    val types: List<MusicQuality> = emptyList(),
+    /** 音质 → 可用 URL（musicUrl 解析结果逐音质填充） */
+    val typeUrl: Map<String, String> = emptyMap(),
+    /** kg 源歌曲 hash */
+    val hash: String? = null,
+    /** tx 源 strMediaMid */
+    val strMediaMid: String? = null,
+    /** mg 源 copyrightId（与 songmid 同源，保留字段对齐 lx） */
+    val copyrightId: String? = null,
+    /** mg 源歌词链接 */
+    val lrcUrl: String? = null,
+
+    // ---- 以下为 VinyllaTV 播放链路自有字段（lx 无对应，播放/请求用） ----
+
+    /** 播放地址（musicUrl 解析结果；为空表示尚未解析） */
+    val url: String = "",
+    /** 音源常要求特定 UA / Referer / 自定义头，逐曲携带 */
     val headers: Map<String, String> = emptyMap(),
+) {
+    /** lx 新格式 id：`${source}_${songmid}`（kg 源为 `songmid_hash`），对齐 toNewMusicInfo。 */
+    val lxId: String
+        get() = if (source == "kg" && hash != null) "${songmid}_$hash" else "${source}_$songmid"
+
+    /** 首选播放音质：优先 flac24bit > flac > 320k > 128k > typeUrl 里任意一个。 */
+    val preferredType: String
+        get() = listOf("flac24bit", "flac", "320k", "128k").firstOrNull { typeUrl.containsKey(it) }
+            ?: typeUrl.keys.firstOrNull() ?: ""
+}
+
+/** 歌词信息：对齐 lx-music-mobile LyricInfo。 */
+data class LyricInfo(
+    val lyric: String,
+    val tlyric: String? = null,
+    val rlyric: String? = null,
+    /** LX 逐字歌词 */
+    val lxlyric: String? = null,
 )
 
 /** 播放器状态：由控制器经 StateFlow 暴露，feature 层只读。 */
@@ -26,6 +86,9 @@ data class PlayerState(
 )
 
 enum class PlaybackState { Idle, Loading, Playing, Paused, Buffering, Error, Stopped }
+
+/** 播放模式：对齐 lx-music-mobile 的播放模式集合（顺序/随机/单曲/收集）。 */
+enum class PlayMode { Order, Shuffle, Single, Collect }
 
 enum class ErrorKind { None, Network, Decode, Http4xx, Http5xx, Cancelled, Unknown }
 
