@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -23,6 +26,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.ui.theme.VinyllaTheme
+import com.vinylla.tv.feature.settings.SettingsScreen
 
 /**
  * M0 骨架：验证 Compose for TV 能在设备上跑起来、遥控器焦点可移动。
@@ -34,7 +38,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             VinyllaTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    SkeletonScreen()
+                    AppRoot()
                 }
             }
         }
@@ -42,7 +46,17 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SkeletonScreen() {
+private fun AppRoot() {
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) {
+        SettingsScreen(onBack = { showSettings = false })
+    } else {
+        SkeletonScreen(onOpenSettings = { showSettings = true })
+    }
+}
+
+@Composable
+private fun SkeletonScreen(onOpenSettings: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
     Column(
         modifier = Modifier
@@ -65,16 +79,16 @@ private fun SkeletonScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             SkeletonButton("搜索", Modifier.focusRequester(firstFocus))
             SkeletonButton("歌单")
-            SkeletonButton("设置")
+            SkeletonButton("设置", onClick = onOpenSettings)
         }
     }
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
 }
 
 @Composable
-private fun SkeletonButton(text: String, modifier: Modifier = Modifier) {
+private fun SkeletonButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     Button(
-        onClick = { },
+        onClick = onClick,
         modifier = modifier,
     ) {
         Text(text = text, style = MaterialTheme.typography.titleMedium)
