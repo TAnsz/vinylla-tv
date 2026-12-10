@@ -24,6 +24,7 @@ rootProject.name = "VinyllaTV"
 include(":app")
 include(":core:designsystem")
 include(":core:player")
+include(":core:source")
 include(":feature:designdemo")
 include(":feature:home")
 include(":feature:playlist")
