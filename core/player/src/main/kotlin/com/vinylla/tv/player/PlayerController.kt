@@ -73,8 +73,9 @@ class PlayerController private constructor(
 
     private val focusHelper = PlayerAudioFocus(player, context) { loss -> onAudioFocusChange(loss) }
 
+    // playerListener 声明在下方，init 块必须在它之后才能引用；
+    // 把 addListener 移到 playerListener 声明之后。
     init {
-        player.addListener(playerListener)
         player.addListener(focusHelper)
     }
 
@@ -180,6 +181,8 @@ class PlayerController private constructor(
         .build()
 
     private val playerListener = object : Player.Listener {
+        init { player.addListener(this) }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> _state.update { it.copy(state = PlaybackState.Buffering) }
@@ -242,9 +245,7 @@ class PlayerController private constructor(
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
             if (error.message?.contains(Regex("\\b4\\d{2}\\b")) == true) ErrorKind.Http4xx else ErrorKind.Http5xx
 
-        PlaybackException.ERROR_CODE_DECODING_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_INIT_FAILED,
-        -> ErrorKind.Decode
+        PlaybackException.ERROR_CODE_DECODING_FAILED -> ErrorKind.Decode
 
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
         PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
