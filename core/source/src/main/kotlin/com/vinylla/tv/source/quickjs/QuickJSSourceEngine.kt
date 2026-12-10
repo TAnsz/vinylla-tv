@@ -253,7 +253,7 @@ class QuickJSSourceEngine : SourceEngine {
         when (action) {
             // 脚本 → 宿主：inited 注册。
             // 注意：脚本可能在 send('inited') 之前就先发了自己的提示
-            // （六音/野草被远程关停时是 send('inited') 前 throw 或 send 带 error 字段），
+            // （被远程关停的源是 send('inited') 前 throw 或 send 带 error 字段），
             // 这类文案必须原样存进 loadError 透出，不能被「未注册」兜底文案覆盖。
             "inited" -> {
                 try {
