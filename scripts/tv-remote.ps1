@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     VinyllaTV adb 遥控器：一次启动，逐键把 adb shell input keyevent 下发给设备。
 
@@ -152,8 +152,8 @@ function Send-Key([string]$cmd, [int]$count) {
     Write-Host ("[{0}] {1} x{2} -> keyevent {3}" -f $cmd, $name, $count, $code)
     if ($Trace) {
         $hit = & $script:AdbPath -s $script:Target shell dumpsys activity activities 2>&1 |
-            Select-String -Pattern 'mResumedActivity' | Select-Object -First 1
-        if ($hit) { Write-Host ('    ' + $hit.Line.Trim()) } else { Write-Host '    （没取到 mResumedActivity）' }
+            Select-String -Pattern 'ResumedActivity' | Select-Object -First 1
+        if ($hit) { Write-Host ('    ' + $hit.Line.Trim()) } else { Write-Host '    （没取到前台 Activity）' }
     }
 }
 
@@ -313,11 +313,11 @@ else {
     Write-Host '（行模式：输入 d、d5、5d、k 后回车；q 退出）' -ForegroundColor DarkGray
     $pending = 0
     while ($true) {
-        $line = Read-Host '> '
-        if ($null -eq $line) { break }
-        $line = $line.Trim()
-        if ($line -eq '') { continue }
-        foreach ($t in (Parse-Line $line)) {
+        $entry = Read-Host '> '
+        if ($null -eq $entry) { break }
+        $entry = $entry.Trim()
+        if ($entry -eq '') { continue }
+        foreach ($t in (Parse-Line $entry)) {
             if ($t.Cmd -eq '') {
                 $pending = [Math]::Min($pending * 10 + $t.Count, 999)
                 Write-Host ("  连发计数 {0}" -f $pending) -ForegroundColor DarkGray
