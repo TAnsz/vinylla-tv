@@ -50,7 +50,7 @@ import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
-import com.vinylla.tv.source.SourceInfo
+import com.vinylla.tv.source.model.SourceInfo
 import com.vinylla.tv.source.SourceManager
 import kotlinx.coroutines.launch
 
@@ -163,8 +163,8 @@ fun SettingsScreen(
                                 scope.launch { sourceManager.setEnabled(info.id, enabled) }
                             },
                             onCheck = {
-                                // 结果写回 SourceInfo.checkResult，行内直接展示原文，无需额外处理。
-                                sourceManager.check(info.id)
+                                // check() 是挂起函数，结果写回 SourceInfo.checkResult，行内直接展示原文。
+                                scope.launch { sourceManager.check(info.id) }
                             },
                             onRemove = {
                                 scope.launch { sourceManager.remove(info.id) }
