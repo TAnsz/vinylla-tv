@@ -25,6 +25,16 @@ jobs:
     name: assembleDebugAndRelease
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Fixed signing material: one and the same key on every run, so a debug
+    # APK from today can overwrite the debug APK from yesterday with
+    # `adb install -r` (a per-run generated debug keystore cannot). Empty when
+    # the secrets are not configured; the build then falls back to the default
+    # per-run debug key and unsigned release.
+    env:
+      VINYLLA_KEYSTORE_BASE64: ${{ secrets.VINYLLA_KEYSTORE_BASE64 }}
+      VINYLLA_KEYSTORE_PASSWORD: ${{ secrets.VINYLLA_KEYSTORE_PASSWORD }}
+      VINYLLA_KEY_ALIAS: ${{ secrets.VINYLLA_KEY_ALIAS }}
+      VINYLLA_KEY_PASSWORD: ${{ secrets.VINYLLA_KEY_PASSWORD }}
 
     steps:
       - name: Checkout
@@ -71,6 +81,15 @@ jobs:
 
       - name: Check 16KB page alignment of bundled .so (debug)
         run: python3 scripts/check_so_align.py app/build/outputs/apk/debug/*.apk
+
+      # Prints the signing certificate digest, never a password: this is the
+      # value to compare against the keystore to prove the fixed key is used.
+      - name: Print debug APK signing certificate
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          "$SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs \
+            app/build/outputs/apk/debug/*.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
