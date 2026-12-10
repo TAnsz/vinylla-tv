@@ -40,10 +40,14 @@ object GlassTokens {
     /** 焦点描边实色；在 [Background] 上对比度 > 12:1，远高于 4.5:1 要求。 */
     val FocusRing = Color(0xFFB8ECFF)
     val FocusGlow = Color(0xFF7FD4FF)
-    val FocusRingWidth = 2.dp
-    val FocusGlowRadius = 8.dp
-    val FocusScale = 1.06f
-    val FocusLift = 8.dp
+    /** Border 形态：外描边宽度。 */
+    val FocusBorderWidth = 5.dp
+    /** Inset 形态：描边宽度与内收距离。 */
+    val FocusInsetWidth = 2.dp
+    val FocusInsetPadding = 4.dp
+    /** Glow 形态：光晕半径与中心实色芯宽度（低档玻璃也保证可见）。 */
+    val FocusGlowRadius = 5.dp
+    val FocusGlowCoreWidth = 2.dp
 
     // ---- 形状与间距 ----
     val RadiusCard = 24.dp
@@ -59,7 +63,8 @@ object GlassTokens {
     val SpaceXl = 32.dp
 
     // ---- 动效 ----
-    const val MotionMillis = 200
+    /** 焦点移动 120ms ease-out。 */
+    const val MotionMillis = 120
 
     // ---- 字阶（10-foot：最小 12sp）----
     val TypeCaption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusRingPreviewBox
+import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.FrameBudgetProbe
 import com.vinylla.tv.designsystem.GlassCapabilities
 import com.vinylla.tv.designsystem.GlassDowngradeReason
@@ -98,8 +99,10 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FocusRingPreviewBox(focused = true)
-                FocusRingPreviewBox(focused = false)
+                FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
+                FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
+                FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
+                FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
                 DowngradeButton(
                     policy = policy,
                     onClicked = { probeOn = !probeOn },
