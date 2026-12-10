@@ -7,10 +7,24 @@ on:
   workflow_dispatch:
 
 jobs:
-  assemble-debug:
-    name: assembleDebug
+  # Fast gate: no LX music source script may ever enter the repository
+  # (see docs/PLAN.md decision 7). Runs without any Android SDK.
+  guard:
+    name: guard-no-source-scripts
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Guard - no LX source script in the repository
+        run: python3 scripts/check_no_source_scripts.py
+
+  build:
+    name: assembleDebugAndRelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -52,10 +66,33 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Report bundled ABIs (debug)
+        run: python3 scripts/report_abis.py app/build/outputs/apk/debug/*.apk
+
+      - name: Check 16KB page alignment of bundled .so (debug)
+        run: python3 scripts/check_so_align.py app/build/outputs/apk/debug/*.apk
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: vinylla-tv-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Report bundled ABIs (release)
+        run: python3 scripts/report_abis.py app/build/outputs/apk/release/*.apk
+
+      - name: Check 16KB page alignment of bundled .so (release)
+        run: python3 scripts/check_so_align.py app/build/outputs/apk/release/*.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vinylla-tv-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
