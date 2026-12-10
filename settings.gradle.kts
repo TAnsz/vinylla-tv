@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "VinyllaTV"
 include(":app")
 include(":core:designsystem")
+include(":core:player")
 include(":feature:designdemo")
