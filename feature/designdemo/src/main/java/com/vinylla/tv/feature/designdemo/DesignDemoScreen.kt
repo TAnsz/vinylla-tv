@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.designdemo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +29,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.onKeyDown
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -209,18 +208,10 @@ private fun DowngradeButton(
             .width(260.dp)
             .height(120.dp)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .onKeyDown {
-                if (it.key == Key.Enter ||
-                    it.key == Key.DirectionCenter
-                ) {
-                    onClicked()
-                    if (nextLevel != null) {
-                        policy.requestLevel(nextLevel, GlassDowngradeReason.MANUAL)
-                    }
-                    true
-                } else {
-                    false
+            .clickable {
+                onClicked()
+                if (nextLevel != null) {
+                    policy.requestLevel(nextLevel, GlassDowngradeReason.MANUAL)
                 }
             },
         shape = RoundedCornerShape(GlassTokens.RadiusPill),
