@@ -11,8 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -30,6 +32,13 @@ class SourceManager private constructor(private val context: Context) {
     private val _sources = MutableStateFlow<List<SourceInfo>>(emptyList())
     val sources: StateFlow<List<SourceInfo>> = _sources.asStateFlow()
 
+    /**
+     * 最近一次 import 失败原因原文（脚本/宿主错误，不吞不改写）。
+     * 成功 import 或下次失败时覆盖；进程生命周期内保留。界面读它显示导入失败提示。
+     */
+    private val _lastImportError = MutableStateFlow<String?>(null)
+    val lastImportError: StateFlow<String?> = _lastImportError.asStateFlow()
+
     private val mutex = Mutex()
     /** 每个已加载音源一个引擎实例（QuickJS 单源单上下文，对齐 lx-music-mobile）。 */
     private val engines = mutableMapOf<String, SourceEngine>()
@@ -40,21 +49,29 @@ class SourceManager private constructor(private val context: Context) {
         _sources.value = store.load()
     }
 
-    /** 导入音源脚本：读文件 → 存私有目录 → 加载引擎 → 注册 SourceInfo。 */
-    suspend fun import(uri: Uri): Result<SourceInfo> = mutex.withLock {
+    /**
+     * 导入音源脚本：读文件 → 存私有目录 → 加载引擎 → 注册 SourceInfo。
+     * 加载在 Dispatchers.IO 上执行（latch 等待不阻塞主线程）；失败原因同时
+     * 写入 [lastImportError] 供界面读取，不吞不改写。
+     */
+    suspend fun import(uri: Uri): Result<SourceInfo> = withContext(Dispatchers.IO) {
         try {
             val code = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                ?: return Result.failure(IllegalArgumentException("无法读取音源文件"))
+                ?: return@withContext Result.failure(IllegalArgumentException("无法读取音源文件")).also {
+                    _lastImportError.value = "无法读取音源文件"
+                }
             val id = UUID.randomUUID().toString()
             val file = File(context.filesDir, "sources/$id.js")
             file.parentFile?.mkdirs()
             file.writeText(code)
-            val name = file.nameWithoutExtension
-            val info = loadEngine(id, file, code, name)
+            // 名字用脚本自报的（initedInfo.name，lx_setup 传入的 name 参数），不用文件名 stem
+            val info = mutex.withLock { loadEngine(id, file, code, file.nameWithoutExtension) }
             _sources.update { it + info }
             store.save(_sources.value)
+            _lastImportError.value = null
             Result.success(info)
         } catch (e: Exception) {
+            _lastImportError.value = e.message ?: e.javaClass.simpleName
             Result.failure(e)
         }
     }
@@ -73,13 +90,16 @@ class SourceManager private constructor(private val context: Context) {
         store.save(_sources.value)
     }
 
-    /** 单源自检：加载脚本并触发一次 inited，失败原因原样透出。 */
-    suspend fun check(id: String): CheckResult {
+    /**
+     * 单源自检：加载脚本并触发一次 inited，失败原因原样透出。
+     * 返回 [CheckResult]（ok + errorMessage 原文），加载在 Dispatchers.IO 上执行。
+     */
+    suspend fun check(id: String): CheckResult = withContext(Dispatchers.IO) {
         val info = _sources.value.find { it.id == id }
-            ?: return CheckResult(ok = false, errorMessage = "音源不存在", checkedAtMs = now())
+            ?: return@withContext CheckResult(ok = false, errorMessage = "音源不存在", checkedAtMs = now())
         val file = File(context.filesDir, "sources/$id.js")
-        if (!file.exists()) return CheckResult(ok = false, errorMessage = "脚本文件缺失", checkedAtMs = now())
-        return mutex.withLock {
+        if (!file.exists()) return@withContext CheckResult(ok = false, errorMessage = "脚本文件缺失", checkedAtMs = now())
+        mutex.withLock {
             // destroy 抛异常不能把整个 check 变成失败：吞掉销毁异常，继续重建
             try { engines.remove(id)?.destroy() } catch (_: Exception) {}
             val result = checkEngine(id, file, file.readText(), info.name)
@@ -104,7 +124,9 @@ class SourceManager private constructor(private val context: Context) {
             engines.remove(id)
             try { engine.destroy() } catch (_: Exception) {}
         }
-        return info?.copy(id = id) ?: throw IllegalStateException(error)
+        // name 用脚本自报的（inited 数据里的 name），文件名只是兜底
+        return info?.copy(id = id, name = info.name.ifEmpty { name })
+            ?: throw IllegalStateException(error)
     }
 
     private fun checkEngine(id: String, file: File, code: String, name: String): CheckResult {
@@ -117,9 +139,16 @@ class SourceManager private constructor(private val context: Context) {
     }
 
     /**
-     * 加载一次脚本并等 inited。超时文案明确为「自检超时」——野草源运行时
-     * 要从 registry.npmjs.org 拉脚本体，网络慢时 10 秒可能不够，但必须报超时
-     * 而不是退化成「未知错误」。
+     * 加载一次脚本并等 inited。
+     *
+     * 超时出处（总管拍板 12-10）：lx-music-mobile 宿主**没有** inited 超时——
+     * QuickJS.java loadScript 同步 evaluate、init 事件驱动（callNative 收 init 置
+     * inited，失败靠 callJS catch 发 INIT_FAILED）；宿主→脚本 musicUrl 请求是 20s
+     * （src/core/init/userApi/index.ts L52-57 BackgroundTimer.setTimeout 20_000）。
+     * 我们取 30s 是放宽版：野草源这类源运行时先从 registry.npmjs.org 拉脚本体、
+     * 再发自己的请求（脚本侧默认 13s，src/core/init/userApi/request.js L74），
+     * 两级叠加 20s 不够，30s = 20s + 10s 余量。超时明确报「自检超时」，不退化成
+     * 「未知错误」。
      */
     private fun loadEngineOnce(engine: QuickJSSourceEngine, code: String, name: String): Pair<SourceInfo?, String> {
         var info: SourceInfo? = null
@@ -141,8 +170,11 @@ class SourceManager private constructor(private val context: Context) {
     private fun now() = System.currentTimeMillis()
 
     companion object {
-        /** 加载/inited 等待上限。野草源运行时联网拉 npmjs 脚本体，慢网下可能超 10 秒。 */
-        private const val LOAD_TIMEOUT_SECONDS = 10L
+        /**
+         * 加载/inited 等待上限 30s。出处见 loadEngineOnce 注释：lx 宿主无 inited
+         * 超时、musicUrl 20s，30s 为覆盖「拉远端脚本再请求」两级的放宽版。
+         */
+        private const val LOAD_TIMEOUT_SECONDS = 30L
 
         @Volatile
         private var instance: SourceManager? = null

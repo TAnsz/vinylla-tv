@@ -96,7 +96,8 @@ class QuickJSSourceEngine : SourceEngine {
                 )
                 ctx.evaluate(scriptCode, scriptName)
                 // 脚本顶层执行完，inited 可能已异步到达：脚本经 send('inited') 回调
-                // onInited；若顶层执行完且从未到达，由调用方（SourceManager）的 latch 超时兜底。
+                // onInited；若顶层执行完且从未到达，30s 后报「未注册」（INIT_WAIT_MS
+                // 出处见常量注释：lx 宿主无 inited 超时，30s 是覆盖野草源两级请求的放宽版）。
                 if (initedInfo == null && loadError == null) {
                     jsHandler.postDelayed({
                         if (initedInfo == null && loadError == null) {
@@ -105,7 +106,7 @@ class QuickJSSourceEngine : SourceEngine {
                     }, INIT_WAIT_MS)
                 }
                 // 顶层执行阶段已拿到脚本自带错误（throw / inited 带 error）：立即透出，
-                // 不等 3 秒兜底，也不被「未注册」文案覆盖。
+                // 不等 30 秒兜底，也不被「未注册」文案覆盖。
                 loadError?.let { onError(it) }
             } catch (e: Throwable) {
                 // 脚本自身错误原样透出
@@ -335,7 +336,12 @@ class QuickJSSourceEngine : SourceEngine {
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("error", e.message ?: "request failed").toString()
             }
-            // 回 JS 线程调用脚本回调
+            // 回 JS 线程调用脚本回调。引擎可能已 destroy（线程 quit）：回包后到时
+            // 丢弃，不往死 handler post（修 "sending message to a Handler on a dead thread"）。
+            if (context == null) {
+                emitLog("warn", "引擎已销毁，丢弃在途 HTTP 回包 (callbackId=$callbackId)")
+                return@execute
+            }
             jsHandler.post {
                 try {
                     ctx.getGlobalObject().getJSFunction("__lx_request_callback__")
@@ -389,8 +395,22 @@ class QuickJSSourceEngine : SourceEngine {
         Log.d("LxSource", "[$level] $message")
     }
 
+    /**
+     * scriptInfo 七字段，对齐 lx-music-mobile QuickJS.java L143 的 lx_setup 调用
+     * (key, id, name, description, version, author, homepage, rawScript)。
+     * id/version/author/homepage 导入时未知，留空；rawScript 是脚本源码本身，
+     * 太大不塞进 JSON（lx 也只在 currentScriptInfo 里给脚本自己用），留空。
+     */
     private fun scriptInfoJson(name: String): String =
-        JSONObject().put("id", "").put("name", name).put("version", "").put("author", "").put("description", "").toString()
+        JSONObject()
+            .put("id", "")
+            .put("name", name)
+            .put("description", "")
+            .put("version", "")
+            .put("author", "")
+            .put("homepage", "")
+            .put("rawScript", "")
+            .toString()
 
     /** JSON 字符串字面量（含引号与转义），用于拼进 evaluate 的源码。 */
     private fun quote(s: String): String = "\"" + s
@@ -402,12 +422,27 @@ class QuickJSSourceEngine : SourceEngine {
 
     companion object {
         private const val REQUEST_TIMEOUT_MS = 30_000L
-        private const val INIT_WAIT_MS = 3_000L
+        /**
+         * inited 等待上限 30s。出处（总管拍板 12-10）：lx 宿主无 inited 超时
+         * （QuickJS.java 同步 evaluate + init 事件驱动），musicUrl 是 20s
+         * （src/core/init/userApi/index.ts L52-57）；30s 是放宽版，覆盖野草源
+         * 「先拉 npmjs 脚本体再发自己的请求」两级。只在脚本顶层执行完仍无
+         * inited 也无 error 时触发。
+         */
+        private const val INIT_WAIT_MS = 30_000L
 
         /**
-         * preload 脚本：构造 globalThis.lx（对齐 lx-music-mobile user-api-preload.js 的
-         * 精简版——保留 request/send/on/utils/env/currentScriptInfo 与长度检查，
-         * 去掉冻结/Function 代理等加固层，调通后再补）。
+         * preload 脚本：构造 globalThis.lx（对齐 lx-music-mobile user-api-preload.js
+         * 的精简版——保留 request/send/on/utils/env/currentScriptInfo 与长度检查，
+         * 去掉冻结/Function 代理等加固层）。
+         *
+         * 有意偏离 lx 之处（不要照抄 lx 改回来）：
+         * 1. **允许 eval / Function 构造器**。lx 的 preload 明确禁 eval
+         *    （user-api-preload.js L545-547 globalThis.eval = throw、L548-563
+         *    Function 构造器 Proxy 拦截），但野草源这类源运行时要从
+         *    registry.npmjs.org 拉回脚本体再 eval，禁了它们就死。本期有意放开。
+         * 2. 不冻结 lx 对象。TODO: 脚本可覆盖 lx.request 绕过宿主代理，本期不补
+         *    （冻结 Function 构造器与放开 eval 冲突），元数据层稳定后再评估。
          */
         val PRELOAD_SCRIPT: String = """
 'use strict'
