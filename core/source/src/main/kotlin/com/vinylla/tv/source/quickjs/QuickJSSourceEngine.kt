@@ -1,0 +1,554 @@
+package com.vinylla.tv.source.quickjs
+
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Base64
+import android.util.Log
+import com.whl.quickjs.android.QuickJSLoader
+import com.whl.quickjs.wrapper.JSCallFunction
+import com.whl.quickjs.wrapper.JSFunction
+import com.whl.quickjs.wrapper.QuickJSContext
+import com.whl.quickjs.wrapper.QuickJSException
+import com.vinylla.tv.source.SourceEngine
+import com.vinylla.tv.source.model.MusicUrlRequest
+import com.vinylla.tv.source.model.MusicUrlResult
+import com.vinylla.tv.source.model.SandboxLog
+import com.vinylla.tv.source.model.SourceInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * QuickJS 引擎实现：照抄 lx-music-mobile 的 userApi 方案
+ * （参考树 android/app/src/main/java/cn/toside/music/mobile/userApi/QuickJS.java +
+ *  assets/script/user-api-preload.js，Apache-2.0）。
+ *
+ * 要点：
+ * - 每个音源一个独立 HandlerThread + 一个 QuickJSContext（QuickJS 要求同线程访问）；
+ * - 宿主向 JS 注入 __lx_native_call__（带 UUID key 鉴权）与 utils 原生函数；
+ * - preload 脚本构造 globalThis.lx（request/send/on/utils/env/currentScriptInfo）；
+ * - lx.request 走宿主 OkHttp 代理：JS 线程发起 → IO 线程执行 → 回 JS 线程回调；
+ * - 不做 eval/明文流量限制（野草源需运行时 eval 远端脚本、含 http 端点）；
+ * - 脚本自身报错原样透出，不吞。
+ */
+class QuickJSSourceEngine : SourceEngine {
+
+    private val thread = HandlerThread("LxSourceJS").apply { start() }
+    private val jsHandler = Handler(thread.looper)
+    private val ioExecutor = Executors.newCachedThreadPool()
+    private val _logs = MutableSharedFlow<SandboxLog>(extraBufferCapacity = 64)
+    override val logs: SharedFlow<SandboxLog> = _logs.asSharedFlow()
+
+    private var context: QuickJSContext? = null
+    private val securityKey = UUID.randomUUID().toString()
+    // 脚本 lx.request 的回调存在 JS 侧 callbacks Map（preload 内），
+    // 宿主经 __lx_request_callback__(id, resultJson) 回调，Kotlin 侧无需持有引用。
+
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
+        // 野草源含 http:// 端点：不一刀切禁明文（app 侧 usesCleartextTraffic 由联调在 manifest 处理）
+        .build()
+
+    private var initedInfo: SourceInfo? = null
+    private var loadError: String? = null
+    private var requestHandler: JSFunction? = null
+
+    // ---- SourceEngine 实现 ----
+
+    override fun loadScript(
+        scriptCode: String,
+        scriptName: String,
+        onInited: (SourceInfo) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        jsHandler.post {
+            try {
+                QuickJSLoader.init()
+                val ctx = QuickJSContext.create()
+                context = ctx
+                ctx.setConsole(object : QuickJSContext.Console {
+                    override fun log(info: String) { emitLog("log", info) }
+                    override fun info(info: String) { emitLog("info", info) }
+                    override fun warn(info: String) { emitLog("warn", info) }
+                    override fun error(info: String) { emitLog("error", info) }
+                })
+                injectNative(ctx)
+                ctx.evaluate(PRELOAD_SCRIPT, "user-api-preload.js")
+                // preload 只定义 lx_setup；由 Kotlin 显式传入本引擎的 key 与脚本信息执行
+                ctx.evaluate(
+                    "lx_setup(${quote(securityKey)}, ${quote(scriptInfoJson(scriptName))})",
+                    "lx-setup.js",
+                )
+                ctx.evaluate(scriptCode, scriptName)
+                // 脚本顶层执行完，inited 可能已异步到达：脚本经 send('inited') 回调
+                // onInited；若顶层执行完且从未到达，由调用方（SourceManager）的 latch 超时兜底。
+                if (initedInfo == null && loadError == null) {
+                    jsHandler.postDelayed({
+                        if (initedInfo == null && loadError == null) {
+                            onError("脚本未调用 lx.send('inited') 注册音源")
+                        }
+                    }, INIT_WAIT_MS)
+                }
+            } catch (e: Throwable) {
+                // 脚本自身错误原样透出
+                val msg = e.message ?: e.javaClass.simpleName
+                loadError = msg
+                emitLog("error", msg)
+                onError(msg)
+            }
+        }
+    }
+
+    override suspend fun requestMusicUrl(request: MusicUrlRequest): MusicUrlResult {
+        val ctx = context ?: return MusicUrlResult(code = -1, message = "engine not loaded")
+
+        val deferred = CompletableDeferred<MusicUrlResult>()
+        // 在 JS 线程上调用脚本的 request 处理器，并把 resolve/reject 桥到 deferred
+        jsHandler.post {
+            try {
+                val handler = requestHandler ?: run {
+                    deferred.complete(MusicUrlResult(code = -1, message = "脚本未注册 request 处理器"))
+                    return@post
+                }
+                val infoJson = JSONObject()
+                    .put("source", request.source)
+                    .put("action", request.action)
+                    .put("info", request.info)
+                    .put("quality", request.quality)
+                    .toString()
+                installPromiseBridge(ctx, deferred)
+                // 经 preload 的 __lx_native__ 调用：它负责 JSON.parse 后以对象形态
+                // 交给脚本 handler（脚本按 { source, action, info } 解构），
+                // Promise 结果走 __lx_resolve__/__lx_reject__ 桥回 deferred。
+                val result = ctx.getGlobalObject().getJSFunction("__lx_native__")?.call(infoJson)
+                when (result) {
+                    is String -> if (result == "no request handler") {
+                        deferred.complete(MusicUrlResult(code = -1, message = "脚本未注册 request 处理器"))
+                    } else {
+                        deferred.complete(parseMusicUrlResult(result))
+                    }
+                    is Number -> deferred.complete(MusicUrlResult(code = 200, message = result.toString()))
+                    null -> { /* Promise 路径，等 bridge */ }
+                    else -> {
+                        val obj = ctx.stringify(result as Any)
+                        deferred.complete(parseMusicUrlResult(obj))
+                    }
+                }
+            } catch (e: Throwable) {
+                deferred.complete(MusicUrlResult(code = -1, message = e.message ?: "JS call failed"))
+            }
+        }
+        return withTimeoutOrNull(REQUEST_TIMEOUT_MS) { deferred.await() }
+            ?: MusicUrlResult(code = -2, message = "musicUrl 请求超时(${REQUEST_TIMEOUT_MS}ms)")
+    }
+
+    override fun destroy() {
+        jsHandler.post {
+            try { context?.destroy() } catch (_: QuickJSException) {}
+            context = null
+            thread.quitSafely()
+        }
+        ioExecutor.shutdown()
+    }
+
+    // ---- 宿主注入（对齐 lx-music-mobile QuickJS.java 的 createEnvObj）----
+
+    private fun injectNative(ctx: QuickJSContext) {
+        val global = ctx.getGlobalObject()
+        global.setProperty("__lx_key__", securityKey)
+
+        // 主桥：脚本 → 宿主。args = [key, action, dataJson]
+        global.setProperty("__lx_native_call__", JSCallFunction { args ->
+            val key = args.getOrNull(0) as? String
+            if (key != securityKey) return@JSCallFunction null
+            val action = args.getOrNull(1) as? String ?: return@JSCallFunction null
+            val data = args.getOrNull(2) as? String ?: "{}"
+            handleNativeCall(ctx, action, data)
+            null
+        })
+
+        // utils 原生函数（b64/md5/aes/rsa/randomBytes；zlib 与 lx 移动端一致未实现）
+        global.setProperty("__lx_native_call__utils_str2b64", JSCallFunction { args ->
+            try {
+                Base64.encodeToString((args[0] as String).toByteArray(), Base64.NO_WRAP)
+            } catch (e: Exception) { "" }
+        })
+        global.setProperty("__lx_native_call__utils_str2md5", JSCallFunction { args ->
+            try {
+                val md = MessageDigest.getInstance("MD5")
+                md.digest((args[0] as String).toByteArray()).joinToString("") { "%02x".format(it) }
+            } catch (e: Exception) { "" }
+        })
+        global.setProperty("__lx_native_call__utils_aes_encrypt", JSCallFunction { args ->
+            try {
+                // args = [dataBase64, mode, keyBase64, ivBase64?]；mode: aes-128-cbc / aes-128-ecb
+                val data = Base64.decode(args[0] as String, Base64.NO_WRAP)
+                val mode = args[1] as String
+                val key = Base64.decode(args[2] as String, Base64.NO_WRAP)
+                val cipher = Cipher.getInstance(if (mode == "aes-128-cbc") "AES/CBC/PKCS5Padding" else "AES/ECB/NoPadding")
+                if (mode == "aes-128-cbc") {
+                    val iv = Base64.decode(args[3] as String, Base64.NO_WRAP)
+                    cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+                } else {
+                    cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
+                }
+                Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+            } catch (e: Exception) { "" }
+        })
+        global.setProperty("__lx_native_call__utils_rsa_encrypt", JSCallFunction { args ->
+            try {
+                val data = Base64.decode(args[0] as String, Base64.NO_WRAP)
+                val pubKeyB64 = args[1] as String
+                val keySpec = java.security.KeyFactory.getInstance("RSA")
+                    .generatePublic(
+                        java.security.spec.X509EncodedKeySpec(Base64.decode(pubKeyB64, Base64.NO_WRAP))
+                    )
+                val cipher = Cipher.getInstance("RSA/ECB/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, keySpec)
+                Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+            } catch (e: Exception) { "" }
+        })
+        global.setProperty("__lx_native_call__utils_random_bytes", JSCallFunction { args ->
+            val size = (args[0] as? Number)?.toInt() ?: 0
+            val bytes = ByteArray(size)
+            // 与 lx 移动端一致：非加密级随机
+            var i = 0
+            while (i < size) {
+                val r = kotlin.random.Random.nextInt(0, 256).toByte()
+                bytes[i++] = r
+            }
+            bytes
+        })
+    }
+
+    private fun handleNativeCall(ctx: QuickJSContext, action: String, data: String) {
+        when (action) {
+            // 脚本 → 宿主：inited 注册
+            "inited" -> {
+                try {
+                    val json = JSONObject(data)
+                    val sources = json.optJSONObject("sources")
+                    val registered = sources?.let { s ->
+                        buildList {
+                            for (key in listOf("kw", "kg", "tx", "wy", "mg", "local")) {
+                                val src = s.optJSONObject(key)
+                                if (src != null && src.optString("type") == "music") add(key)
+                            }
+                        }
+                    } ?: emptyList()
+                    initedInfo = SourceInfo(
+                        id = "",
+                        name = json.optString("name", ""),
+                        version = json.optString("version", ""),
+                        author = json.optString("author", ""),
+                        description = json.optString("description", ""),
+                        registeredSources = registered,
+                    )
+                } catch (e: Exception) {
+                    loadError = "inited 数据解析失败: ${e.message}"
+                }
+            }
+            // 脚本 → 宿主：HTTP 代理请求（lx.request）
+            "request" -> handleScriptRequest(ctx, data)
+            // 脚本 → 宿主：on('request') 注册完成，取出处理器供 requestMusicUrl 调用
+            "request_handler_ready" -> {
+                requestHandler = ctx.getGlobalObject().getJSFunction("__lx_request_handler__")
+            }
+            else -> emitLog("warn", "未知宿主 action: $action")
+        }
+    }
+
+    /** lx.request 的宿主侧：IO 线程执行 OkHttp，回 JS 线程调回调。 */
+    private fun handleScriptRequest(ctx: QuickJSContext, data: String) {
+        val json = try { JSONObject(data) } catch (e: Exception) { return }
+        val callbackId = json.optInt("callbackId", -1)
+        if (callbackId < 0) return
+        val url = json.optString("url", "")
+        val method = json.optString("method", "get").uppercase()
+        val headers = json.optJSONObject("headers")
+        val body = json.optString("body", "")
+        val timeoutMs = json.optLong("timeout", 30_000).coerceAtMost(60_000)
+
+        ioExecutor.execute {
+            val resultJson = try {
+                val builder = Request.Builder().url(url)
+                headers?.let { h ->
+                    h.keys().forEach { k -> builder.addHeader(k, h.optString(k, "")) }
+                }
+                when (method) {
+                    "POST" -> builder.post(okhttp3.RequestBody.create(null, body))
+                    "HEAD" -> builder.head()
+                    else -> builder.get()
+                }
+                val resp = httpClient.newBuilder()
+                    .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                    .build().newCall(builder.build()).execute()
+                val bodyStr = resp.body?.string() ?: ""
+                // 收集响应头
+                val rh = JSONObject()
+                for (name in resp.headers.names()) rh.put(name, resp.headers(name))
+                JSONObject()
+                    .put("ok", true)
+                    .put("status", resp.code)
+                    .put("headers", rh)
+                    .put("body", bodyStr)
+                    .toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.message ?: "request failed").toString()
+            }
+            // 回 JS 线程调用脚本回调
+            jsHandler.post {
+                try {
+                    ctx.getGlobalObject().getJSFunction("__lx_request_callback__")
+                        ?.call(callbackId, resultJson)
+                } catch (e: Exception) {
+                    emitLog("error", "宿主回调脚本失败: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Promise 桥：在 JS 侧把 request 处理器的 Promise settle 结果
+     * 通过 __lx_resolve__ / __lx_reject__ 送回 Kotlin deferred。
+     */
+    private fun installPromiseBridge(ctx: QuickJSContext, deferred: CompletableDeferred<MusicUrlResult>) {
+        val global = ctx.getGlobalObject()
+        global.setProperty("__lx_resolve__", JSCallFunction { args ->
+            val payload = args.getOrNull(0) as? String ?: "{}"
+            jsHandler.post {
+                deferred.complete(parseMusicUrlResult(payload))
+            }
+            null
+        })
+        global.setProperty("__lx_reject__", JSCallFunction { args ->
+            val msg = args.getOrNull(0) as? String ?: "rejected"
+            jsHandler.post {
+                deferred.complete(MusicUrlResult(code = -1, message = msg))
+            }
+            null
+        })
+    }
+
+    private fun parseMusicUrlResult(json: String): MusicUrlResult = try {
+        val o = JSONObject(json)
+        MusicUrlResult(
+            code = o.optInt("code", 200),
+            url = o.optString("url", ""),
+            lyric = o.optString("lyric", "").ifEmpty { null },
+            quality = o.optString("quality", "").ifEmpty { null },
+            type = o.optString("type", "").ifEmpty { null },
+            size = o.optLong("size", 0).takeIf { it > 0 },
+            message = o.optString("message", "").ifEmpty { null },
+        )
+    } catch (e: Exception) {
+        MusicUrlResult(code = -1, message = "结果解析失败: ${e.message}")
+    }
+
+    private fun emitLog(level: String, message: String) {
+        _logs.tryEmit(SandboxLog(level, message))
+        Log.d("LxSource", "[$level] $message")
+    }
+
+    private fun scriptInfoJson(name: String): String =
+        JSONObject().put("id", "").put("name", name).put("version", "").put("author", "").put("description", "").toString()
+
+    /** JSON 字符串字面量（含引号与转义），用于拼进 evaluate 的源码。 */
+    private fun quote(s: String): String = "\"" + s
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t") + "\""
+
+    companion object {
+        private const val REQUEST_TIMEOUT_MS = 30_000L
+        private const val INIT_WAIT_MS = 3_000L
+
+        /**
+         * preload 脚本：构造 globalThis.lx（对齐 lx-music-mobile user-api-preload.js 的
+         * 精简版——保留 request/send/on/utils/env/currentScriptInfo 与长度检查，
+         * 去掉冻结/Function 代理等加固层，调通后再补）。
+         */
+        val PRELOAD_SCRIPT: String = """
+'use strict'
+globalThis.lx_setup = (key, scriptInfo) => {
+  delete globalThis.lx_setup
+  const _nativeCall = globalThis.__lx_native_call__
+  const checkLength = (str, length = 1048576) => {
+    if (typeof str == 'string' && str.length > length) throw new Error('Input too long')
+    return str
+  }
+  const nativeCall = (action, data) => {
+    data = JSON.stringify(data)
+    checkLength(data, 2097152)
+    _nativeCall(key, action, data)
+  }
+
+  // ---- utils（与 lx 移动端 preload 同签名；crypto 走宿主原生）----
+  const utils = {
+    crypto: {
+      aesEncrypt(buffer, mode, key, iv) {
+        return globalThis.__lx_native_call__utils_aes_encrypt(
+          globalThis.__lx_native_call__utils_b642buf ? toB64(buffer) : toB64(buffer),
+          mode, toB64(key), iv ? toB64(iv) : ''
+        )
+      },
+      rsaEncrypt(buffer, key) {
+        return globalThis.__lx_native_call__utils_rsa_encrypt(toB64(buffer), toB64(key))
+      },
+      randomBytes(size) {
+        return globalThis.__lx_native_call__utils_random_bytes(size)
+      },
+      md5(str) {
+        return globalThis.__lx_native_call__utils_str2md5(checkLength(String(str)))
+      },
+    },
+    buffer: {
+      from(input, encoding) {
+        if (typeof input == 'string') {
+          if (encoding == 'base64') return fromB64(input)
+          if (encoding == 'hex') return fromHex(input)
+          return utf8ToBytes(input)
+        }
+        if (Array.isArray(input) || ArrayBuffer.isView(input)) return new Uint8Array(input)
+        throw new Error('buffer.from unsupported input')
+      },
+      bufToString(buf, format) {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
+        if (format == 'hex') return toHex(bytes)
+        if (format == 'base64') return toB64(bytes)
+        return bytesToString(bytes)
+      },
+    },
+  }
+  function toB64(input) {
+    let bytes
+    if (typeof input == 'string') bytes = utf8ToBytes(input)
+    else if (input instanceof Uint8Array) bytes = input
+    else bytes = new Uint8Array(input)
+    let s = ''
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
+    return globalThis.__lx_native_call__utils_str2b64(s)
+  }
+  function fromB64(b64) {
+    const s = globalThis.__lx_native_call__utils_b642buf(b64)
+    return new Uint8Array(JSON.parse(s))
+  }
+  function fromHex(hex) {
+    const out = []
+    for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.substr(i, 2), 16))
+    return new Uint8Array(out)
+  }
+  function toHex(bytes) {
+    let s = ''
+    for (let i = 0; i < bytes.length; i++) s += ('0' + bytes[i].toString(16)).slice(-2)
+    return s
+  }
+  function bytesToString(bytes) {
+    let result = ''
+    let i = 0
+    while (i < bytes.length) {
+      const byte = bytes[i]
+      if (byte < 128) { result += String.fromCharCode(byte); i++ }
+      else if (byte >= 192 && byte < 224) {
+        result += String.fromCharCode(((byte & 31) << 6) | (bytes[i + 1] & 63)); i += 2
+      } else {
+        result += String.fromCharCode(((byte & 15) << 12) | ((bytes[i + 1] & 63) << 6) | (bytes[i + 2] & 63)); i += 3
+      }
+    }
+    return result
+  }
+  function utf8ToBytes(str) {
+    const out = []
+    for (let i = 0; i < str.length; i++) {
+      let c = str.charCodeAt(i)
+      if (c < 128) out.push(c)
+      else if (c < 2048) { out.push(192 | (c >> 6)); out.push(128 | (c & 63)) }
+      else { out.push(224 | (c >> 12)); out.push(128 | ((c >> 6) & 63)); out.push(128 | (c & 63)) }
+    }
+    return new Uint8Array(out)
+  }
+
+  // ---- 事件 ----
+  const callbacks = new Map()
+  let callbackSeq = 0
+
+  globalThis.lx = {
+    EVENT_NAMES: { request: 'request', inited: 'inited', updateAlert: 'updateAlert' },
+    version: '2.0.0',
+    env: 'mobile',
+    currentScriptInfo: scriptInfo,
+    utils,
+    request(url, options, callback) {
+      const id = ++callbackSeq
+      callbacks.set(id, callback)
+      nativeCall('request', {
+        callbackId: id,
+        url: String(url),
+        method: (options && options.method) || 'get',
+        headers: (options && options.headers) || {},
+        body: (options && options.body) || '',
+        timeout: (options && options.timeout) || 30000,
+      })
+      return () => { callbacks.delete(id) }
+    },
+    send(eventName, data) {
+      nativeCall(eventName, data || {})
+      return Promise.resolve()
+    },
+    on(eventName, handler) {
+      if (eventName == 'request') {
+        // 桥接脚本的 async handler：settle 后走 __lx_resolve__/__lx_reject__
+        globalThis.__lx_request_handler__ = handler
+        // 通知宿主：处理器已注册，可以调用 __lx_native__ 了
+        nativeCall('request_handler_ready', {})
+        return Promise.resolve()
+      }
+      return Promise.reject(new Error('unsupported event: ' + eventName))
+    },
+  }
+
+  // 宿主可调用的入口：执行脚本注册的 request 处理器
+  globalThis.__lx_native__ = (params) => {
+    const handler = globalThis.__lx_request_handler__
+    if (!handler) return 'no request handler'
+    try {
+      const payload = JSON.parse(params)
+      const ret = handler(payload)
+      if (ret && typeof ret.then == 'function') {
+        ret.then(v => globalThis.__lx_resolve__(JSON.stringify(v)),
+                 e => globalThis.__lx_reject__(String(e && e.message || e)))
+        return null
+      }
+      return JSON.stringify(ret)
+    } catch (e) {
+      return String(e && e.message || e)
+    }
+  }
+
+  // 宿主回调 lx.request 的 callback（对齐 lx-music-mobile：宿主拿到响应后调脚本回调）
+  globalThis.__lx_request_callback__ = (id, resultJson) => {
+    const cb = callbacks.get(id)
+    if (!cb) return
+    callbacks.delete(id)
+    try { cb(JSON.parse(resultJson)) } catch (e) { /* 回调异常不吞宿主流程 */ }
+  }
+}
+""".trimIndent()
+    }
+}
