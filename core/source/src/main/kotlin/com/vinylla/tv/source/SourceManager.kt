@@ -57,9 +57,10 @@ class SourceManager private constructor(private val context: Context) {
     suspend fun import(uri: Uri): Result<SourceInfo> = withContext(Dispatchers.IO) {
         try {
             val code = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                ?: return@withContext Result.failure(IllegalArgumentException("无法读取音源文件")).also {
-                    _lastImportError.value = "无法读取音源文件"
-                }
+            if (code == null) {
+                _lastImportError.value = "无法读取音源文件"
+                return@withContext Result.failure(IllegalArgumentException("无法读取音源文件"))
+            }
             val id = UUID.randomUUID().toString()
             val file = File(context.filesDir, "sources/$id.js")
             file.parentFile?.mkdirs()
