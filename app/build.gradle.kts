@@ -82,6 +82,7 @@ android {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:source"))
     implementation(project(":feature:designdemo"))
     implementation(project(":feature:home"))
     implementation(project(":feature:playlist"))
