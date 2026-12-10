@@ -327,7 +327,17 @@ class QuickJSSourceEngine : SourceEngine {
         val json = try { JSONObject(data) } catch (e: Exception) { return }
         val callbackId = json.optInt("callbackId", -1)
         if (callbackId < 0) return
-        val url = json.optString("url", "")
+        val rawUrl = json.optString("url", "")
+        // registry.npmjs.org → registry.npmmirror.com（总管拍板 12-10；有意偏离 lx——lx 不改写 URL）：
+        // 野草源 init 阶段并行 GET npmjs 与 npmmirror 的 grass-source-info/latest，
+        // **两包都回才发 inited**（node harness 实证：npmjs 挂起则 inited 永不发出；
+        // npmjs 3s 回则 inited 即发）。真机日志：npmjs 在国内网络挂满 30s callTimeout，
+        // npmmirror 回包 1.03s 到脚本后仍在干等。npmmirror 是 npm 官方只读镜像、路径兼容。
+        val url = if (rawUrl.startsWith("https://registry.npmjs.org/")) {
+            val rewritten = "https://registry.npmmirror.com/" + rawUrl.removePrefix("https://registry.npmjs.org/")
+            log("URL 改道: $rawUrl -> $rewritten（npmjs 国内网络挂起，总管拍板 12-10）")
+            rewritten
+        } else rawUrl
         val method = json.optString("method", "get").uppercase()
         val headers = json.optJSONObject("headers")
         val body = json.optString("body", "")
@@ -373,8 +383,10 @@ class QuickJSSourceEngine : SourceEngine {
                         ?.call(callbackId, resultJson)
                     log("HTTP 回包已交脚本 callbackId=$callbackId url=$url")
                 } catch (e: Exception) {
+                    // QuickJS 透传的 JS 异常原文（含脚本回调 throw）：落盘 + console 尾部，不静默
+                    log("宿主回调脚本失败: $e")
+                    logConsoleTail()
                     emitLog("error", "宿主回调脚本失败: ${e.message}")
-                    log("宿主回调脚本失败: ${e.message}")
                 }
             }
         }
@@ -425,6 +437,9 @@ class QuickJSSourceEngine : SourceEngine {
             consoleTail.addLast(level to message)
             while (consoleTail.size > 40) consoleTail.removeFirst()
         }
+        // 实时落盘：脚本 console 每一行都进 import.log——超时/失败时不只靠尾部 40 行，
+        // 脚本回调里 throw 的异常（preload 经 console.error 上报）也看得见。
+        log("[$level] $message")
     }
 
     /**
@@ -432,10 +447,13 @@ class QuickJSSourceEngine : SourceEngine {
      * 目的：导入失败不用赌 logcat 缓冲区——下次失败从文件里读原文。
      * 写失败静默（日志不能反过来弄坏导入）。
      */
+    // jsHandler 线程与 ioExecutor 线程都会写，加锁防交错。
     private fun log(message: String) {
         val f = logFile ?: return
         try {
-            f.appendText("[${java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}] $message\n")
+            synchronized(this) {
+                f.appendText("[${java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}] $message\n")
+            }
         } catch (_: Exception) {}
     }
 
@@ -453,6 +471,17 @@ class QuickJSSourceEngine : SourceEngine {
             log("---- 脚本 console 最近 ${consoleTail.size} 行 ----")
             consoleTail.forEach { (level, msg) -> log("  [$level] $msg") }
         }
+    }
+
+    /**
+     * SourceManager 在 latch 超时时同步调用：把原因原文 + console 尾部写进 import.log。
+     * 为什么不能由引擎自己写：引擎内 postDelayed 兜底（INIT_WAIT_MS）与 SourceManager
+     * 的 latch 几乎同时到期，latch 先到时 destroy() → quitSafely() 会把尚未到期的
+     * postDelayed 消息丢弃（真机实证：引擎侧超时行从未落盘）。超时落盘必须由调用方同步触发。
+     */
+    fun reportFailure(reason: String) {
+        log("==== 加载失败（宿主侧同步落盘）: $reason ====")
+        logConsoleTail()
     }
 
     /**
@@ -661,7 +690,10 @@ globalThis.lx_setup = (key, scriptInfo) => {
     }
   }
 
-  // 宿主回调 lx.request 的 callback（对齐 lx-music-mobile：宿主拿到响应后调脚本回调）
+  // 宿主回调 lx.request 的 callback（对齐 lx-music-mobile：宿主拿到响应后调脚本回调）。
+  // body 语义核对过（总管第④条）：resp.body 必须是字符串——宿主侧 OkHttp 的
+  // resp.body?.string() 经 JSON 序列化传到这里是 string，node harness 实证脚本
+  // 按字符串 body 正常工作（inited 正常发出）。任何一层给成对象都会被脚本当 error。
   //
   // 回调契约（照抄 lx user-api-preload.js L464-477）：callback(err, resp, body) 三参。
   // 成功：err=null，resp={statusCode, statusMessage, headers, body}，body=响应体字符串；
@@ -670,11 +702,18 @@ globalThis.lx_setup = (key, scriptInfo) => {
   // → 永远走 reject 分支 → send('inited') 发不出 → 30s 超时。这是导入超时根因。
   globalThis.__lx_request_callback__ = (id, resultJson) => {
     const cb = callbacks.get(id)
-    if (!cb) return
+    if (!cb) { console.error('回调丢失（已删除或 id 不匹配）: callbackId=' + id); return }
     callbacks.delete(id)
     let parsed
     try { parsed = JSON.parse(resultJson) } catch (e) { parsed = null }
     if (!parsed) { cb(new Error('宿主回包解析失败'), null, null); return }
+    // 脚本回调若 throw：QuickJS 的 Error 带 stack，经 console.error 实时落盘
+    // （emitLog 每行进 import.log）。宿主抓不到脚本异步链里的异常，这层是可见性的唯一保障。
+    const deliver = (fn) => {
+      try { fn() } catch (e) {
+        console.error('脚本回调异常(callbackId=' + id + '): ' + ((e && e.stack) || e))
+      }
+    }
     if (parsed.ok) {
       const resp = {
         statusCode: parsed.status,
@@ -682,9 +721,9 @@ globalThis.lx_setup = (key, scriptInfo) => {
         headers: parsed.headers || {},
         body: parsed.body,
       }
-      cb(null, resp, parsed.body)
+      deliver(() => cb(null, resp, parsed.body))
     } else {
-      cb(new Error(parsed.error || 'request failed'), null, null)
+      deliver(() => cb(new Error(parsed.error || 'request failed'), null, null))
     }
   }
 }

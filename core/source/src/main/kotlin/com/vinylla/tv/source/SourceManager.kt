@@ -164,7 +164,12 @@ class SourceManager private constructor(private val context: Context) {
         )
         val completed = latch.await(LOAD_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
         return if (!completed && info == null && error == null) {
-            null to "自检超时（${LOAD_TIMEOUT_SECONDS}s）：脚本未在限时内完成加载或注册"
+            val msg = "自检超时（${LOAD_TIMEOUT_SECONDS}s）：脚本未在限时内完成加载或注册"
+            // 超时必落盘（总管第①条）：引擎内 postDelayed 兜底与本 latch 几乎同时到期，
+            // latch 先到时 destroy→quitSafely 会丢弃引擎侧超时消息（真机实证：超时行
+            // 从未进 import.log）。这里同步写原因 + console 尾部，保证超时一定有原文。
+            engine.reportFailure(msg)
+            null to msg
         } else {
             info to (error ?: "未知错误")
         }
