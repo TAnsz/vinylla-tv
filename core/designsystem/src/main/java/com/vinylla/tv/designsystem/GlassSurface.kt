@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
  * - REALTIME_BLUR：对 [backdrop] 逐帧施加 RenderEffect 模糊（API 31+），并叠加流光。
  *   API 31 以下拿不到实时模糊，策略本身也不会升到这一档，这里再兜一层 no-op。
  *
- * 焦点表现完全交给 [focusRing]，玻璃本身不表达焦点。
+ * 焦点表现完全交给 [focusStyle]，玻璃本身不表达焦点。
  */
 @Composable
 fun GlassSurface(
@@ -42,6 +42,7 @@ fun GlassSurface(
     shape: Shape = RoundedCornerShape(GlassTokens.RadiusCard),
     level: GlassLevel = LocalGlassQualityPolicy.current.level,
     focused: Boolean = false,
+    focusStyle: FocusStyle = FocusStyle.BORDER,
     contentPadding: Dp = GlassTokens.SpaceM,
     backdrop: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -54,7 +55,7 @@ fun GlassSurface(
 
     Box(
         modifier = modifier
-            .focusRing(focused = focused, shape = shape)
+            .focusIndicator(focused = focused, shape = shape, style = focusStyle)
             .clip(shape)
             .background(GlassTokens.BackgroundElevated.copy(alpha = 0.55f)),
     ) {
