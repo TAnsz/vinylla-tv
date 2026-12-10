@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -41,18 +42,23 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
-import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusStyle
-import com.vinylla.tv.designsystem.GlassCapabilities
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassListRow
 import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.source.model.SourceInfo
 import com.vinylla.tv.source.SourceManager
 import kotlinx.coroutines.launch
+
+/** 设置页玻璃卡片的柔和渐变底，给模糊提供透光层次。 */
+private val SettingsPalette = listOf(
+    listOf(Color(0xFF2A3550), Color(0xFF141B2E)),
+    listOf(Color(0xFF3A2A50), Color(0xFF1B1430)),
+    listOf(Color(0xFF1E4A44), Color(0xFF0F2422)),
+    listOf(Color(0xFF4A3A22), Color(0xFF241C10)),
+)
 
 /**
  * 设置 · 音源管理页。
@@ -89,10 +95,6 @@ fun SettingsScreen(
     }
     val bannerIsError = bannerText != null && bannerText == lastImportError
 
-    val policy = remember {
-        DefaultGlassQualityPolicy(GlassCapabilities.recommendedLevel(context))
-    }
-
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -114,75 +116,74 @@ fun SettingsScreen(
     val firstFocus = remember { FocusRequester() }
     val bannerFocus = remember { FocusRequester() }
 
-    CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(GlassTokens.Background)
-                .padding(GlassTokens.SafeMargin)
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
-                        onBack()
-                        true
-                    } else {
-                        false
-                    }
-                },
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-        ) {
-            GlassSectionHeader(
-                title = "设置 · 音源管理",
-                subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
-            )
-
-            bannerText?.let { text ->
-                MessageBanner(
-                    text = text,
-                    isError = bannerIsError,
-                    focusRequester = bannerFocus,
-                    focused = bannerFocused,
-                    onFocusChanged = { bannerFocused = it },
-                    onDismiss = dismissBanner,
-                )
-            }
-
-            if (sources.isEmpty()) {
-                GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
-            } else {
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    sources.forEachIndexed { index, info ->
-                        SourceRow(
-                            info = info,
-                            focusRequester = if (index == 0 && bannerText == null) firstFocus else null,
-                            onToggle = { enabled ->
-                                scope.launch { sourceManager.setEnabled(info.id, enabled) }
-                            },
-                            onCheck = {
-                                // check() 是挂起函数，结果写回 SourceInfo.checkResult，行内直接展示原文。
-                                scope.launch { sourceManager.check(info.id) }
-                            },
-                            onRemove = {
-                                scope.launch { sourceManager.remove(info.id) }
-                            },
-                        )
-                    }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(GlassTokens.Background)
+            .padding(GlassTokens.SafeMargin)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                    onBack()
+                    true
+                } else {
+                    false
                 }
-            }
+            },
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+    ) {
+        GlassSectionHeader(
+            title = "设置 · 音源管理",
+            subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
+        )
 
-            Spacer(Modifier.weight(1f))
-
-            ImportButton(
-                focusRequester = if (sources.isEmpty() && bannerText == null) firstFocus else null,
-                onClick = {
-                    importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
-                },
+        bannerText?.let { text ->
+            MessageBanner(
+                text = text,
+                isError = bannerIsError,
+                focusRequester = bannerFocus,
+                focused = bannerFocused,
+                onFocusChanged = { bannerFocused = it },
+                onDismiss = dismissBanner,
             )
         }
+
+        if (sources.isEmpty()) {
+            GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                sources.forEachIndexed { index, info ->
+                    SourceRow(
+                        index = index,
+                        info = info,
+                        focusRequester = if (index == 0 && bannerText == null) firstFocus else null,
+                        onToggle = { enabled ->
+                            scope.launch { sourceManager.setEnabled(info.id, enabled) }
+                        },
+                        onCheck = {
+                            // check() 是挂起函数，结果写回 SourceInfo.checkResult，行内直接展示原文。
+                            scope.launch { sourceManager.check(info.id) }
+                        },
+                        onRemove = {
+                            scope.launch { sourceManager.remove(info.id) }
+                        },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        ImportButton(
+            focusRequester = if (sources.isEmpty() && bannerText == null) firstFocus else null,
+            onClick = {
+                importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
+            },
+        )
     }
 
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
@@ -234,6 +235,9 @@ private fun MessageBanner(
             focused = focused,
             focusStyle = FocusStyle.BORDER,
             contentPadding = GlassTokens.SpaceM,
+            backdrop = {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
+            },
         ) {
             Column {
                 Text(
@@ -263,6 +267,7 @@ private fun MessageBanner(
 
 @Composable
 private fun SourceRow(
+    index: Int,
     info: SourceInfo,
     focusRequester: FocusRequester?,
     onToggle: (Boolean) -> Unit,
@@ -312,6 +317,9 @@ private fun SourceRow(
             modifier = Modifier.fillMaxWidth(),
             focused = focused,
             focusStyle = FocusStyle.BORDER,
+            backdrop = {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[index.mod(SettingsPalette.size)])))
+            },
         ) {
             Column(
                 modifier = Modifier
@@ -390,6 +398,9 @@ private fun GlassActionButton(text: String, onClick: () -> Unit) {
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
+        backdrop = {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
+        },
     ) {
         Text(text = text, style = GlassTokens.TypeBody, color = GlassTokens.OnGlass)
     }
@@ -413,6 +424,9 @@ private fun ImportButton(focusRequester: FocusRequester?, onClick: () -> Unit) {
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
+        backdrop = {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[1])))
+        },
     ) {
         Text(text = "从本地导入脚本", style = GlassTokens.TypeBodyLarge, color = GlassTokens.OnGlass)
     }
