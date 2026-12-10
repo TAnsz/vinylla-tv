@@ -10,8 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -51,16 +52,20 @@ fun Modifier.focusRing(
         .drawWithContent {
             drawContent()
             if (progress <= 0f) return@drawWithContent
-            val outline = shape.createOutline(size, layoutDirection, density)
+            val path = when (val outline = shape.createOutline(size, layoutDirection, density)) {
+                is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+                is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+                is Outline.Generic -> outline.path
+            }
             // 外发光：同色半透明粗描边，在实色描边外侧再晕一圈。
-            drawOutline(
-                outline = outline,
+            drawPath(
+                path = path,
                 color = GlassTokens.FocusGlow.copy(alpha = 0.35f * progress),
                 style = Stroke(width = ringPx + glowPx * progress),
             )
             // 实色描边：保证对比度，不依赖背景。
-            drawOutline(
-                outline = outline,
+            drawPath(
+                path = path,
                 color = GlassTokens.FocusRing.copy(alpha = progress),
                 style = Stroke(width = ringPx),
             )
