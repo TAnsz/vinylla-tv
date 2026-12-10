@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -67,6 +68,10 @@ class QuickJSSourceEngine : SourceEngine {
     private var initedInfo: SourceInfo? = null
     private var loadError: String? = null
     private var requestHandler: JSFunction? = null
+    /** 脚本 console 最近若干行（落盘日志用，失败时随超时原文一起写进 import.log）。 */
+    private val consoleTail = ArrayDeque<Pair<String, String>>()
+    /** 落盘日志文件：app 私有目录 logs/import.log，追加写。下次失败不用赌 logcat。 */
+    private var logFile: File? = null
 
     // ---- SourceEngine 实现 ----
 
@@ -76,6 +81,8 @@ class QuickJSSourceEngine : SourceEngine {
         onInited: (SourceInfo) -> Unit,
         onError: (String) -> Unit,
     ) {
+        logFile = File(logDir, "import.log").also { it.parentFile?.mkdirs() }
+        log("==== loadScript 开始: $scriptName (${scriptCode.length} chars) ====")
         jsHandler.post {
             try {
                 QuickJSLoader.init()
@@ -89,18 +96,23 @@ class QuickJSSourceEngine : SourceEngine {
                 })
                 injectNative(ctx)
                 ctx.evaluate(PRELOAD_SCRIPT, "user-api-preload.js")
+                log("preload evaluate OK")
                 // preload 只定义 lx_setup；由 Kotlin 显式传入本引擎的 key 与脚本信息执行
                 ctx.evaluate(
                     "lx_setup(${quote(securityKey)}, ${quote(scriptInfoJson(scriptName))})",
                     "lx-setup.js",
                 )
+                log("lx_setup OK")
                 ctx.evaluate(scriptCode, scriptName)
+                log("脚本本体 evaluate 完成（未抛异常）")
                 // 脚本顶层执行完，inited 可能已异步到达：脚本经 send('inited') 回调
                 // onInited；若顶层执行完且从未到达，30s 后报「未注册」（INIT_WAIT_MS
                 // 出处见常量注释：lx 宿主无 inited 超时，30s 是覆盖野草源两级请求的放宽版）。
                 if (initedInfo == null && loadError == null) {
                     jsHandler.postDelayed({
                         if (initedInfo == null && loadError == null) {
+                            log("超时：${INIT_WAIT_MS}ms 内未收到 inited 也无错误")
+                            logConsoleTail()
                             onError("脚本未调用 lx.send('inited') 注册音源")
                         }
                     }, INIT_WAIT_MS)
@@ -113,6 +125,8 @@ class QuickJSSourceEngine : SourceEngine {
                 val msg = e.message ?: e.javaClass.simpleName
                 loadError = msg
                 emitLog("error", msg)
+                log("脚本本体 evaluate 抛异常: $msg")
+                logConsoleTail()
                 onError(msg)
             }
         }
@@ -265,6 +279,7 @@ class QuickJSSourceEngine : SourceEngine {
                     if (scriptError != null) {
                         loadError = scriptError
                         emitLog("error", scriptError)
+                        log("inited 带脚本自带错误: $scriptError")
                         return
                     }
                     val sources = json.optJSONObject("sources")
@@ -284,17 +299,26 @@ class QuickJSSourceEngine : SourceEngine {
                         description = json.optString("description", ""),
                         registeredSources = registered,
                     )
+                    log("收到 inited: name=${initedInfo?.name} sources=$registered")
                 } catch (e: Exception) {
                     loadError = "inited 数据解析失败: ${e.message}"
+                    log("inited 数据解析失败: ${e.message}")
                 }
             }
             // 脚本 → 宿主：HTTP 代理请求（lx.request）
-            "request" -> handleScriptRequest(ctx, data)
+            "request" -> {
+                log("脚本发起 HTTP 请求: $data")
+                handleScriptRequest(ctx, data)
+            }
             // 脚本 → 宿主：on('request') 注册完成，取出处理器供 requestMusicUrl 调用
             "request_handler_ready" -> {
                 requestHandler = ctx.getGlobalObject().getJSFunction("__lx_request_handler__")
+                log("request_handler_ready：脚本已注册 on('request') 处理器")
             }
-            else -> emitLog("warn", "未知宿主 action: $action")
+            else -> {
+                emitLog("warn", "未知宿主 action: $action")
+                log("未知宿主 action: $action")
+            }
         }
     }
 
@@ -340,14 +364,17 @@ class QuickJSSourceEngine : SourceEngine {
             // 丢弃，不往死 handler post（修 "sending message to a Handler on a dead thread"）。
             if (context == null) {
                 emitLog("warn", "引擎已销毁，丢弃在途 HTTP 回包 (callbackId=$callbackId)")
+                log("丢弃在途 HTTP 回包（引擎已销毁）callbackId=$callbackId url=$url")
                 return@execute
             }
             jsHandler.post {
                 try {
                     ctx.getGlobalObject().getJSFunction("__lx_request_callback__")
                         ?.call(callbackId, resultJson)
+                    log("HTTP 回包已交脚本 callbackId=$callbackId url=$url")
                 } catch (e: Exception) {
                     emitLog("error", "宿主回调脚本失败: ${e.message}")
+                    log("宿主回调脚本失败: ${e.message}")
                 }
             }
         }
@@ -393,6 +420,39 @@ class QuickJSSourceEngine : SourceEngine {
     private fun emitLog(level: String, message: String) {
         _logs.tryEmit(SandboxLog(level, message))
         Log.d("LxSource", "[$level] $message")
+        // 脚本 console 保留最近 40 行，落盘日志用
+        synchronized(consoleTail) {
+            consoleTail.addLast(level to message)
+            while (consoleTail.size > 40) consoleTail.removeFirst()
+        }
+    }
+
+    /**
+     * 落盘日志：app 私有目录 logs/import.log，追加写，带时间戳。
+     * 目的：导入失败不用赌 logcat 缓冲区——下次失败从文件里读原文。
+     * 写失败静默（日志不能反过来弄坏导入）。
+     */
+    private fun log(message: String) {
+        val f = logFile ?: return
+        try {
+            f.appendText("[${java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}] $message\n")
+        } catch (_: Exception) {}
+    }
+
+    /** 落盘日志目录：由 SourceManager 注入（app 私有目录 logs/）。空则不落盘。 */
+    var logDir: String = ""
+        set(value) {
+            field = value
+            logFile = null
+        }
+
+    /** 超时/失败时把脚本 console 最近若干行也写进落盘日志。 */
+    private fun logConsoleTail() {
+        synchronized(consoleTail) {
+            if (consoleTail.isEmpty()) return
+            log("---- 脚本 console 最近 ${consoleTail.size} 行 ----")
+            consoleTail.forEach { (level, msg) -> log("  [$level] $msg") }
+        }
     }
 
     /**
@@ -602,11 +662,30 @@ globalThis.lx_setup = (key, scriptInfo) => {
   }
 
   // 宿主回调 lx.request 的 callback（对齐 lx-music-mobile：宿主拿到响应后调脚本回调）
+  //
+  // 回调契约（照抄 lx user-api-preload.js L464-477）：callback(err, resp, body) 三参。
+  // 成功：err=null，resp={statusCode, statusMessage, headers, body}，body=响应体字符串；
+  // 失败：err=Error，resp=null，body=null。
+  // 之前只传 1 个参数（结果对象），脚本按 (err, resp) 读时 err 恒为 truthy 对象
+  // → 永远走 reject 分支 → send('inited') 发不出 → 30s 超时。这是导入超时根因。
   globalThis.__lx_request_callback__ = (id, resultJson) => {
     const cb = callbacks.get(id)
     if (!cb) return
     callbacks.delete(id)
-    try { cb(JSON.parse(resultJson)) } catch (e) { /* 回调异常不吞宿主流程 */ }
+    let parsed
+    try { parsed = JSON.parse(resultJson) } catch (e) { parsed = null }
+    if (!parsed) { cb(new Error('宿主回包解析失败'), null, null); return }
+    if (parsed.ok) {
+      const resp = {
+        statusCode: parsed.status,
+        statusMessage: '',
+        headers: parsed.headers || {},
+        body: parsed.body,
+      }
+      cb(null, resp, parsed.body)
+    } else {
+      cb(new Error(parsed.error || 'request failed'), null, null)
+    }
   }
 }
 """.trimIndent()

@@ -118,6 +118,7 @@ class SourceManager private constructor(private val context: Context) {
 
     private fun loadEngine(id: String, file: File, code: String, name: String): SourceInfo {
         val engine = QuickJSSourceEngine()
+        engine.logDir = File(context.filesDir, "logs").absolutePath
         engines[id] = engine
         val (info, error) = loadEngineOnce(engine, code, name)
         // 加载失败：销毁这次建到一半的引擎，别把坏实例留在 engines 里
@@ -132,6 +133,7 @@ class SourceManager private constructor(private val context: Context) {
 
     private fun checkEngine(id: String, file: File, code: String, name: String): CheckResult {
         val engine = QuickJSSourceEngine()
+        engine.logDir = File(context.filesDir, "logs").absolutePath
         engines[id] = engine
         val (info, error) = loadEngineOnce(engine, code, name)
         return if (info != null) CheckResult(ok = true, checkedAtMs = now())
