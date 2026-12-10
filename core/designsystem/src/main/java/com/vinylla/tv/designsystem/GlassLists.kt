@@ -1,6 +1,7 @@
 package com.vinylla.tv.designsystem
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -156,6 +157,7 @@ fun GlassTrackRow(
     duration: String,
     modifier: Modifier = Modifier.fillMaxWidth().height(80.dp),
     index: Int? = null,
+    backdrop: (@Composable () -> Unit)? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
 ) {
