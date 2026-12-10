@@ -1,0 +1,14 @@
+# Gradle version catalog.
+#
+# Only dependencies that are shared across modules (or that are chosen by one
+# Bot and consumed by another) belong here. Module-local dependencies may stay
+# hard-coded in the module's own build.gradle.kts.
+
+[versions]
+# QuickJS (JNI) sandbox for the LX custom source engine. Prebuilt AAR, no NDK
+# toolchain needed; every bundled .so is 16KB page aligned (checked by
+# scripts/check_so_align.py before it ever reaches the TV).
+quickjs = "3.2.0"
+
+[libraries]
+quickjs-android = { module = "wang.harlon.quickjs:wrapper-android", version.ref = "quickjs" }
