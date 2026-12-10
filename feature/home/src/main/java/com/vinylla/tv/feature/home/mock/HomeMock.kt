@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
  * 首页 mock 数据。
  *
  * 只存在于 feature/home 内部，真实曲目模型字段轮廓由总管统一下发后替换，
- * 不对外暴露、也不进 core/*。
+ * 不对外暴露、也不进 core 下任何模块。
  */
 
 data class MockFeatured(
