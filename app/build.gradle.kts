@@ -83,6 +83,11 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:designdemo"))
+    implementation(project(":feature:home"))
+    implementation(project(":feature:playlist"))
+    implementation(project(":feature:player"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:settings"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
