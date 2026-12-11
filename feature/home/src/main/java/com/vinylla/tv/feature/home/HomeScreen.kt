@@ -43,7 +43,7 @@ import com.vinylla.tv.feature.home.mock.HomeMock
 import com.vinylla.tv.feature.home.mock.HomePalette
 import com.vinylla.tv.feature.home.mock.MockFeatured
 import com.vinylla.tv.feature.home.mock.MockPlaylist
-import com.vinylla.tv.feature.home.mock.MockTrack
+import com.vinylla.tv.player.model.Track
 
 /**
  * 首页：大卡轮播 + 三行（推荐歌单 / 热门单曲 / 最近播放）。
@@ -66,8 +66,8 @@ fun HomeScreen(
     data: HomeData = HomeMock.data,
     onFeaturedClick: (MockFeatured) -> Unit = {},
     onPlaylistClick: (MockPlaylist) -> Unit = {},
-    onTrackClick: (MockTrack) -> Unit = {},
-    onRecentClick: (MockTrack) -> Unit = {},
+    onTrackClick: (Track) -> Unit = {},
+    onRecentClick: (Track) -> Unit = {},
 ) {
     var featuredIndex by remember { mutableStateOf(0) }
 
@@ -108,7 +108,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 ) {
-                    items(data.tracks, key = { it.id }) { track ->
+                    items(data.tracks, key = { it.songmid }) { track ->
                         TrackCard(track = track, onClick = { onTrackClick(track) })
                     }
                 }
@@ -120,7 +120,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 ) {
-                    items(data.recent, key = { it.id }) { track ->
+                        items(data.recent, key = { it.songmid }) { track ->
                         TrackCard(track = track, onClick = { onRecentClick(track) })
                     }
                 }
@@ -306,11 +306,11 @@ private fun PlaylistCard(
 
 @Composable
 private fun TrackCard(
-    track: MockTrack,
+    track: Track,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val accent = HomePalette[track.id.hashCode().mod(HomePalette.size)]
+    val accent = HomePalette[track.songmid.hashCode().mod(HomePalette.size)]
 
     GlassSurface(
         modifier = Modifier
@@ -338,7 +338,7 @@ private fun TrackCard(
             Spacer(modifier = Modifier.size(64.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = track.title,
+                    text = track.name,
                     color = GlassTokens.OnGlass,
                     style = GlassTokens.TypeBodyLarge,
                     maxLines = 1,
@@ -346,7 +346,7 @@ private fun TrackCard(
                 )
                 Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                 Text(
-                    text = track.artist,
+                    text = track.singer,
                     color = GlassTokens.OnGlassMuted,
                     style = GlassTokens.TypeCaption,
                     maxLines = 1,
@@ -354,7 +354,7 @@ private fun TrackCard(
                 )
             }
             Text(
-                text = track.duration,
+                text = track.interval ?: "",
                 color = GlassTokens.OnGlassMuted,
                 style = GlassTokens.TypeCaption,
             )
