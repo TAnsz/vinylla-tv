@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 音源管理器：四接口落地（总管冻结的契约）。
@@ -41,9 +42,20 @@ class SourceManager private constructor(private val context: Context) {
     private val _lastImportError = MutableStateFlow<String?>(null)
     val lastImportError: StateFlow<String?> = _lastImportError.asStateFlow()
 
+    /**
+     * 正在懒加载引擎的音源 id 集合（增补字段，不算改冻结四接口签名）。
+     * 界面读它给「正在加载音源…」信号：首次点歌时脚本可能要从远端拉本体，
+     * 这段耗时可到十几秒，不能没有任何提示。
+     */
+    private val _engineLoading = MutableStateFlow<Set<String>>(emptySet())
+    val engineLoading: StateFlow<Set<String>> = _engineLoading.asStateFlow()
+
     private val mutex = Mutex()
-    /** 每个已加载音源一个引擎实例（QuickJS 单源单上下文，对齐 lx-music-mobile）。 */
-    private val engines = mutableMapOf<String, SourceEngine>()
+    /**
+     * 每个已加载音源一个引擎实例（QuickJS 单源单上下文，对齐 lx-music-mobile）。
+     * 用 ConcurrentHashMap：取址快路径会在锁外读它，并发 put/get 不能踩坏 HashMap。
+     */
+    private val engines = ConcurrentHashMap<String, SourceEngine>()
     /** 脚本文件 → SourceInfo 的持久化映射（存 app 私有目录 sources.json）。 */
     private val store = SourceStore(context)
 
@@ -57,38 +69,69 @@ class SourceManager private constructor(private val context: Context) {
      * 写入 [lastImportError] 供界面读取，不吞不改写。
      */
     suspend fun import(uri: Uri): Result<SourceInfo> = withContext(Dispatchers.IO) {
-        // id 只作内部标识；显示名取用户所选文件的真实文件名（DISPLAY_NAME）
-        var id: String? = null
-        var displayName: String? = null
-        try {
-            val code = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-            if (code == null) {
-                _lastImportError.value = "无法读取音源文件"
-                Log.w(TAG, "import 失败: id=- name=- sources.size=${_sources.value.size} " +
-                    "store=${store.count()} ok=false errorMessage=无法读取音源文件")
-                return@withContext Result.failure(IllegalArgumentException("无法读取音源文件"))
+        // 读字节失败与下面的导入失败走同一套「落日志 + 落 lastImportError」口径
+        val code = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        } catch (e: Exception) {
+            return@withContext importFailure(e, null, null)
+        }
+        if (code == null) {
+            return@withContext importFailure(IllegalArgumentException("无法读取音源文件"), null, null)
+        }
+        // 显示名：用户所选文件的 DISPLAY_NAME（去掉 .js），取不到用文件名 stem 兜底。
+        // UUID 只作 id，绝不当显示名——否则列表里认不出是哪条音源。
+        importCode(code, queryDisplayName(uri))
+    }
+
+    /**
+     * 局域网导入的内部入口（不属冻结四接口，仅本模块的 LocalImportServer 使用）：
+     * 手机上传的脚本已落成 app 私有目录的临时文件，这里读出文本后走与 [import]
+     * **同一个** [importCode] 主流程，不另写一套导入。
+     */
+    internal suspend fun importFile(file: File, displayName: String? = null): Result<SourceInfo> =
+        withContext(Dispatchers.IO) {
+            val code = try {
+                file.readText()
+            } catch (e: Exception) {
+                return@withContext importFailure(e, null, displayName)
             }
-            id = UUID.randomUUID().toString()
-            val file = File(context.filesDir, "sources/$id.js")
+            importCode(code, displayName ?: file.nameWithoutExtension)
+        }
+
+    /**
+     * 导入共用主流程：生成 id → 落 sources/<id>.js → 加载引擎并等 inited →
+     * 更新 sources + 持久化 + 清空 lastImportError；失败原因原样保留。
+     */
+    private suspend fun importCode(code: String, displayName: String?): Result<SourceInfo> {
+        var id: String? = null
+        var name: String? = displayName
+        try {
+            val newId = UUID.randomUUID().toString()
+            id = newId
+            val file = File(context.filesDir, "sources/$newId.js")
             file.parentFile?.mkdirs()
             file.writeText(code)
-            // 显示名：用户所选文件的 DISPLAY_NAME（去掉 .js），取不到用文件名 stem 兜底。
-            // UUID 只作 id，绝不再当显示名——否则列表里认不出是哪条音源。
-            displayName = queryDisplayName(uri) ?: file.nameWithoutExtension
-            val info = mutex.withLock { loadEngine(id, file, code, displayName!!) }
+            val display = displayName ?: file.nameWithoutExtension
+            name = display
+            val info = mutex.withLock { loadEngine(newId, file, code, display) }
             _sources.update { it + info }
             store.save(_sources.value)
             _lastImportError.value = null
-            Log.i(TAG, "import 成功: id=$id name=${info.name} sources.size=${_sources.value.size} " +
+            Log.i(TAG, "import 成功: id=$newId name=${info.name} sources.size=${_sources.value.size} " +
                 "store=${store.count()} ok=true")
-            Result.success(info)
+            return Result.success(info)
         } catch (e: Exception) {
-            val msg = e.message ?: e.javaClass.simpleName
-            _lastImportError.value = msg
-            Log.w(TAG, "import 失败: id=${id ?: "-"} name=${displayName ?: "-"} " +
-                "sources.size=${_sources.value.size} store=${store.count()} ok=false errorMessage=$msg")
-            Result.failure(e)
+            return importFailure(e, id, name)
         }
+    }
+
+    /** 导入失败的统一出口：原文进 lastImportError + 固定 TAG 落日志。 */
+    private fun importFailure(e: Exception, id: String?, displayName: String?): Result<SourceInfo> {
+        val msg = e.message ?: e.javaClass.simpleName
+        _lastImportError.value = msg
+        Log.w(TAG, "import 失败: id=${id ?: "-"} name=${displayName ?: "-"} " +
+            "sources.size=${_sources.value.size} store=${store.count()} ok=false errorMessage=$msg")
+        return Result.failure(e)
     }
 
     /**
@@ -155,11 +198,56 @@ class SourceManager private constructor(private val context: Context) {
         "check 结束: id=$id name=${name ?: "-"} sources.size=${_sources.value.size} " +
             "store=${store.count()} ok=${r.ok} errorMessage=${r.errorMessage ?: ""}"
 
-    /** 请求播放地址：走指定音源引擎的 musicUrl。 */
-    suspend fun requestMusicUrl(sourceId: String, request: MusicUrlRequest): MusicUrlResult {
-        val engine = engines[sourceId] ?: return MusicUrlResult(code = -1, message = "音源未加载")
-        return engine.requestMusicUrl(request)
-    }
+    /**
+     * 请求播放地址：走指定音源引擎的 musicUrl。
+     *
+     * 引擎懒加载（根因修复）：引擎原只在 import / check 里创建，而 [init] 只从磁盘
+     * 读列表、[setEnabled] 只改列表，都不建引擎。于是「导入成功后进程重启」或
+     * 「点歌取到的是磁盘上的旧条目」时 engines 为空，旧实现直接返回 -1/音源未加载。
+     * 现在引擎缺失时按 filesDir/sources/<id>.js 现场重建，再取地址。
+     *
+     * 并发：只在建引擎时持 mutex，锁内双检 engines，同一音源不会被重复建；
+     * 真正的 musicUrl 请求在锁外执行，不挡 import / check。
+     * ANR：整体在 Dispatchers.IO 上，加载走 latch 等待（最长 [LOAD_TIMEOUT_SECONDS]s），
+     * 主线程不会被阻塞；加载期间 [engineLoading] 带 id，界面据此显示加载态。
+     */
+    suspend fun requestMusicUrl(sourceId: String, request: MusicUrlRequest): MusicUrlResult =
+        withContext(Dispatchers.IO) {
+            // 快路径：引擎已在，直接取址（不排队）
+            engines[sourceId]?.let { return@withContext it.requestMusicUrl(request) }
+
+            // 慢路径：懒加载。找不到条目 → 无可用音源；脚本文件丢失 → 明确报缺失，不伪装成「未加载」
+            val info = _sources.value.firstOrNull { it.id == sourceId }
+                ?: return@withContext MusicUrlResult(code = -1, message = "无可用音源")
+            val file = File(context.filesDir, "sources/$sourceId.js")
+            if (!file.exists()) {
+                Log.w(TAG, "requestMusicUrl 失败: id=$sourceId name=${info.name} ok=false errorMessage=脚本文件缺失")
+                return@withContext MusicUrlResult(code = -1, message = "脚本文件缺失")
+            }
+
+            _engineLoading.update { it + sourceId }
+            try {
+                val (engine, loadError) = mutex.withLock {
+                    // 双检：等锁期间可能已有别的协程建好了同一引擎，避免重复建
+                    engines[sourceId]?.let { it to null } ?: try {
+                        val loaded = loadEngine(sourceId, file, file.readText(), info.name)
+                        Log.i(TAG, "懒加载引擎成功: id=$sourceId name=${loaded.name}")
+                        engines[sourceId] to null
+                    } catch (e: Exception) {
+                        // 失败原因原文透出（loadEngine 抛的就是脚本/宿主错误或「自检超时」）
+                        null to (e.message ?: e.javaClass.simpleName)
+                    }
+                }
+                if (engine == null) {
+                    val msg = loadError ?: "音源加载失败"
+                    Log.w(TAG, "requestMusicUrl 失败: id=$sourceId name=${info.name} ok=false errorMessage=$msg")
+                    return@withContext MusicUrlResult(code = -1, message = msg)
+                }
+                engine.requestMusicUrl(request)
+            } finally {
+                _engineLoading.update { it - sourceId }
+            }
+        }
 
     private fun loadEngine(id: String, file: File, code: String, name: String): SourceInfo {
         val engine = QuickJSSourceEngine()

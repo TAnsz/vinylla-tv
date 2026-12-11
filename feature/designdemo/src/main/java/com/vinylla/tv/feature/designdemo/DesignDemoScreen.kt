@@ -34,6 +34,7 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusRingPreviewBox
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.FrameBudgetProbe
 import com.vinylla.tv.designsystem.GlassCapabilities
@@ -79,43 +80,45 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
-        // 演示屏也走亮色极光画布，与正式页面同一套背景。
-        AuroraBackground(modifier = modifier) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(GlassTokens.SafeMargin),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-            ) {
-                DemoHeader(capabilities = capabilities, currentLevel = policy.level)
-
-                Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-                    GlassLevel.entries.forEach { level ->
-                        DemoCard(level = level, modifier = Modifier.width(320.dp))
-                    }
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                    verticalAlignment = Alignment.CenterVertically,
+    DeviceScaleBox(modifier = modifier) {
+        CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
+            // 演示屏也走亮色极光画布，与正式页面同一套背景。
+            AuroraBackground {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(GlassTokens.SafeMargin),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                 ) {
-                    FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
-                    FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
-                    FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
-                    FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
-                    DowngradeButton(
-                        policy = policy,
-                        onClicked = { probeOn = !probeOn },
-                        probeOn = probeOn,
+                    DemoHeader(capabilities = capabilities, currentLevel = policy.level)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                        GlassLevel.entries.forEach { level ->
+                            DemoCard(level = level, modifier = Modifier.width(320.dp))
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
+                        FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
+                        DowngradeButton(
+                            policy = policy,
+                            onClicked = { probeOn = !probeOn },
+                            probeOn = probeOn,
+                        )
+                    }
+
+                    Text(
+                        text = "最近降档：$lastEventText",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeBody,
                     )
                 }
-
-                Text(
-                    text = "最近降档：$lastEventText",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeBody,
-                )
             }
         }
     }
@@ -179,19 +182,19 @@ private fun DemoCard(level: GlassLevel, modifier: Modifier = Modifier) {
 /** 演示用的假背景：一张高饱和渐变图，用来区分「模糊」和「没模糊」。 */
 @Composable
 private fun DemoBackdrop() {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF3A1C71),
-                            Color(0xFFD76D77),
-                            Color(0xFFFFAF7B),
-                        ),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF3A1C71),
+                        Color(0xFFD76D77),
+                        Color(0xFFFFAF7B),
                     ),
                 ),
-        )
+            ),
+    )
 }
 
 /** 手动降档按钮：按一次降一档，同时切换帧预算探针。 */

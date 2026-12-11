@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassChip
@@ -56,44 +57,46 @@ fun PlaylistDetailScreen(
     val playAllFocus = remember { FocusRequester() }
     val accent = glassAccentOf(data.playlist.id)
 
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(
-                start = GlassTokens.SafeMargin,
-                end = GlassTokens.SafeMargin,
-                top = GlassTokens.SpaceS,
-                bottom = GlassTokens.SpaceXl,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
-    ) {
-        PlaylistInfoPanel(
-            data = data,
-            accent = accent,
-            playAllModifier = Modifier.focusRequester(playAllFocus),
-            onPlayAllClick = onPlayAllClick,
-            modifier = Modifier.width(520.dp),
-        )
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Text(
-                text = "共 ${data.playlist.trackCount} 首 · 总时长 ${data.playlist.totalDuration}",
-                color = GlassTokens.InkMuted,
-                style = GlassTokens.TypeCaption,
-                modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
+    DeviceScaleBox(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = GlassTokens.SafeMargin,
+                    end = GlassTokens.SafeMargin,
+                    top = GlassTokens.SpaceS,
+                    bottom = GlassTokens.SpaceXl,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
+        ) {
+            PlaylistInfoPanel(
+                data = data,
+                accent = accent,
+                playAllModifier = Modifier.focusRequester(playAllFocus),
+                onPlayAllClick = onPlayAllClick,
+                modifier = Modifier.width(520.dp),
             )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
-            ) {
-                itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
-                    GlassTrackRow(
-                        title = track.name,
-                        subtitle = "${track.singer} · ${track.albumName}",
-                        duration = track.interval.orEmpty(),
-                        index = index + 1,
-                        onClick = { onTrackClick(track, index) },
-                    )
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Text(
+                    text = "共 ${data.playlist.trackCount} 首 · 总时长 ${data.playlist.totalDuration}",
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
+                    modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
+                ) {
+                    itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
+                        GlassTrackRow(
+                            title = track.name,
+                            subtitle = "${track.singer} · ${track.albumName}",
+                            duration = track.interval.orEmpty(),
+                            index = index + 1,
+                            onClick = { onTrackClick(track, index) },
+                        )
+                    }
                 }
             }
         }

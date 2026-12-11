@@ -9,12 +9,14 @@
 # toolchain needed; every bundled .so is 16KB page aligned (checked by
 # scripts/check_so_align.py before it ever reaches the TV).
 quickjs = "3.2.0"
+zxing = "3.5.3"
 # kotlinx.serialization for the metadata layer (MusicMetadata <-> JSON cache).
 # Pure Kotlin/JVM, no native code, safe for the 32-bit ABI requirement.
 serialization = "1.7.3"
 
 [libraries]
 quickjs-android = { module = "wang.harlon.quickjs:wrapper-android", version.ref = "quickjs" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
 [plugins]

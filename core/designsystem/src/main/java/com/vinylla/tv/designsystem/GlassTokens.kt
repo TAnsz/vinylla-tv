@@ -109,7 +109,7 @@ object GlassTokens {
     /** 歌词滚动 480ms 缓动。 */
     const val MotionLyricsMillis = 480
 
-    // ---- 字阶（10-foot：最小 15px）----
+    // ---- 字阶（10-foot：最小 16sp，按设计稿第二节）----
     val TypeDisplay = TextStyle(fontSize = 60.sp, lineHeight = 72.sp, fontWeight = FontWeight.Bold)
     val TypeHeadline = TextStyle(fontSize = 44.sp, lineHeight = 56.sp, fontWeight = FontWeight.SemiBold)
     val TypeTitle = TextStyle(fontSize = 34.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold)

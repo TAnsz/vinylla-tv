@@ -1,6 +1,7 @@
 package com.vinylla.tv.player
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -102,6 +103,17 @@ class PlayerController private constructor(
     fun playPause() = togglePlay()
     fun pause() = player.pause()
     fun play() = player.play()
+
+    /** 供 app 层上报播放链路失败：message 原文直接进 state.error（不改写不翻译），下次成功起播由 loadCurrent() 清空。 */
+    fun reportError(message: String) {
+        _state.update {
+            it.copy(
+                state = PlaybackState.Stopped,
+                isPlaying = false,
+                error = PlayerError(ErrorKind.Unknown, message, 0),
+            )
+        }
+    }
 
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs.coerceAtLeast(0))
@@ -217,9 +229,20 @@ class PlayerController private constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             val kind = classify(error)
+            val detail = describeError(error)
+            // 首次错误原文必须落日志：下面自动重试一次，失败态不会写进 state，只有日志能查。
+            Log.w(TAG, "播放失败 kind=$kind 第${if (retriedCurrent) 2 else 1}次 $detail", error)
             // 网络 / 5xx 自动重试一次
             if (!retriedCurrent && (kind == ErrorKind.Network || kind == ErrorKind.Http5xx)) {
                 retriedCurrent = true
+                _state.update {
+                    it.copy(
+                        state = PlaybackState.Loading,
+                        isPlaying = false,
+                        isPrepared = false,
+                        error = PlayerError(kind, "首次播放失败，正在自动重试一次：$detail", 0),
+                    )
+                }
                 scope.launch {
                     delay(800)
                     loadCurrent()
@@ -230,10 +253,29 @@ class PlayerController private constructor(
                 it.copy(
                     state = PlaybackState.Error,
                     isPlaying = false,
-                    error = PlayerError(kind, error.message ?: "unknown", if (retriedCurrent) 1 else 0),
+                    error = PlayerError(kind, detail, if (retriedCurrent) 1 else 0),
                 )
             }
         }
+    }
+
+    /**
+     * 把 [PlaybackException] 拼成一行可读文本，给播放页原样显示：
+     * `errorCode=ERROR_CODE_IO_BAD_HTTP_STATUS：… ← InvalidResponseCodeException: 403`。
+     * 原文为空时不留空串，根因链最多取 3 层。
+     */
+    private fun describeError(error: PlaybackException): String {
+        val sb = StringBuilder("errorCode=").append(error.errorCodeName)
+        error.message?.takeIf { it.isNotBlank() }?.let { sb.append("：").append(it.trim()) }
+        var cause: Throwable? = error.cause
+        var depth = 0
+        while (cause != null && depth < 3) {
+            sb.append(" ← ").append(cause.javaClass.simpleName)
+            cause.message?.takeIf { it.isNotBlank() }?.let { sb.append(": ").append(it.trim()) }
+            cause = cause.cause
+            depth++
+        }
+        return sb.toString()
     }
 
     private fun classify(error: PlaybackException): ErrorKind = when (error.errorCode) {
@@ -286,6 +328,7 @@ class PlayerController private constructor(
     }
 
     companion object {
+        private const val TAG = "PlayerController"
         private const val DEFAULT_UA = "VinyllaTV/0.1 (Android TV)"
 
         @Volatile

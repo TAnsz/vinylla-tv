@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -33,6 +32,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassCover
@@ -60,6 +60,7 @@ import com.vinylla.tv.player.model.Track
  * 导航入口只留回调，页面跳转与 Manifest/Activity 由联调接入。
  *
  * @param data 首页数据，默认用 feature 内 mock。
+ * @param onSearchClick 点击搜索入口（外层进搜索页）。
  * @param onFeaturedClick 点击大卡。
  * @param onPlaylistClick 点击歌单卡片。
  * @param onTrackClick 点击单曲。
@@ -70,6 +71,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
     data: HomeData = HomeMock.data,
+    onSearchClick: () -> Unit = {},
     onFeaturedClick: (MockFeatured) -> Unit = {},
     onPlaylistClick: (MockPlaylist) -> Unit = {},
     onTrackClick: (Track) -> Unit = {},
@@ -77,75 +79,77 @@ fun HomeScreen(
 ) {
     var featuredIndex by remember { mutableStateOf(0) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = GlassTokens.SpaceS,
-            bottom = GlassTokens.SpaceXl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-    ) {
-        item(key = "featured") {
-            FeaturedRow(
-                items = data.featured,
-                activeIndex = featuredIndex,
-                onActiveIndexChange = { featuredIndex = it },
-                entryFocus = entryFocus,
-                onClick = onFeaturedClick,
-            )
-        }
-        item(key = "playlists") {
-            HomeSection(title = "推荐歌单") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-                ) {
-                    items(data.playlists, key = { it.id }) { playlist ->
-                        GlassMediaCard(
-                            title = playlist.title,
-                            subtitle = "${playlist.subtitle} · ${playlist.trackCount} 首",
-                            coverUrl = playlist.coverUrl,
-                            accent = glassAccentOf(playlist.id),
-                            onClick = { onPlaylistClick(playlist) },
-                        )
+    DeviceScaleBox(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = GlassTokens.SpaceS,
+                bottom = GlassTokens.SpaceXl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+        ) {
+            item(key = "featured") {
+                FeaturedRow(
+                    items = data.featured,
+                    activeIndex = featuredIndex,
+                    onActiveIndexChange = { featuredIndex = it },
+                    entryFocus = entryFocus,
+                    onClick = onFeaturedClick,
+                )
+            }
+            item(key = "playlists") {
+                HomeSection(title = "推荐歌单") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+                    ) {
+                        items(data.playlists, key = { it.id }) { playlist ->
+                            GlassMediaCard(
+                                title = playlist.title,
+                                subtitle = "${playlist.subtitle} · ${playlist.trackCount} 首",
+                                coverUrl = playlist.coverUrl,
+                                accent = glassAccentOf(playlist.id),
+                                onClick = { onPlaylistClick(playlist) },
+                            )
+                        }
                     }
                 }
             }
-        }
-        item(key = "tracks") {
-            HomeSection(title = "热门单曲") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    items(data.tracks, key = { it.songmid }) { track ->
-                        GlassTrackBar(
-                            title = track.name,
-                            subtitle = "${track.singer} · ${track.albumName}",
-                            duration = track.interval.orEmpty(),
-                            coverUrl = track.img,
-                            accent = glassAccentOf(track.songmid),
-                            onClick = { onTrackClick(track) },
-                        )
+            item(key = "tracks") {
+                HomeSection(title = "热门单曲") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        items(data.tracks, key = { it.songmid }) { track ->
+                            GlassTrackBar(
+                                title = track.name,
+                                subtitle = "${track.singer} · ${track.albumName}",
+                                duration = track.interval.orEmpty(),
+                                coverUrl = track.img,
+                                accent = glassAccentOf(track.songmid),
+                                onClick = { onTrackClick(track) },
+                            )
+                        }
                     }
                 }
             }
-        }
-        item(key = "recent") {
-            HomeSection(title = "最近播放") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    items(data.recent, key = { it.songmid }) { track ->
-                        GlassTrackBar(
-                            title = track.name,
-                            subtitle = "${track.singer} · ${track.albumName}",
-                            duration = track.interval.orEmpty(),
-                            coverUrl = track.img,
-                            accent = glassAccentOf(track.songmid),
-                            onClick = { onRecentClick(track) },
-                        )
+            item(key = "recent") {
+                HomeSection(title = "最近播放") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        items(data.recent, key = { it.songmid }) { track ->
+                            GlassTrackBar(
+                                title = track.name,
+                                subtitle = "${track.singer} · ${track.albumName}",
+                                duration = track.interval.orEmpty(),
+                                coverUrl = track.img,
+                                accent = glassAccentOf(track.songmid),
+                                onClick = { onRecentClick(track) },
+                            )
+                        }
                     }
                 }
             }
