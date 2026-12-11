@@ -318,7 +318,7 @@ private fun MessageBanner(
                     style = GlassTokens.TypeCaption,
                     color = GlassTokens.InkMuted,
                     modifier = Modifier
-                        .heightIn(max = 120.dp)
+                        .heightIn(max = 60.dp)
                         .verticalScroll(scroll)
                         .padding(top = GlassTokens.SpaceXs),
                 )
@@ -441,7 +441,7 @@ private fun SourceRow(
                         style = GlassTokens.TypeCaption,
                         color = if (result.ok) GlassTokens.Ink else GlassTokens.InkMuted,
                         modifier = Modifier
-                            .heightIn(max = 220.dp)
+                            .heightIn(max = 110.dp)
                             .verticalScroll(rememberScrollState()),
                     )
                 }
@@ -571,7 +571,7 @@ private fun PhoneImportOverlay(
                         Image(
                             bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
                             contentDescription = "手机扫码打开导入页",
-                            modifier = Modifier.heightIn(max = 280.dp),
+                            modifier = Modifier.heightIn(max = 140.dp),
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
                             Text(text = "手机连同一 Wi-Fi，扫码或输入网址：", style = GlassTokens.TypeBody, color = GlassTokens.Ink)

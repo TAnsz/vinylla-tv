@@ -13,7 +13,18 @@ import androidx.compose.ui.unit.sp
  * 视觉基调（见 docs/design/VinyllaTV-交互设计稿.md 第二节）：
  * 珍珠白画布 + 极光光斑 + 半透明白玻璃三层 + 主色光环焦点；任何页面不出现黑底。
  *
- * 数值口径：设备逻辑分辨率 1920×1080，设计稿以 px 标注，这里 1dp 对应 1 设计 px。
+ * ## 尺寸口径（12-12 真机修正，必读）
+ *
+ * 设计稿按 1920×1080 的 **px** 标注。但目标电视 MiTV-ASSU0 的 UI 分辨率是
+ * 1920×1080 @ density 320（= 2.0x，见 tv.md 3.3），所以**屏幕实际只有 960×540 dp**。
+ *
+ * 第一版把设计稿的 px 当成 dp 直接用，整体放大了一倍（顶栏 104dp 实测占 208px，
+ * 主视觉大卡 420dp 超过半屏）。因此本文件里**布局尺寸一律按「设计稿 px ÷ 2」落到 dp**，
+ * 设计稿的 px 数值在注释里保留，便于对照。
+ *
+ * 字阶沿用 master 12-11 真机验证过的收敛档（`TvType*` 的数值），
+ * 而不是设计稿第二节的 px 值——同样因为 px 与 dp 差一倍，
+ * 设计稿的「正文 18–20px」在 2.0x 密度下就是 9–10sp，3 米外读不清。
  */
 object GlassTokens {
 
@@ -61,43 +72,46 @@ object GlassTokens {
     /** 描边：L1 为 1px 70% 白，L2 为 1.5px 90% 白。 */
     val StrokeL1 = Color(0xB3FFFFFF)
     val StrokeL2 = Color(0xE6FFFFFF)
-    val StrokeWidth = 1.5.dp
+    val StrokeWidth = 1.dp
     /** 玻璃厚度：每块玻璃内侧补一道白高光。 */
     val InnerHighlight = Color(0xCCFFFFFF)
-    /** 模糊半径：L1 24px / L2 32px / L3 40px；实时模糊只用于小区域，禁止全屏。 */
-    val BlurL1 = 24.dp
-    val BlurL2 = 32.dp
-    val BlurL3 = 40.dp
+    /** 模糊半径（设计稿 24/32/40px → dp）。实时模糊只用于小区域，禁止全屏。 */
+    val BlurL1 = 12.dp
+    val BlurL2 = 16.dp
+    val BlurL3 = 20.dp
     /** 阴影：L1 偏主色、L2 偏墨色。 */
     val ShadowL1 = Color(0x1A5B6BFF)
     val ShadowL2 = Color(0x1F26305C)
-    val ShadowElevationL1 = 10.dp
-    val ShadowElevationL2 = 16.dp
+    val ShadowElevationL1 = 5.dp
+    val ShadowElevationL2 = 8.dp
 
     // ---- 焦点 ----
-    /** 焦点光环：3px 角向渐变，像光在玻璃里流动。 */
+    /** 焦点光环：角向渐变，像光在玻璃里流动（设计稿 3px）。 */
     val FocusRingColors = listOf(PrimaryStart, SecondaryStart, Accent, PrimaryStart)
-    val FocusRingWidth = 3.dp
-    /** 24px 柔光。 */
-    val FocusGlowRadius = 24.dp
+    val FocusRingWidth = 2.dp
+    /** 柔光（设计稿 24px）。 */
+    val FocusGlowRadius = 12.dp
     /** 获得焦点时放大 1.04，不做位移、不做缩小反选。 */
     const val FocusScale = 1.04f
 
-    // ---- 形状与间距 ----
-    val RadiusCard = 28.dp
-    val RadiusPanel = 40.dp
+    // ---- 形状与间距（设计稿 px ÷ 2）----
+    /** 卡片圆角：设计稿 28px。 */
+    val RadiusCard = 14.dp
+    /** 面板与封面圆角：设计稿 40px。 */
+    val RadiusPanel = 20.dp
     val RadiusPill = 999.dp
-    val RadiusChip = 18.dp
-    /** 四周安全边距（10-foot UI）。 */
-    val SafeMargin = 64.dp
-    /** 顶部导航占高。 */
-    val TopBarHeight = 104.dp
-    val Grid = 4.dp
-    val SpaceXs = 4.dp
-    val SpaceS = 8.dp
-    val SpaceM = 16.dp
-    val SpaceL = 24.dp
-    val SpaceXl = 32.dp
+    /** 小胶囊圆角：设计稿 18px。 */
+    val RadiusChip = 9.dp
+    /** 四周安全边距：设计稿 64px。 */
+    val SafeMargin = 32.dp
+    /** 顶部导航占高：设计稿 104px。 */
+    val TopBarHeight = 52.dp
+    val Grid = 2.dp
+    val SpaceXs = 2.dp
+    val SpaceS = 4.dp
+    val SpaceM = 8.dp
+    val SpaceL = 12.dp
+    val SpaceXl = 16.dp
 
     // ---- 动效 ----
     /** 焦点移动 150ms ease-out，同时 scale 1→1.04。 */
@@ -109,20 +123,24 @@ object GlassTokens {
     /** 歌词滚动 480ms 缓动。 */
     const val MotionLyricsMillis = 480
 
-    // ---- 字阶（10-foot：最小 16sp，按设计稿第二节）----
-    val TypeDisplay = TextStyle(fontSize = 60.sp, lineHeight = 72.sp, fontWeight = FontWeight.Bold)
-    val TypeHeadline = TextStyle(fontSize = 44.sp, lineHeight = 56.sp, fontWeight = FontWeight.SemiBold)
-    val TypeTitle = TextStyle(fontSize = 34.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold)
-    val TypeCardTitle = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium)
-    val TypeBodyLarge = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
-    val TypeBody = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal)
-    val TypeCaption = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
-    /** 数字（时长、进度、序号、播放量）：等宽数字 + 字距 +2%。 */
+    // ---- 字阶 ----
+    //
+    // 沿用 master 12-11 真机验证过的收敛档数值（当时叫 TvType*）。
+    // 设计稿第二节的 px 值在 2.0x 密度下要 ÷2 才是 sp，那样正文只有 9–10sp，
+    // 3 米外读不清；这套数值是真机上看着合适的档位。
+    val TypeDisplay = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+    val TypeHeadline = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    val TypeTitle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val TypeCardTitle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val TypeBodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val TypeBody = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
+    val TypeCaption = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal)
+    /** 数字（时长、进度、序号、播放量）：等宽数字 + 字距。 */
     val TypeNumeric = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.3.sp,
         fontFeatureSettings = "tnum",
     )
 }

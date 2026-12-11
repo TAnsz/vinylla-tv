@@ -83,7 +83,8 @@ fun GlassOverlay(
                 modifier = Modifier
                     .then(
                         if (alignEnd) {
-                            Modifier.fillMaxHeight().width(620.dp)
+                            // 设计稿抽屉宽 620px
+                            Modifier.fillMaxHeight().width(310.dp)
                         } else {
                             Modifier
                         },

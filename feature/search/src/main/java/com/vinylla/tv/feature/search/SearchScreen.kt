@@ -163,7 +163,7 @@ private fun SearchInput(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
-            .height(56.dp)
+            .height(28.dp)
             .focusRequester(focusRequester)
             .onFocusChanged { onFocusChange(it.isFocused) },
         textStyle = GlassTokens.TypeBodyLarge.copy(color = GlassTokens.Ink),
@@ -175,7 +175,7 @@ private fun SearchInput(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(28.dp)
                     .background(
                         color = GlassTokens.GlassWhite.copy(
                             alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
@@ -246,7 +246,7 @@ private fun TrackResultList(
                     leading = {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(24.dp)
                                 .background(
                                     GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
                                     CircleShape,

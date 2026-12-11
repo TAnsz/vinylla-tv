@@ -86,7 +86,7 @@ fun GlassSectionHeader(
 @Composable
 fun GlassListRow(
     title: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(96.dp),
+    modifier: Modifier = Modifier.fillMaxWidth().height(48.dp),
     subtitle: String? = null,
     leading: (@Composable BoxScope.() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
@@ -157,7 +157,7 @@ fun GlassTrackRow(
     title: String,
     subtitle: String,
     duration: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(96.dp),
+    modifier: Modifier = Modifier.fillMaxWidth().height(48.dp),
     index: Int? = null,
     playing: Boolean = false,
     focusRequester: FocusRequester? = null,
@@ -168,10 +168,10 @@ fun GlassTrackRow(
         playing -> {
             {
                 Box(
-                    modifier = Modifier.width(48.dp),
+                    modifier = Modifier.width(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlassWaveform(modifier = Modifier.height(20.dp), barCount = 3)
+                    GlassWaveform(modifier = Modifier.height(10.dp), barCount = 3)
                 }
             }
         }
@@ -182,7 +182,7 @@ fun GlassTrackRow(
                     text = index.toString().padStart(2, '0'),
                     color = GlassTokens.InkMuted,
                     style = GlassTokens.TypeNumeric,
-                    modifier = Modifier.width(48.dp),
+                    modifier = Modifier.width(24.dp),
                 )
             }
         }
@@ -215,7 +215,7 @@ fun GlassTrackRow(
 @Composable
 fun GlassMediaCard(
     title: String,
-    modifier: Modifier = Modifier.width(300.dp).height(220.dp),
+    modifier: Modifier = Modifier.width(150.dp).height(110.dp),
     subtitle: String? = null,
     coverUrl: String? = null,
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
@@ -280,7 +280,7 @@ fun GlassTrackBar(
     title: String,
     subtitle: String,
     duration: String,
-    modifier: Modifier = Modifier.width(360.dp).height(96.dp),
+    modifier: Modifier = Modifier.width(180.dp).height(48.dp),
     coverUrl: String? = null,
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
     focusRequester: FocusRequester? = null,
@@ -293,7 +293,7 @@ fun GlassTrackBar(
         leading = {
             GlassCover(
                 url = coverUrl,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(32.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusChip),
                 accent = accent,
             )
@@ -336,8 +336,8 @@ fun GlassPagerDots(
             val active = index == activeIndex
             Box(
                 modifier = Modifier
-                    .height(8.dp)
-                    .width(if (active) 24.dp else 8.dp)
+                    .height(4.dp)
+                    .width(if (active) 12.dp else 4.dp)
                     .background(
                         color = if (active) GlassTokens.PrimaryStart else GlassTokens.InkMuted.copy(alpha = 0.3f),
                         shape = CircleShape,

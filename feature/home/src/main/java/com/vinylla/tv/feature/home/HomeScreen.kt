@@ -230,7 +230,8 @@ private fun FeaturedCard(
     val accent = glassAccentOf(item.id)
 
     GlassSurface(
-        modifier = Modifier.fillMaxWidth().height(420.dp),
+        // 设计稿主视觉大卡高 420px、封面 320px
+        modifier = Modifier.fillMaxWidth().height(210.dp),
         shape = RoundedCornerShape(GlassTokens.RadiusPanel),
         tier = GlassTier.L3,
         contentPadding = GlassTokens.SpaceXl,
@@ -241,7 +242,7 @@ private fun FeaturedCard(
         ) {
             GlassCover(
                 url = item.coverUrl,
-                modifier = Modifier.size(320.dp),
+                modifier = Modifier.size(160.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusPanel),
                 accent = accent,
             )

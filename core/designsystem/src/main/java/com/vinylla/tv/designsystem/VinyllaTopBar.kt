@@ -103,7 +103,7 @@ fun VinyllaTopBar(
             }
         }
         Spacer(modifier = Modifier.weight(1f))
-        Box(modifier = Modifier.width(520.dp), contentAlignment = Alignment.CenterEnd) {
+        Box(modifier = Modifier.width(260.dp), contentAlignment = Alignment.CenterEnd) {
             miniPlayer?.invoke()
         }
     }
@@ -121,7 +121,7 @@ private fun BrandMark() {
         Spacer(modifier = Modifier.width(GlassTokens.SpaceS))
         Box(
             modifier = Modifier
-                .size(14.dp)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(

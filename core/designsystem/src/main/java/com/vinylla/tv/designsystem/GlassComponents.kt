@@ -105,8 +105,9 @@ fun GlassTabPill(
     Box(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .height(56.dp)
-            .defaultMinSize(minWidth = 120.dp)
+            // 设计稿 56px / 最小宽 120px（px ÷ 2 见 GlassTokens 尺寸口径）
+            .height(28.dp)
+            .defaultMinSize(minWidth = 60.dp)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
@@ -120,7 +121,7 @@ fun GlassTabPill(
             )
             .border(
                 border = BorderStroke(
-                    width = if (selected) 2.dp else GlassTokens.StrokeWidth,
+                    width = if (selected) 1.dp else GlassTokens.StrokeWidth,
                     color = if (selected) GlassTokens.PrimaryStart else GlassTokens.StrokeL2,
                 ),
                 shape = shape,
@@ -162,8 +163,9 @@ fun GlassButton(
     if (kind == GlassButtonKind.Text) {
         Box(
             modifier = base
-                .height(56.dp)
-                .defaultMinSize(minWidth = 96.dp)
+                // 设计稿 56px / 最小宽 96px
+                .height(28.dp)
+                .defaultMinSize(minWidth = 48.dp)
                 .focusIndicator(focused = focused, shape = shape, style = FocusStyle.INSET),
             contentAlignment = Alignment.Center,
         ) {
@@ -180,8 +182,9 @@ fun GlassButton(
     val primary = kind == GlassButtonKind.Primary
     Box(
         modifier = base
-            .height(72.dp)
-            .defaultMinSize(minWidth = 180.dp)
+            // 设计稿 72px / 最小宽 180px
+            .height(36.dp)
+            .defaultMinSize(minWidth = 90.dp)
             .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
             .clip(shape)
             .then(
@@ -236,7 +239,8 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     )
     Box(
         modifier = modifier
-            .size(width = 56.dp, height = 32.dp)
+            // 设计稿 56×32px
+            .size(width = 28.dp, height = 16.dp)
             .clip(CircleShape)
             .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL1))
             .border(BorderStroke(1.dp, GlassTokens.StrokeL2), CircleShape),
@@ -249,9 +253,9 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                // 轨道宽 56、滑块宽 26、左右各留 3：滑块可移动 24dp。
-                .offset(x = 24.dp * progress)
-                .size(26.dp)
+                // 轨道宽 28、滑块宽 13、左右各留 1.5：滑块可移动 12dp。
+                .offset(x = 12.dp * progress)
+                .size(13.dp)
                 .clip(CircleShape)
                 .background(GlassTokens.GlassWhite),
         )
@@ -277,7 +281,7 @@ fun GlassChip(
                 },
             )
             .border(BorderStroke(1.dp, GlassTokens.StrokeL2), shape)
-            .padding(horizontal = GlassTokens.SpaceM, vertical = 6.dp),
+            .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
     ) {
         Text(
             text = label,
@@ -300,9 +304,9 @@ fun GlassWaveform(
 ) {
     val transition = rememberInfiniteTransition(label = "wave")
     Row(
-        modifier = modifier.height(28.dp),
+        modifier = modifier.height(14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         repeat(barCount) { index ->
             val phase by transition.animateFloat(
@@ -316,8 +320,8 @@ fun GlassWaveform(
             )
             Box(
                 modifier = Modifier
-                    .width(5.dp)
-                    .height(if (playing) 28.dp * phase else 8.dp)
+                    .width(2.5.dp)
+                    .height(if (playing) 14.dp * phase else 4.dp)
                     .clip(CircleShape)
                     .background(PrimaryGradient),
             )
@@ -347,7 +351,8 @@ fun GlassMiniPlayer(
     Row(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .height(72.dp)
+            // 设计稿 72px
+            .height(36.dp)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
@@ -360,8 +365,8 @@ fun GlassMiniPlayer(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
     ) {
-        GlassCover(url = coverUrl, modifier = Modifier.size(44.dp), shape = CircleShape)
-        Column(modifier = Modifier.width(200.dp)) {
+        GlassCover(url = coverUrl, modifier = Modifier.size(22.dp), shape = CircleShape)
+        Column(modifier = Modifier.width(100.dp)) {
             Text(
                 text = title,
                 color = GlassTokens.Ink,
@@ -379,7 +384,7 @@ fun GlassMiniPlayer(
         }
         GlassWaveform(playing = isPlaying)
         Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(PrimaryGradient),
+            modifier = Modifier.size(22.dp).clip(CircleShape).background(PrimaryGradient),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -419,12 +424,12 @@ fun GlassStateCard(
     actions: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     Column(
-        modifier = modifier.width(720.dp),
+        modifier = modifier.width(360.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
     ) {
         Box(
-            modifier = Modifier.size(96.dp).clip(CircleShape).background(PrimaryGradient),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(PrimaryGradient),
             contentAlignment = Alignment.Center,
         ) {
             Text(text = glyph, color = GlassTokens.OnPrimary, style = GlassTokens.TypeHeadline)

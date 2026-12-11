@@ -153,7 +153,7 @@ fun FocusRingPreviewBox(
 ) {
     Box(
         modifier = modifier
-            .size(220.dp, 120.dp)
+            .size(110.dp, 60.dp)
             .focusIndicator(
                 focused = focused,
                 shape = RoundedCornerShape(GlassTokens.RadiusCard),

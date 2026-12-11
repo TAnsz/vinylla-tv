@@ -94,7 +94,7 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
 
                     Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
                         GlassLevel.entries.forEach { level ->
-                            DemoCard(level = level, modifier = Modifier.width(320.dp))
+                            DemoCard(level = level, modifier = Modifier.width(160.dp))
                         }
                     }
 
@@ -156,7 +156,7 @@ private fun DemoCard(level: GlassLevel, modifier: Modifier = Modifier) {
 
     GlassSurface(
         modifier = modifier
-            .height(180.dp)
+            .height(90.dp)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .focusable(),
@@ -213,8 +213,8 @@ private fun DowngradeButton(
 
     GlassSurface(
         modifier = Modifier
-            .width(260.dp)
-            .height(120.dp)
+            .width(130.dp)
+            .height(60.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable {
                 onClicked()

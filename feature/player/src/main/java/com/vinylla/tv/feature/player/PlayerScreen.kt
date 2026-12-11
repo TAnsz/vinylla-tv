@@ -141,12 +141,13 @@ fun PlayerScreen(
             ) {
                 // 左：封面 + 歌名 / 歌手 + 音质标签。
                 Column(
-                    modifier = Modifier.width(520.dp),
+                    // 设计稿左栏 520px、封面 360px
+                    modifier = Modifier.width(260.dp),
                     verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                 ) {
                     GlassCover(
                         url = track?.img,
-                        modifier = Modifier.size(360.dp),
+                        modifier = Modifier.size(180.dp),
                         shape = RoundedCornerShape(GlassTokens.RadiusPanel),
                         accent = glassAccentOf(track?.songmid ?: "empty"),
                     )
@@ -222,7 +223,7 @@ fun PlayerScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(10.dp)
+                                .height(5.dp)
                                 .clip(RoundedCornerShape(GlassTokens.RadiusPill))
                                 .background(GlassTokens.InkMuted.copy(alpha = 0.16f)),
                         ) {
@@ -234,7 +235,7 @@ fun PlayerScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(progress)
-                                    .height(10.dp)
+                                    .height(5.dp)
                                     .clip(RoundedCornerShape(GlassTokens.RadiusPill))
                                     .background(
                                         Brush.horizontalGradient(
@@ -358,7 +359,7 @@ fun PlayerScreen(
 private enum class PlayerOverlay { None, Queue, Quality }
 
 /** 底部控制坞高度：进度条 + 控制条。 */
-private val PLAYER_DOCK_HEIGHT = 168.dp
+private val PLAYER_DOCK_HEIGHT = 84.dp
 
 private const val DEFAULT_QUALITY = "无损 FLAC"
 
@@ -443,7 +444,8 @@ private fun PlayerControl(
 
     Box(
         modifier = Modifier
-            .size(if (primary) 96.dp else 72.dp)
+            // 设计稿主键 96px、次键 72px
+            .size(if (primary) 48.dp else 36.dp)
             .focusRequester(focusRequester)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
@@ -556,7 +558,7 @@ private fun QualityDialog(
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
     GlassSurface(
-        modifier = Modifier.width(640.dp),
+        modifier = Modifier.width(320.dp),
         shape = RoundedCornerShape(GlassTokens.RadiusPanel),
         tier = GlassTier.L3,
         contentPadding = GlassTokens.SpaceXl,
@@ -593,7 +595,7 @@ private fun QualityOption(
     GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(80.dp)
+            .height(40.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
@@ -615,7 +617,7 @@ private fun QualityOption(
                 modifier = Modifier.weight(1f),
             )
             if (selected) {
-                GlassWaveform(modifier = Modifier.height(20.dp), barCount = 3)
+                GlassWaveform(modifier = Modifier.height(10.dp), barCount = 3)
             }
         }
     }

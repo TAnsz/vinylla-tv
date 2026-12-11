@@ -73,8 +73,8 @@ fun PlaylistDetailScreen(
                 data = data,
                 accent = accent,
                 playAllModifier = Modifier.focusRequester(playAllFocus),
-                onPlayAllClick = onPlayAllClick,
-                modifier = Modifier.width(520.dp),
+            onPlayAllClick = onPlayAllClick,
+            modifier = Modifier.width(260.dp),
             )
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
@@ -120,7 +120,8 @@ private fun PlaylistInfoPanel(
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
     ) {
         // 封面：左上角「Vinylla 精选」标签，底部压小字标签与歌单名。
-        Box(modifier = Modifier.size(360.dp)) {
+        // 设计稿封面 360px
+        Box(modifier = Modifier.size(180.dp)) {
             GlassCover(
                 url = playlist.coverUrl,
                 modifier = Modifier.fillMaxSize(),
