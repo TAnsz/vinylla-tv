@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.GlassSurface
@@ -92,10 +93,11 @@ fun PlayerScreen(
 
     LaunchedEffect(Unit) { playPauseFocus.requestFocus() }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(GlassTokens.Background)
+    DeviceScaleBox(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GlassTokens.Background)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
                     onBack()
@@ -104,7 +106,7 @@ fun PlayerScreen(
                     false
                 }
             }
-            .padding(GlassTokens.SafeMargin),
+                .padding(GlassTokens.SafeMargin),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // 左：封面占位 + 歌名 / 歌手

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.feature.playlist.mock.PlaylistDetailData
@@ -64,8 +65,9 @@ fun PlaylistDetailScreen(
     val playAllFocus = remember { FocusRequester() }
     val accent = PlaylistPalette[data.playlist.id.hashCode().mod(PlaylistPalette.size)]
 
+    DeviceScaleBox(modifier = modifier) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(GlassTokens.Background)
             .padding(
@@ -98,6 +100,7 @@ fun PlaylistDetailScreen(
                 )
             }
         }
+    }
     }
 
     LaunchedEffect(Unit) { playAllFocus.requestFocus() }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusRingPreviewBox
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.FrameBudgetProbe
 import com.vinylla.tv.designsystem.GlassCapabilities
@@ -79,9 +80,10 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    DeviceScaleBox(modifier = modifier) {
     CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .background(GlassTokens.Background)
                 .padding(GlassTokens.SafeMargin),
@@ -116,6 +118,7 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
                 style = GlassTokens.TypeBody,
             )
         }
+    }
     }
 }
 
