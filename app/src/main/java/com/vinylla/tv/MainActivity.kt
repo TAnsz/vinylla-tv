@@ -112,6 +112,8 @@ private fun playMetadata(
         } else {
             // 本轮不建错误页：失败原文进 logcat，装机验证时从这里看。
             android.util.Log.w("PlaybackWiring", "resolvePlayback 失败: ${resolved.error}")
+            // 失败原文同时写进 PlayerController.state.error，界面 collect 后原样显示。
+            PlayerController.get(context).reportError(resolved.error.toString())
         }
         onReady()
     }
