@@ -451,9 +451,26 @@ class QuickJSSourceEngine : SourceEngine {
             type = o.optString("type", "").ifEmpty { null },
             size = o.optLong("size", 0).takeIf { it > 0 },
             message = o.optString("message", "").ifEmpty { null },
+            headers = parseHeaders(o),
         )
     } catch (e: Exception) {
         MusicUrlResult(code = -1, message = "结果解析失败: ${e.message}")
+    }
+
+    /**
+     * 脚本 resolve 的对象可能带 headers（Referer/User-Agent/Cookie 等），
+     * 播放时必须原样带给 OkHttpDataSource，否则真机常见 403 / 无声。
+     * 只丢键或值为空的项，值不改写。非对象或缺失时返回空表。
+     */
+    private fun parseHeaders(o: JSONObject): Map<String, String> {
+        val h = o.optJSONObject("headers") ?: return emptyMap()
+        if (h.length() == 0) return emptyMap()
+        val out = LinkedHashMap<String, String>(h.length())
+        for (key in h.keys()) {
+            val v = h.optString(key, "")
+            if (key.isNotBlank() && v.isNotBlank()) out[key.trim()] = v
+        }
+        return out
     }
 
     private fun emitLog(level: String, message: String) {
