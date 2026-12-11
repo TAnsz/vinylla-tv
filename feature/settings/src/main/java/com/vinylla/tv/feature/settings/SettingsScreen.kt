@@ -241,7 +241,7 @@ fun SettingsScreen(
                 },
                 enabled = !importing,
             )
-            GlassActionButton(text = "手机导入", onClick = openPhoneImport)
+            GlassActionButton(text = "手机导入", onClick = { openPhoneImport() })
         }
     }
 
