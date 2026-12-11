@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只放行酷我搜索/歌单所用明文 http 域；播放地址域名若后续变化在此追加。
+     基线配置保持禁止明文，不开全局 usesCleartextTraffic。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">kuwo.cn</domain>
+    </domain-config>
+</network-security-config>
