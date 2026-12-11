@@ -42,12 +42,6 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.RadiusPill
-import com.vinylla.tv.designsystem.TvTypeBodyLarge
-import com.vinylla.tv.designsystem.TvTypeBody
-import com.vinylla.tv.designsystem.TvTypeCaption
-import com.vinylla.tv.designsystem.TvTypeHeadline
-import com.vinylla.tv.designsystem.TvTypeTitle
 import com.vinylla.tv.feature.home.mock.HomeData
 import com.vinylla.tv.feature.home.mock.HomeMock
 import com.vinylla.tv.feature.home.mock.HomePalette
@@ -164,10 +158,11 @@ private fun HomeHeader(onSearchClick: () -> Unit) {
         // 搜索入口：tv-material3 Surface(onClick)，焦点提亮走 colors 容器色。
         Surface(
             onClick = onSearchClick,
-            shape = RoundedCornerShape(GlassTokens.RadiusPill),
+            shape = SurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
             colors = SurfaceDefaults.colors(
                 containerColor = GlassTokens.BackgroundElevated,
                 contentColor = GlassTokens.OnGlass,
+                focusedContainerColor = GlassTokens.FocusGlow.copy(alpha = 0.2f),
             ),
         ) {
             Row(
