@@ -128,7 +128,7 @@ private fun SearchHeader(
             androidx.tv.material3.Surface(
                 onClick = onBack,
                 shape = RoundedCornerShape(GlassTokens.RadiusPill),
-                colors = androidx.tv.material3.SurfaceDefaults.colors(
+                colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
                     containerColor = GlassTokens.BackgroundElevated,
                     contentColor = GlassTokens.OnGlass,
                 ),
