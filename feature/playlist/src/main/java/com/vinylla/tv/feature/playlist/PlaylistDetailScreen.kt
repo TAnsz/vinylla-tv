@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -36,10 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.feature.playlist.mock.MockPlaylistTrack
 import com.vinylla.tv.feature.playlist.mock.PlaylistDetailData
 import com.vinylla.tv.feature.playlist.mock.PlaylistMock
 import com.vinylla.tv.feature.playlist.mock.PlaylistPalette
+import com.vinylla.tv.player.model.Track
 
 /**
  * 歌单详情页：左侧封面与信息区（含「播放全部」），右侧曲目列表。
@@ -58,7 +59,7 @@ fun PlaylistDetailScreen(
     modifier: Modifier = Modifier,
     data: PlaylistDetailData = PlaylistMock.data,
     onPlayAllClick: () -> Unit = {},
-    onTrackClick: (MockPlaylistTrack, Int) -> Unit = { _, _ -> },
+    onTrackClick: (Track, Int) -> Unit = { _, _ -> },
 ) {
     val playAllFocus = remember { FocusRequester() }
     val accent = PlaylistPalette[data.playlist.id.hashCode().mod(PlaylistPalette.size)]
@@ -89,10 +90,11 @@ fun PlaylistDetailScreen(
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
             contentPadding = PaddingValues(vertical = GlassTokens.SpaceXs),
         ) {
-            items(data.tracks, key = { it.id }) { track ->
+            itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
                 PlaylistTrackRow(
                     track = track,
-                    onClick = { onTrackClick(track, track.index) },
+                    index = index + 1,
+                    onClick = { onTrackClick(track, index) },
                 )
             }
         }
@@ -203,7 +205,8 @@ private fun PlayAllButton(
 
 @Composable
 private fun PlaylistTrackRow(
-    track: MockPlaylistTrack,
+    track: Track,
+    index: Int,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -238,14 +241,14 @@ private fun PlaylistTrackRow(
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             Text(
-                text = track.index.toString().padStart(2, '0'),
+                text = index.toString().padStart(2, '0'),
                 color = GlassTokens.OnGlassMuted,
                 style = GlassTokens.TypeBodyLarge,
                 modifier = Modifier.width(48.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = track.title,
+                    text = track.name,
                     color = GlassTokens.OnGlass,
                     style = GlassTokens.TypeBodyLarge,
                     maxLines = 1,
@@ -253,7 +256,7 @@ private fun PlaylistTrackRow(
                 )
                 Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                 Text(
-                    text = "${track.artist} · ${track.album}",
+                    text = "${track.singer} · ${track.albumName}",
                     color = GlassTokens.OnGlassMuted,
                     style = GlassTokens.TypeCaption,
                     maxLines = 1,
@@ -261,7 +264,7 @@ private fun PlaylistTrackRow(
                 )
             }
             Text(
-                text = track.duration,
+                text = track.interval ?: "",
                 color = GlassTokens.OnGlassMuted,
                 style = GlassTokens.TypeCaption,
             )

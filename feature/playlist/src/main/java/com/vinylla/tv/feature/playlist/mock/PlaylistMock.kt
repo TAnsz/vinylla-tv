@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.playlist.mock
 
 import androidx.compose.ui.graphics.Color
+import com.vinylla.tv.player.model.Track
 
 /**
  * 歌单详情页 mock 数据。
@@ -17,18 +18,9 @@ data class MockPlaylistDetail(
     val trackCount: Int,
 )
 
-data class MockPlaylistTrack(
-    val id: String,
-    val index: Int,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val duration: String,
-)
-
 data class PlaylistDetailData(
     val playlist: MockPlaylistDetail,
-    val tracks: List<MockPlaylistTrack>,
+    val tracks: List<Track>,
 )
 
 /** 封面占位渐变色板，真实封面接入后替换。 */
@@ -52,18 +44,18 @@ object PlaylistMock {
             trackCount = 12,
         ),
         tracks = listOf(
-            MockPlaylistTrack("pt1", 1, "海面信号", "林屿", "潮汐记录", "04:12"),
-            MockPlaylistTrack("pt2", 2, "晚风便利店", "白桃汽水", "夏夜延长线", "03:41"),
-            MockPlaylistTrack("pt3", 3, "折返跑", "北纬三十度", "城市切片", "03:58"),
-            MockPlaylistTrack("pt4", 4, "铅笔与雨", "苏杭", "雨天手稿", "04:36"),
-            MockPlaylistTrack("pt5", 5, "夜班公交", "无名乐队", "末班车之后", "05:02"),
-            MockPlaylistTrack("pt6", 6, "第七次日出", "海岸线", "灯塔与雾", "03:27"),
-            MockPlaylistTrack("pt7", 7, "旧磁带", "阿澈", "慢放", "03:19"),
-            MockPlaylistTrack("pt8", 8, "二月来信", "青柠", "冬季邮局", "04:05"),
-            MockPlaylistTrack("pt9", 9, "回声走廊", "沈夏", "空房间", "03:48"),
-            MockPlaylistTrack("pt10", 10, "把灯调暗", "木南", "夜读", "04:22"),
-            MockPlaylistTrack("pt11", 11, "远方来信", "白桃汽水", "夏夜延长线", "03:33"),
-            MockPlaylistTrack("pt12", 12, "纸飞机航线", "林屿", "潮汐记录", "04:47"),
+            Track(songmid = "pt1", name = "海面信号", singer = "林屿", albumName = "潮汐记录", interval = "04:12"),
+            Track(songmid = "pt2", name = "晚风便利店", singer = "白桃汽水", albumName = "夏夜延长线", interval = "03:41"),
+            Track(songmid = "pt3", name = "折返跑", singer = "北纬三十度", albumName = "城市切片", interval = "03:58"),
+            Track(songmid = "pt4", name = "铅笔与雨", singer = "苏杭", albumName = "雨天手稿", interval = "04:36"),
+            Track(songmid = "pt5", name = "夜班公交", singer = "无名乐队", albumName = "末班车之后", interval = "05:02"),
+            Track(songmid = "pt6", name = "第七次日出", singer = "海岸线", albumName = "灯塔与雾", interval = "03:27"),
+            Track(songmid = "pt7", name = "旧磁带", singer = "阿澈", albumName = "慢放", interval = "03:19"),
+            Track(songmid = "pt8", name = "二月来信", singer = "青柠", albumName = "冬季邮局", interval = "04:05"),
+            Track(songmid = "pt9", name = "回声走廊", singer = "沈夏", albumName = "空房间", interval = "03:48"),
+            Track(songmid = "pt10", name = "把灯调暗", singer = "木南", albumName = "夜读", interval = "04:22"),
+            Track(songmid = "pt11", name = "远方来信", singer = "白桃汽水", albumName = "夏夜延长线", interval = "03:33"),
+            Track(songmid = "pt12", name = "纸飞机航线", singer = "林屿", albumName = "潮汐记录", interval = "04:47"),
         ),
     )
 }

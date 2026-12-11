@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.home.mock
 
 import androidx.compose.ui.graphics.Color
+import com.vinylla.tv.player.model.Track
 
 /**
  * 首页 mock 数据。
@@ -23,18 +24,11 @@ data class MockPlaylist(
     val trackCount: Int,
 )
 
-data class MockTrack(
-    val id: String,
-    val title: String,
-    val artist: String,
-    val duration: String,
-)
-
 data class HomeData(
     val featured: List<MockFeatured>,
     val playlists: List<MockPlaylist>,
-    val tracks: List<MockTrack>,
-    val recent: List<MockTrack>,
+    val tracks: List<Track>,
+    val recent: List<Track>,
 )
 
 /** 卡片封面的渐变色板（占位图，真实封面接入后替换）。 */
@@ -85,19 +79,19 @@ object HomeMock {
             MockPlaylist("p6", "后摇长篇", "十分钟以上", 22),
         ),
         tracks = listOf(
-            MockTrack("t1", "海面信号", "林屿", "04:12"),
-            MockTrack("t2", "晚风便利店", "白桃汽水", "03:41"),
-            MockTrack("t3", "折返跑", "北纬三十度", "03:58"),
-            MockTrack("t4", "铅笔与雨", "苏杭", "04:36"),
-            MockTrack("t5", "夜班公交", "无名乐队", "05:02"),
-            MockTrack("t6", "第七次日出", "海岸线", "03:27"),
+            Track(songmid = "t1", name = "海面信号", singer = "林屿", interval = "04:12"),
+            Track(songmid = "t2", name = "晚风便利店", singer = "白桃汽水", interval = "03:41"),
+            Track(songmid = "t3", name = "折返跑", singer = "北纬三十度", interval = "03:58"),
+            Track(songmid = "t4", name = "铅笔与雨", singer = "苏杭", interval = "04:36"),
+            Track(songmid = "t5", name = "夜班公交", singer = "无名乐队", interval = "05:02"),
+            Track(songmid = "t6", name = "第七次日出", singer = "海岸线", interval = "03:27"),
         ),
         recent = listOf(
-            MockTrack("r1", "旧磁带", "阿澈", "03:19"),
-            MockTrack("r2", "二月来信", "青柠", "04:05"),
-            MockTrack("r3", "回声走廊", "沈夏", "03:48"),
-            MockTrack("r4", "把灯调暗", "木南", "04:22"),
-            MockTrack("r5", "远方来信", "白桃汽水", "03:33"),
+            Track(songmid = "r1", name = "旧磁带", singer = "阿澈", interval = "03:19"),
+            Track(songmid = "r2", name = "二月来信", singer = "青柠", interval = "04:05"),
+            Track(songmid = "r3", name = "回声走廊", singer = "沈夏", interval = "03:48"),
+            Track(songmid = "r4", name = "把灯调暗", singer = "木南", interval = "04:22"),
+            Track(songmid = "r5", name = "远方来信", singer = "白桃汽水", interval = "03:33"),
         ),
     )
 }
