@@ -10,11 +10,13 @@ import com.vinylla.tv.player.model.Track
  * 不对外暴露、也不进 core 下任何模块。
  */
 
+/** 主视觉大卡：左封面 + 歌名 + 歌手/年份/专辑 + 描述 + 两颗胶囊。 */
 data class MockFeatured(
     val id: String,
     val title: String,
     val subtitle: String,
     val description: String,
+    val coverUrl: String? = null,
 )
 
 data class MockPlaylist(
@@ -22,6 +24,7 @@ data class MockPlaylist(
     val title: String,
     val subtitle: String,
     val trackCount: Int,
+    val coverUrl: String? = null,
 )
 
 data class HomeData(
@@ -33,12 +36,12 @@ data class HomeData(
 
 /** 卡片封面的渐变色板（占位图，真实封面接入后替换）。 */
 val HomePalette: List<Pair<Color, Color>> = listOf(
-    Color(0xFF3A6BFF) to Color(0xFF8E5CFF),
-    Color(0xFF00B7C3) to Color(0xFF3A6BFF),
-    Color(0xFFFF5C8A) to Color(0xFFFF9A4D),
-    Color(0xFF35C27A) to Color(0xFF00A6B7),
-    Color(0xFF9A6BFF) to Color(0xFFFF6FB5),
-    Color(0xFFFFB347) to Color(0xFFFF5C5C),
+    Color(0xFF5B6BFF) to Color(0xFF8B7BFF),
+    Color(0xFF2ED3C6) to Color(0xFF7BE8D8),
+    Color(0xFFFF8A6B) to Color(0xFFFFC9E0),
+    Color(0xFF7BE8D8) to Color(0xFFB9CBFF),
+    Color(0xFF8B7BFF) to Color(0xFFFFC9E0),
+    Color(0xFFFFD3C4) to Color(0xFFFF8A6B),
 )
 
 object HomeMock {
@@ -47,9 +50,9 @@ object HomeMock {
         featured = listOf(
             MockFeatured(
                 id = "f1",
-                title = "夜色漫游",
-                subtitle = "每日推荐 · 30 首",
-                description = "合成器与慢节拍，适合夜里一个人听完。",
+                title = "七里香",
+                subtitle = "周杰伦 · 2004 · 专辑",
+                description = "窗外的麻雀在电线杆上多嘴，你说这一句很有夏天的感觉。以诗意吉他与东方旋律勾勒出盛夏午后的温柔记忆。",
             ),
             MockFeatured(
                 id = "f2",
@@ -71,27 +74,27 @@ object HomeMock {
             ),
         ),
         playlists = listOf(
-            MockPlaylist("p1", "华语独立", "新歌与冷门好歌", 48),
-            MockPlaylist("p2", "合成器浪潮", "复古电子精选", 36),
-            MockPlaylist("p3", "城市民谣", "慢速与叙事", 52),
-            MockPlaylist("p4", "电影原声", "配乐与主题", 29),
-            MockPlaylist("p5", "爵士夜话", "小编制与即兴", 41),
+            MockPlaylist("p1", "盛夏夜曲集", "Vinylla 精选", 32),
+            MockPlaylist("p2", "薄荷微风电音", "Vinylla 精选", 32),
+            MockPlaylist("p3", "日落蜜桃律动", "Vinylla 精选", 32),
+            MockPlaylist("p4", "藕粉复古黑胶", "Vinylla 精选", 32),
+            MockPlaylist("p5", "青蓝深海漫游", "Vinylla 精选", 32),
             MockPlaylist("p6", "后摇长篇", "十分钟以上", 22),
         ),
         tracks = listOf(
-            Track(songmid = "t1", name = "海面信号", singer = "林屿", interval = "04:12"),
-            Track(songmid = "t2", name = "晚风便利店", singer = "白桃汽水", interval = "03:41"),
-            Track(songmid = "t3", name = "折返跑", singer = "北纬三十度", interval = "03:58"),
-            Track(songmid = "t4", name = "铅笔与雨", singer = "苏杭", interval = "04:36"),
-            Track(songmid = "t5", name = "夜班公交", singer = "无名乐队", interval = "05:02"),
-            Track(songmid = "t6", name = "第七次日出", singer = "海岸线", interval = "03:27"),
+            Track(songmid = "t1", name = "稻香", singer = "周杰伦", albumName = "魔杰座", interval = "03:43"),
+            Track(songmid = "t2", name = "晴天", singer = "周杰伦", albumName = "叶惠美", interval = "04:29"),
+            Track(songmid = "t3", name = "花海", singer = "周杰伦", albumName = "魔杰座", interval = "04:24"),
+            Track(songmid = "t4", name = "告白气球", singer = "周杰伦", albumName = "周杰伦的床边故事", interval = "03:35"),
+            Track(songmid = "t5", name = "夜曲", singer = "周杰伦", albumName = "十一月的萧邦", interval = "03:46"),
+            Track(songmid = "t6", name = "七里香", singer = "周杰伦", albumName = "七里香", interval = "04:59"),
         ),
         recent = listOf(
-            Track(songmid = "r1", name = "旧磁带", singer = "阿澈", interval = "03:19"),
-            Track(songmid = "r2", name = "二月来信", singer = "青柠", interval = "04:05"),
-            Track(songmid = "r3", name = "回声走廊", singer = "沈夏", interval = "03:48"),
-            Track(songmid = "r4", name = "把灯调暗", singer = "木南", interval = "04:22"),
-            Track(songmid = "r5", name = "远方来信", singer = "白桃汽水", interval = "03:33"),
+            Track(songmid = "r1", name = "夜曲", singer = "周杰伦", albumName = "十一月的萧邦", interval = "03:46"),
+            Track(songmid = "r2", name = "搁浅", singer = "周杰伦", albumName = "七里香", interval = "04:00"),
+            Track(songmid = "r3", name = "简单爱", singer = "周杰伦", albumName = "范特西", interval = "04:30"),
+            Track(songmid = "r4", name = "一路向北", singer = "周杰伦", albumName = "十一月的萧邦", interval = "04:55"),
+            Track(songmid = "r5", name = "远方来信", singer = "白桃汽水", albumName = "夏夜延长线", interval = "03:33"),
         ),
     )
 }

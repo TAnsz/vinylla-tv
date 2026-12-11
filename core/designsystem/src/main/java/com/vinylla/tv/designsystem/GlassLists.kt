@@ -1,7 +1,7 @@
 package com.vinylla.tv.designsystem
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,9 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -52,7 +57,7 @@ fun GlassSectionHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = GlassTokens.OnGlass,
+                color = GlassTokens.Ink,
                 style = GlassTokens.TypeTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -61,7 +66,7 @@ fun GlassSectionHeader(
                 Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                 Text(
                     text = subtitle,
-                    color = GlassTokens.OnGlassMuted,
+                    color = GlassTokens.InkMuted,
                     style = GlassTokens.TypeCaption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -76,17 +81,18 @@ fun GlassSectionHeader(
 
 /**
  * 通用列表行：左插槽 + 标题/副标题 + 右插槽。
- * 默认高度 80dp、整行可聚焦、焦点用 Inset 形态。
+ * 默认高度 96dp（设计稿横条）、整行可聚焦、焦点用 Inset 形态。
  */
 @Composable
 fun GlassListRow(
     title: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(80.dp),
+    modifier: Modifier = Modifier.fillMaxWidth().height(96.dp),
     subtitle: String? = null,
     leading: (@Composable BoxScope.() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
     focusStyle: FocusStyle = FocusStyle.INSET,
-    backdrop: (@Composable () -> Unit)? = null,
+    tier: GlassTier = GlassTier.L2,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
 ) {
@@ -94,22 +100,18 @@ fun GlassListRow(
 
     GlassSurface(
         modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusScale(focused)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
             .clickable { onClick() },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
+        tier = tier,
         focused = focused,
         focusStyle = focusStyle,
         contentPadding = GlassTokens.SpaceM,
-        backdrop = backdrop ?: {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(GlassTokens.FocusGlow.copy(alpha = 0.18f), GlassTokens.BackgroundElevated)),
-                ),
-            )
-        },
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -122,7 +124,7 @@ fun GlassListRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = GlassTokens.OnGlass,
+                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
                     style = GlassTokens.TypeBodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -131,7 +133,7 @@ fun GlassListRow(
                     Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                     Text(
                         text = subtitle,
-                        color = GlassTokens.OnGlassMuted,
+                        color = GlassTokens.InkMuted,
                         style = GlassTokens.TypeBody,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -148,61 +150,77 @@ fun GlassListRow(
 
 /**
  * 曲目行：序号 + 标题 + 「歌手 · 专辑」+ 时长。
- * [index] 为 null 时不画序号（搜索结果等无序场景）。
+ * [index] 为 null 时不画序号（搜索结果等无序场景）；[playing] 时把序号换成播放标记并高亮。
  */
 @Composable
 fun GlassTrackRow(
     title: String,
     subtitle: String,
     duration: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(80.dp),
+    modifier: Modifier = Modifier.fillMaxWidth().height(96.dp),
     index: Int? = null,
-    backdrop: (@Composable () -> Unit)? = null,
+    playing: Boolean = false,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
 ) {
-    val indexSlot: (@Composable BoxScope.() -> Unit)? = if (index == null) {
-        null
-    } else {
-        {
-            Text(
-                text = index.toString().padStart(2, '0'),
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBody,
-                modifier = Modifier.width(48.dp),
-            )
+    val leadingSlot: (@Composable BoxScope.() -> Unit)? = when {
+        playing -> {
+            {
+                Box(
+                    modifier = Modifier.width(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassWaveform(modifier = Modifier.height(20.dp), barCount = 3)
+                }
+            }
         }
+
+        index != null -> {
+            {
+                Text(
+                    text = index.toString().padStart(2, '0'),
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeNumeric,
+                    modifier = Modifier.width(48.dp),
+                )
+            }
+        }
+
+        else -> null
     }
 
     GlassListRow(
         title = title,
         modifier = modifier,
         subtitle = subtitle,
-        leading = indexSlot,
+        leading = leadingSlot,
         trailing = {
             Text(
                 text = duration,
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBody,
+                color = if (playing) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
+                style = GlassTokens.TypeNumeric,
             )
         },
+        focusRequester = focusRequester,
         onFocused = onFocused,
-        backdrop = backdrop,
         onClick = onClick,
     )
 }
 
 /**
  * 通用媒体卡：纵向卡片，底部压标题/副标题。
- * 默认 300dp × 220dp；[backdrop] 交给 [GlassSurface] 按当前玻璃档位处理。
+ * 默认 300dp × 220dp；[coverUrl] 交给 [GlassCover] 加载，无图时退到 [accent] 渐变。
  */
 @Composable
 fun GlassMediaCard(
     title: String,
     modifier: Modifier = Modifier.width(300.dp).height(220.dp),
     subtitle: String? = null,
-    backdrop: (@Composable () -> Unit)? = null,
+    coverUrl: String? = null,
+    accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
     focusStyle: FocusStyle = FocusStyle.BORDER,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
 ) {
@@ -210,6 +228,8 @@ fun GlassMediaCard(
 
     GlassSurface(
         modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusScale(focused)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -218,32 +238,72 @@ fun GlassMediaCard(
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         focused = focused,
         focusStyle = focusStyle,
-        contentPadding = GlassTokens.SpaceL,
-        backdrop = backdrop,
+        contentPadding = GlassTokens.SpaceM,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Bottom,
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
-            Text(
-                text = title,
-                color = GlassTokens.OnGlass,
-                style = GlassTokens.TypeTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            GlassCover(
+                url = coverUrl,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                accent = accent,
             )
-            if (subtitle != null) {
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
+            Column {
                 Text(
-                    text = subtitle,
-                    color = GlassTokens.OnGlassMuted,
-                    style = GlassTokens.TypeBody,
+                    text = title,
+                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                    style = GlassTokens.TypeCardTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * 横条列表卡：左 64×64 封面 + 标题/副标题 + 时长。
+ * 首页热门单曲与最近播放、搜索结果共用。
+ */
+@Composable
+fun GlassTrackBar(
+    title: String,
+    subtitle: String,
+    duration: String,
+    modifier: Modifier = Modifier.width(360.dp).height(96.dp),
+    coverUrl: String? = null,
+    accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
+    focusRequester: FocusRequester? = null,
+    onClick: () -> Unit = {},
+) {
+    GlassListRow(
+        title = title,
+        modifier = modifier,
+        subtitle = subtitle,
+        leading = {
+            GlassCover(
+                url = coverUrl,
+                modifier = Modifier.size(64.dp),
+                shape = RoundedCornerShape(GlassTokens.RadiusChip),
+                accent = accent,
+            )
+        },
+        trailing = {
+            Text(text = duration, color = GlassTokens.InkMuted, style = GlassTokens.TypeNumeric)
+        },
+        focusRequester = focusRequester,
+        onClick = onClick,
+    )
 }
 
 /**
@@ -255,14 +315,52 @@ fun GlassListPlaceholder(
     text: String,
     modifier: Modifier = Modifier.fillMaxSize().padding(GlassTokens.SpaceXl),
 ) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = GlassTokens.OnGlassMuted,
-            style = GlassTokens.TypeBodyLarge,
-        )
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeBodyLarge)
     }
 }
+
+/** 分页点：当前项拉长为主色，其余为灰点。不可聚焦。 */
+@Composable
+fun GlassPagerDots(
+    count: Int,
+    activeIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val active = index == activeIndex
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(if (active) 24.dp else 8.dp)
+                    .background(
+                        color = if (active) GlassTokens.PrimaryStart else GlassTokens.InkMuted.copy(alpha = 0.3f),
+                        shape = CircleShape,
+                    ),
+            )
+        }
+    }
+}
+
+/** 渐变色板：封面占位用，按 id 取色，保证同一张卡每次进入颜色一致。 */
+val GlassPalette: List<Pair<Color, Color>> = listOf(
+    Color(0xFF5B6BFF) to Color(0xFF8B7BFF),
+    Color(0xFF2ED3C6) to Color(0xFF7BE8D8),
+    Color(0xFFFF8A6B) to Color(0xFFFFC9E0),
+    Color(0xFF7BE8D8) to Color(0xFFB9CBFF),
+    Color(0xFF8B7BFF) to Color(0xFFFFC9E0),
+    Color(0xFFFFD3C4) to Color(0xFFFF8A6B),
+)
+
+/** 按任意 id 稳定取一组渐变色。 */
+fun glassAccentOf(id: String): Pair<Color, Color> =
+    GlassPalette[(id.hashCode().mod(GlassPalette.size))]
+
+/** 渐变画刷的便捷构造：给卡片占位底用。 */
+fun accentBrush(accent: Pair<Color, Color>): Brush =
+    Brush.linearGradient(listOf(accent.first, accent.second))

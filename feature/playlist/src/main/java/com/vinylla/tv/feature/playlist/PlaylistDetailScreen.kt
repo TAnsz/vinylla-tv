@@ -1,45 +1,37 @@
 package com.vinylla.tv.feature.playlist
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
-import com.vinylla.tv.designsystem.GlassSurface
+import com.vinylla.tv.designsystem.GlassButton
+import com.vinylla.tv.designsystem.GlassButtonKind
+import com.vinylla.tv.designsystem.GlassChip
+import com.vinylla.tv.designsystem.GlassCover
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.GlassTrackRow
+import com.vinylla.tv.designsystem.glassAccentOf
 import com.vinylla.tv.feature.playlist.mock.PlaylistDetailData
 import com.vinylla.tv.feature.playlist.mock.PlaylistMock
-import com.vinylla.tv.feature.playlist.mock.PlaylistPalette
 import com.vinylla.tv.player.model.Track
 
 /**
@@ -62,16 +54,15 @@ fun PlaylistDetailScreen(
     onTrackClick: (Track, Int) -> Unit = { _, _ -> },
 ) {
     val playAllFocus = remember { FocusRequester() }
-    val accent = PlaylistPalette[data.playlist.id.hashCode().mod(PlaylistPalette.size)]
+    val accent = glassAccentOf(data.playlist.id)
 
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassTokens.Background)
             .padding(
                 start = GlassTokens.SafeMargin,
                 end = GlassTokens.SafeMargin,
-                top = GlassTokens.SafeMargin,
+                top = GlassTokens.SpaceS,
                 bottom = GlassTokens.SpaceXl,
             ),
         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
@@ -83,24 +74,32 @@ fun PlaylistDetailScreen(
             onPlayAllClick = onPlayAllClick,
             modifier = Modifier.width(520.dp),
         )
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
-            contentPadding = PaddingValues(vertical = GlassTokens.SpaceXs),
-        ) {
-            itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
-                PlaylistTrackRow(
-                    track = track,
-                    index = index + 1,
-                    onClick = { onTrackClick(track, index) },
-                )
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Text(
+                text = "共 ${data.playlist.trackCount} 首 · 总时长 ${data.playlist.totalDuration}",
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeCaption,
+                modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
+            ) {
+                itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
+                    GlassTrackRow(
+                        title = track.name,
+                        subtitle = "${track.singer} · ${track.albumName}",
+                        duration = track.interval.orEmpty(),
+                        index = index + 1,
+                        onClick = { onTrackClick(track, index) },
+                    )
+                }
             }
         }
     }
 
-    LaunchedEffect(Unit) { playAllFocus.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { playAllFocus.requestFocus() } }
 }
 
 @Composable
@@ -117,157 +116,71 @@ private fun PlaylistInfoPanel(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
     ) {
-        GlassSurface(
-            modifier = Modifier.size(360.dp),
-            shape = RoundedCornerShape(GlassTokens.RadiusPanel),
-            contentPadding = GlassTokens.SpaceXs,
-            backdrop = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(accent.first, accent.second))),
+        // 封面：左上角「Vinylla 精选」标签，底部压小字标签与歌单名。
+        Box(modifier = Modifier.size(360.dp)) {
+            GlassCover(
+                url = playlist.coverUrl,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(GlassTokens.RadiusPanel),
+                accent = accent,
+            )
+            GlassChip(
+                label = "Vinylla 精选",
+                tone = GlassTokens.PrimaryStart,
+                modifier = Modifier.align(Alignment.TopStart).padding(GlassTokens.SpaceM),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).padding(GlassTokens.SpaceL),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+            ) {
+                Text(
+                    text = playlist.tag,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
                 )
-            },
-        ) {}
+                Text(
+                    text = playlist.title.substringBefore(" · "),
+                    color = GlassTokens.Ink,
+                    style = GlassTokens.TypeTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
             Text(
                 text = playlist.title,
-                color = GlassTokens.OnGlass,
-                style = GlassTokens.TypeHeadline,
-                maxLines = 1,
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeTitle,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${playlist.subtitle} · ${playlist.trackCount} 首",
-                color = GlassTokens.OnGlassMuted,
+                text = playlist.subtitle,
+                color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeBody,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = playlist.description,
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeCaption,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeBody,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        PlayAllButton(modifier = playAllModifier, onClick = onPlayAllClick)
-    }
-}
-
-@Composable
-private fun PlayAllButton(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    var focused by remember { mutableStateOf(false) }
-
-    GlassSurface(
-        modifier = modifier
-            .width(260.dp)
-            .height(72.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onClick() },
-        shape = RoundedCornerShape(GlassTokens.RadiusPill),
-        focused = focused,
-        backdrop = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                GlassTokens.FocusGlow.copy(alpha = 0.22f),
-                                GlassTokens.BackgroundElevated,
-                            ),
-                        ),
-                    ),
+        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+            GlassButton(
+                label = "播放全部",
+                kind = GlassButtonKind.Primary,
+                modifier = playAllModifier,
+                onClick = onPlayAllClick,
+                leading = { Text(text = "▶", color = GlassTokens.OnPrimary, style = GlassTokens.TypeBody) },
             )
-        },
-        contentPadding = GlassTokens.SpaceM,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "播放全部",
-                color = GlassTokens.OnGlass,
-                style = GlassTokens.TypeTitle,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlaylistTrackRow(
-    track: Track,
-    index: Int,
-    onClick: () -> Unit,
-) {
-    var focused by remember { mutableStateOf(false) }
-
-    GlassSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(80.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onClick() },
-        shape = RoundedCornerShape(GlassTokens.RadiusCard),
-        focused = focused,
-        backdrop = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                GlassTokens.FocusGlow.copy(alpha = 0.14f),
-                                GlassTokens.BackgroundElevated,
-                            ),
-                        ),
-                    ),
-            )
-        },
-        contentPadding = GlassTokens.SpaceM,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-        ) {
-            Text(
-                text = index.toString().padStart(2, '0'),
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBodyLarge,
-                modifier = Modifier.width(48.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.name,
-                    color = GlassTokens.OnGlass,
-                    style = GlassTokens.TypeBodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
-                Text(
-                    text = "${track.singer} · ${track.albumName}",
-                    color = GlassTokens.OnGlassMuted,
-                    style = GlassTokens.TypeCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = track.interval ?: "",
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeCaption,
-            )
+            GlassButton(label = "收藏", onClick = onPlayAllClick)
         }
     }
 }

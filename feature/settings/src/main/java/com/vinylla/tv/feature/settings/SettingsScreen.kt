@@ -2,10 +2,6 @@ package com.vinylla.tv.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-// 焦点跟随：列表是 Column+verticalScroll，焦点移动不会自动滚，需手动 bringIntoView。
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,52 +33,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
-import com.vinylla.tv.designsystem.FocusStyle
+import com.vinylla.tv.designsystem.GlassButton
+import com.vinylla.tv.designsystem.GlassButtonKind
+import com.vinylla.tv.designsystem.GlassChip
 import com.vinylla.tv.designsystem.GlassListPlaceholder
-import com.vinylla.tv.designsystem.GlassListRow
-import com.vinylla.tv.designsystem.GlassSectionHeader
+import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassSurface
+import com.vinylla.tv.designsystem.GlassSwitch
+import com.vinylla.tv.designsystem.GlassTier
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.source.model.SourceInfo
+import com.vinylla.tv.designsystem.focusScale
 import com.vinylla.tv.source.SourceManager
+import com.vinylla.tv.source.model.SourceInfo
 import kotlinx.coroutines.launch
 
-/** 设置页玻璃卡片的柔和渐变底，给模糊提供透光层次。 */
-private val SettingsPalette = listOf(
-    listOf(Color(0xFF2A3550), Color(0xFF141B2E)),
-    listOf(Color(0xFF3A2A50), Color(0xFF1B1430)),
-    listOf(Color(0xFF1E4A44), Color(0xFF0F2422)),
-    listOf(Color(0xFF4A3A22), Color(0xFF241C10)),
-)
-
 /**
- * 设置 · 音源管理页。
+ * 设置 Tab：左侧分组导航（播放 / 音质 / 外观 / 音源管理 / 诊断与关于），右侧分组内容。
  *
- * 遥控器导航：进入时焦点落在第一行音源（或「从本地导入」按钮）；
- * D-pad 上下在行间移动；焦点行内左右切启用/停用开关；回车点「自检」/「导入」。
- * 焦点表现：描边 + 缩放 + 亮度一起上。
+ * 一期范围：左侧五组都能进；「音源管理」接真实的 [SourceManager]，
+ * 其余三组是本地可切换的偏好开关（接 DataStore 时替换 [rememberSettingsState] 的来源）。
+ * 「诊断与关于」二期补完。
  *
- * 反馈：import 失败原因原文（SourceManager.lastImportError）与导入成功提示
- * 显示在标题下方横幅；横幅可聚焦（确认为「知道了」，或按返回键逐级退出），
- * 长文本限高 + 竖向滚动，焦点可达、不被截断。
- * 自检失败原因原文由行内 checkResult 直接展示。
+ * 遥控器导航：进入时焦点落在左侧第一组；上下切组（焦点经过即切换右侧内容），
+ * 确定键进入右侧内容区第一行；内容区上下移动、确定键切开关或执行操作。
+ * 返回键由外层统一处理（内容区 → Tab 行 → 退出应用）。
  */
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
-    onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -88,14 +72,8 @@ fun SettingsScreen(
     val sources by sourceManager.sources.collectAsState()
     val lastImportError by sourceManager.lastImportError.collectAsState()
 
-    // 横幅内容：null=不显示；失败原文优先，其次最近一次导入成功提示。
     var importSuccessText by remember { mutableStateOf<String?>(null) }
-    var bannerFocused by remember { mutableStateOf(false) }
-    // 失败原因没有 clear 接口（契约只有 StateFlow），用界面本地「已确认」标记隐藏：
-    // 记下已确认的那条原文，新错误（原文不同）会重新弹出。
     var bannerDismissedError by remember { mutableStateOf<String?>(null) }
-    // 导入进行中标记：import() 是挂起函数（含最长 30s 的加载自检），
-    // 期间界面必须给出可见反馈，否则用户以为「没反应」。
     var importing by remember { mutableStateOf(false) }
     val bannerText = when {
         lastImportError != null && lastImportError != bannerDismissedError -> lastImportError
@@ -112,351 +90,459 @@ fun SettingsScreen(
                 importing = true
                 val result = sourceManager.import(uri)
                 importing = false
-                result.onSuccess { info ->
-                    importSuccessText = "导入成功：${info.name}"
-                }
+                result.onSuccess { info -> importSuccessText = "导入成功：${info.name}" }
             }
         }
     }
 
-    // 失败原因点「知道了」只在本界面隐藏（记下已确认的原文）；成功提示直接清空。
     val dismissBanner = {
         if (bannerIsError) bannerDismissedError = lastImportError else importSuccessText = null
     }
 
-    val firstFocus = remember { FocusRequester() }
-    val bannerFocus = remember { FocusRequester() }
-    // 入口焦点：外层（Tab 行 Down 键）传入的 entryFocus 优先，否则用页内兜底。
-    val entry = entryFocus ?: firstFocus
+    val prefs = rememberSettingsState()
+    var groupIndex by remember { mutableStateOf(0) }
 
-    Column(
+    val navFocusList = remember { List(SETTINGS_GROUPS.size) { FocusRequester() } }
+    val contentFocus = remember { FocusRequester() }
+    val firstFocus = remember { FocusRequester() }
+
+    Row(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassTokens.Background)
-            .padding(GlassTokens.SafeMargin)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
-                    onBack()
-                    true
-                } else {
-                    false
-                }
-            },
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+            .padding(
+                start = GlassTokens.SafeMargin,
+                end = GlassTokens.SafeMargin,
+                top = GlassTokens.SpaceS,
+                bottom = GlassTokens.SpaceXl,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
     ) {
-        GlassSectionHeader(
-            title = "设置 · 音源管理",
-            subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
-        )
+        // 左：分组导航。
+        Column(
+            modifier = Modifier.width(420.dp),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+        ) {
+            Text(
+                text = "设置总览",
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeHeadline,
+                modifier = Modifier.padding(bottom = GlassTokens.SpaceS),
+            )
+            SETTINGS_GROUPS.forEachIndexed { index, group ->
+                SettingsGroupItem(
+                    title = group,
+                    selected = index == groupIndex,
+                    focusRequester = if (index == 0) entryFocus ?: firstFocus else navFocusList[index],
+                    onFocused = { groupIndex = index },
+                    onClick = {
+                        groupIndex = index
+                        runCatching { contentFocus.requestFocus() }
+                    },
+                )
+            }
+        }
 
-        bannerText?.let { text ->
+        // 右：分组内容。
+        Box(
+            modifier = Modifier.weight(1f).fillMaxSize(),
+        ) {
+            when (groupIndex) {
+                0 -> ToggleGroup(
+                    title = "播放",
+                    rows = listOf(
+                        SettingsToggleRow("自动续播", "当前歌单播放完毕后，自动推荐并连播相似曲目", prefs.autoContinue, { prefs.autoContinue = it }),
+                        SettingsToggleRow("播放时保持屏幕常亮", "全屏歌词或可视化界面展示期间阻止电视进入休眠", prefs.keepScreenOn, { prefs.keepScreenOn = it }),
+                        SettingsToggleRow("启动时恢复上次播放", "打开 VinyllaTV 时自动加载上次退出前的播放队列与进度", prefs.resumeOnLaunch, { prefs.resumeOnLaunch = it }),
+                        SettingsToggleRow("跳过前奏 3 秒", "自动识别并跳过部分现场版或长前奏曲目的前 3 秒空白", prefs.skipIntro, { prefs.skipIntro = it }),
+                    ),
+                    contentFocus = contentFocus,
+                )
+
+                1 -> ValueGroup(
+                    title = "音质",
+                    rows = listOf(
+                        SettingsValueRow("默认音质", "优先使用母带或无损 FLAC 音轨输出至电视或功放", prefs.quality, { prefs.quality = it }),
+                        SettingsValueRow("弱网降级档位", "无线网络波动或缓冲缓慢时切换到的音质", prefs.fallbackQuality, { prefs.fallbackQuality = it }),
+                    ),
+                    contentFocus = contentFocus,
+                )
+
+                2 -> ToggleGroup(
+                    title = "外观与动效",
+                    rows = listOf(
+                        SettingsToggleRow("显示遥控器提示条", "在屏幕右下角常驻显示方向键、确定与返回操作指引", prefs.showRemoteHint, { prefs.showRemoteHint = it }),
+                        SettingsToggleRow("极光背景动效", "关闭后背景光斑静止，可降低低端机型功耗", prefs.auroraMotion, { prefs.auroraMotion = it }),
+                    ),
+                    contentFocus = contentFocus,
+                )
+
+                3 -> SourceGroup(
+                    sources = sources,
+                    bannerText = bannerText,
+                    bannerIsError = bannerIsError,
+                    onDismissBanner = dismissBanner,
+                    onImport = {
+                        importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
+                    },
+                    importing = importing,
+                    onToggle = { id, enabled -> scope.launch { sourceManager.setEnabled(id, enabled) } },
+                    onCheck = { id -> scope.launch { sourceManager.check(id) } },
+                    onRemove = { id -> scope.launch { sourceManager.remove(id) } },
+                    contentFocus = contentFocus,
+                )
+
+                else -> GlassStateCard(
+                    title = "诊断与关于",
+                    description = "音源自检表格与版本信息在二期补完。",
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (entryFocus == null) runCatching { firstFocus.requestFocus() }
+    }
+}
+
+/** 设置左侧分组。 */
+private val SETTINGS_GROUPS = listOf("播放设置", "音质与缓存", "外观与动效", "音源管理", "诊断与关于")
+
+@Composable
+private fun SettingsGroupItem(
+    title: String,
+    selected: Boolean,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .focusScale(focused)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(GlassTokens.RadiusPill),
+        tier = if (selected) GlassTier.L3 else GlassTier.L2,
+        focused = focused,
+        contentPadding = GlassTokens.SpaceL,
+    ) {
+        Text(
+            text = title,
+            color = if (selected || focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+            style = GlassTokens.TypeCardTitle,
+        )
+    }
+}
+
+/** 开关行。 */
+private data class SettingsToggleRow(
+    val title: String,
+    val description: String,
+    val checked: Boolean,
+    val onCheckedChange: (Boolean) -> Unit,
+)
+
+/** 取值行（点击在几个固定值之间轮换）。 */
+private data class SettingsValueRow(
+    val title: String,
+    val description: String,
+    val value: String,
+    val onValueChange: (String) -> Unit,
+)
+
+@Composable
+private fun ToggleGroup(
+    title: String,
+    rows: List<SettingsToggleRow>,
+    contentFocus: FocusRequester,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+        Text(text = title, color = GlassTokens.Ink, style = GlassTokens.TypeHeadline)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+            itemsIndexed(rows, key = { _, row -> row.title }) { index, row ->
+                SettingsRow(
+                    title = row.title,
+                    description = row.description,
+                    focusRequester = if (index == 0) contentFocus else null,
+                    onClick = { row.onCheckedChange(!row.checked) },
+                ) {
+                    GlassSwitch(checked = row.checked)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValueGroup(
+    title: String,
+    rows: List<SettingsValueRow>,
+    contentFocus: FocusRequester,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+        Text(text = title, color = GlassTokens.Ink, style = GlassTokens.TypeHeadline)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+            itemsIndexed(rows, key = { _, row -> row.title }) { index, row ->
+                SettingsRow(
+                    title = row.title,
+                    description = row.description,
+                    focusRequester = if (index == 0) contentFocus else null,
+                    onClick = {
+                        val options = QUALITY_OPTIONS
+                        val next = options[(options.indexOf(row.value) + 1).mod(options.size)]
+                        row.onValueChange(next)
+                    },
+                ) {
+                    Text(
+                        text = "${row.value} ›",
+                        color = GlassTokens.PrimaryStart,
+                        style = GlassTokens.TypeBodyLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val QUALITY_OPTIONS = listOf("无损 FLAC", "高码率 320k", "标准 128k")
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    description: String,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusScale(focused)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(GlassTokens.RadiusCard),
+        tier = GlassTier.L2,
+        focused = focused,
+        contentPadding = GlassTokens.SpaceL,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                    style = GlassTokens.TypeBodyLarge,
+                )
+                Text(
+                    text = description,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
+                )
+            }
+            Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
+            trailing()
+        }
+    }
+}
+
+/** 音源管理分组：真实的 SourceManager 列表 + 导入入口。 */
+@Composable
+private fun SourceGroup(
+    sources: List<SourceInfo>,
+    bannerText: String?,
+    bannerIsError: Boolean,
+    onDismissBanner: () -> Unit,
+    onImport: () -> Unit,
+    importing: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+    onCheck: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    contentFocus: FocusRequester,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+        Text(text = "音源管理", color = GlassTokens.Ink, style = GlassTokens.TypeHeadline)
+
+        if (bannerText != null) {
             MessageBanner(
-                text = text,
+                text = bannerText,
                 isError = bannerIsError,
-                focusRequester = bannerFocus,
-                focused = bannerFocused,
-                onFocusChanged = { bannerFocused = it },
-                onDismiss = dismissBanner,
+                onDismiss = onDismissBanner,
             )
         }
 
         if (sources.isEmpty()) {
-            GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
+            GlassListPlaceholder(
+                text = "还没有已安装的音源，按「从本地导入脚本」添加",
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+            )
         } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
-                sources.forEachIndexed { index, info ->
-                    SourceRow(
-                        index = index,
+                items(sources, key = { it.id }) { info ->
+                    SourceCard(
                         info = info,
-                        focusRequester = if (index == 0 && bannerText == null) entry else null,
-                        onToggle = { enabled ->
-                            scope.launch { sourceManager.setEnabled(info.id, enabled) }
-                        },
-                        onCheck = {
-                            // check() 是挂起函数，结果写回 SourceInfo.checkResult，行内直接展示原文。
-                            scope.launch { sourceManager.check(info.id) }
-                        },
-                        onRemove = {
-                            scope.launch { sourceManager.remove(info.id) }
-                        },
+                        onToggle = { onToggle(info.id, it) },
+                        onCheck = { onCheck(info.id) },
+                        onRemove = { onRemove(info.id) },
                     )
                 }
             }
         }
 
-        Spacer(Modifier.weight(1f))
-
-        ImportButton(
-            focusRequester = if (sources.isEmpty() && bannerText == null) entry else null,
-            onClick = {
-                importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
-            },
+        GlassButton(
+            label = if (importing) "导入中…" else "从本地导入脚本",
+            kind = GlassButtonKind.Primary,
+            // 内容区入口焦点固定挂在导入按钮上：音源卡片内部按钮较多，
+            // 从导航区进来时先落在一个确定的位置，再上下找具体操作。
+            focusRequester = contentFocus,
             enabled = !importing,
+            onClick = onImport,
         )
-    }
-
-    // 横幅显示时 entry 不挂任何节点，requestFocus 会抛异常，只在挂接时请求并兜底。
-    LaunchedEffect(Unit) {
-        if (bannerText == null) runCatching { entry.requestFocus() }
-    }
-    LaunchedEffect(bannerText) {
-        // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
-        if (bannerIsError) runCatching { bannerFocus.requestFocus() }
     }
 }
 
 /**
  * 消息横幅：导入失败原文或导入成功提示。
- * 长文本（脚本报错可能几百字）限最大高度、可竖向滚动；可聚焦，
- * 确定键 =「知道了」清除；错误横幅有醒目配色。
+ * 长文本（脚本报错可能几百字）限最大高度、可竖向滚动；可聚焦，确定键 =「知道了」。
  */
 @Composable
 private fun MessageBanner(
     text: String,
     isError: Boolean,
-    focusRequester: FocusRequester?,
-    focused: Boolean,
-    onFocusChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (focused) 1.02f else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "bannerScale",
-    )
-    val scroll = rememberScrollState()
-    Box(
+    var focused by remember { mutableStateOf(false) }
+
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { onFocusChanged(it.isFocused) }
+            .focusScale(focused)
+            .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.DirectionCenter) {
-                    onDismiss()
-                    true
-                } else {
-                    false
-                }
-            }
             .clickable(onClick = onDismiss),
+        focused = focused,
+        tier = GlassTier.L1,
+        contentPadding = GlassTokens.SpaceL,
     ) {
-        GlassSurface(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            focused = focused,
-            focusStyle = FocusStyle.BORDER,
-            contentPadding = GlassTokens.SpaceM,
-            backdrop = {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
-            },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isError) "导入失败" else "提示",
-                    style = GlassTokens.TypeBody,
-                    color = if (isError) GlassTokens.OnGlass else GlassTokens.OnGlass,
+                    style = GlassTokens.TypeBodyLarge,
+                    color = if (isError) GlassTokens.Danger else GlassTokens.Ink,
                 )
                 Text(
                     text = text,
                     style = GlassTokens.TypeCaption,
-                    color = GlassTokens.OnGlassMuted,
+                    color = GlassTokens.InkMuted,
                     modifier = Modifier
                         .heightIn(max = 220.dp)
-                        .verticalScroll(scroll)
+                        .verticalScroll(rememberScrollState())
                         .padding(top = GlassTokens.SpaceXs),
                 )
-                Text(
-                    text = "确定键 · 知道了",
-                    style = GlassTokens.TypeCaption,
-                    color = GlassTokens.OnGlassMuted,
-                    modifier = Modifier.padding(top = GlassTokens.SpaceXs),
-                )
             }
+            Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
+            GlassButton(label = "知道了", kind = GlassButtonKind.Text, onClick = onDismiss)
         }
     }
 }
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
-private fun SourceRow(
-    index: Int,
+private fun SourceCard(
     info: SourceInfo,
-    focusRequester: FocusRequester?,
     onToggle: (Boolean) -> Unit,
     onCheck: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    // 焦点落到该行时把它滚进可见区，修复「第二条被裁在可见区外」。
-    val bringIntoView = remember { BringIntoViewRequester() }
-    val scale by animateFloatAsState(
-        targetValue = if (focused) 1.04f else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "sourceRowScale",
-    )
-    val alpha by animateFloatAsState(
-        targetValue = if (focused) 1f else 0.92f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "sourceRowBrightness",
-    )
-
-    LaunchedEffect(focused) {
-        if (focused) bringIntoView.bringIntoView()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .bringIntoViewRequester(bringIntoView)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.DirectionLeft -> {
-                        if (info.enabled) onToggle(false)
-                        true
-                    }
-                    Key.DirectionRight -> {
-                        if (!info.enabled) onToggle(true)
-                        true
-                    }
-                    Key.DirectionDown, Key.DirectionUp -> false
-                    else -> false
-                }
-            },
+    // 卡片本身不可聚焦（焦点落在卡片内的「自检 / 启停 / 删除」上），所以不需要焦点态。
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        tier = GlassTier.L2,
+        contentPadding = GlassTokens.SpaceL,
     ) {
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            focused = focused,
-            focusStyle = FocusStyle.BORDER,
-            backdrop = {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[index.mod(SettingsPalette.size)])))
-            },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(GlassTokens.SpaceM),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = info.name,
-                            style = GlassTokens.TypeBodyLarge,
-                            color = GlassTokens.OnGlass,
-                        )
-                        Text(
-                            text = "v${info.version} · ${info.author}",
-                            style = GlassTokens.TypeCaption,
-                            color = GlassTokens.OnGlassMuted,
-                        )
-                    }
+        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (info.enabled) "已启用" else "已停用",
-                        style = GlassTokens.TypeBody,
-                        color = if (info.enabled) GlassTokens.OnGlass else GlassTokens.OnGlassMuted,
+                        text = info.name,
+                        style = GlassTokens.TypeBodyLarge,
+                        color = GlassTokens.Ink,
                     )
-                }
-
-                if (info.registeredSources.isNotEmpty()) {
                     Text(
-                        text = "平台：${info.registeredSources.joinToString(" / ")}",
+                        text = "v${info.version} · ${info.author}",
                         style = GlassTokens.TypeCaption,
-                        color = GlassTokens.OnGlassMuted,
+                        color = GlassTokens.InkMuted,
                     )
                 }
+                GlassChip(
+                    label = if (info.enabled) "已启用" else "已停用",
+                    tone = if (info.enabled) GlassTokens.Success else GlassTokens.InkMuted,
+                )
+            }
 
-                info.checkResult?.let { result ->
-                    Text(
-                        text = if (result.ok) {
-                            "自检：可用"
-                        } else {
-                            "自检：失败\n${result.errorMessage ?: "未知错误"}"
-                        },
-                        style = GlassTokens.TypeCaption,
-                        color = if (result.ok) GlassTokens.OnGlass else GlassTokens.OnGlassMuted,
-                        modifier = Modifier
-                            .heightIn(max = 220.dp)
-                            .verticalScroll(rememberScrollState()),
-                    )
-                }
+            if (info.registeredSources.isNotEmpty()) {
+                Text(
+                    text = "平台：${info.registeredSources.joinToString(" / ")}",
+                    style = GlassTokens.TypeCaption,
+                    color = GlassTokens.InkMuted,
+                )
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-                    GlassActionButton(text = "自检", onClick = onCheck)
-                    GlassActionButton(text = if (info.enabled) "停用" else "启用", onClick = { onToggle(!info.enabled) })
-                    GlassActionButton(text = "删除", onClick = onRemove)
-                }
+            info.checkResult?.let { result ->
+                Text(
+                    text = if (result.ok) {
+                        "自检：可用"
+                    } else {
+                        "自检：失败\n${result.errorMessage ?: "未知错误"}"
+                    },
+                    style = GlassTokens.TypeCaption,
+                    color = if (result.ok) GlassTokens.Success else GlassTokens.Danger,
+                    modifier = Modifier
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                GlassButton(label = "自检", onClick = onCheck)
+                GlassButton(
+                    label = if (info.enabled) "停用" else "启用",
+                    onClick = { onToggle(!info.enabled) },
+                )
+                GlassButton(label = "删除", onClick = onRemove)
             }
         }
     }
+}
 
+/** 设置页的本地偏好状态；接 DataStore 时整体替换来源。 */
+private class SettingsPrefs {
+    var autoContinue by mutableStateOf(false)
+    var keepScreenOn by mutableStateOf(true)
+    var resumeOnLaunch by mutableStateOf(true)
+    var skipIntro by mutableStateOf(false)
+    var quality by mutableStateOf("无损 FLAC")
+    var fallbackQuality by mutableStateOf("高码率 320k")
+    var showRemoteHint by mutableStateOf(true)
+    var auroraMotion by mutableStateOf(true)
 }
 
 @Composable
-private fun GlassActionButton(text: String, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "actionScale",
-    )
-    GlassSurface(
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick),
-        focused = focused,
-        focusStyle = FocusStyle.BORDER,
-        contentPadding = GlassTokens.SpaceM,
-        backdrop = {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
-        },
-    ) {
-        Text(text = text, style = GlassTokens.TypeBody, color = GlassTokens.OnGlass)
-    }
-}
-
-@Composable
-private fun ImportButton(
-    focusRequester: FocusRequester?,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "importScale",
-    )
-    GlassSurface(
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(enabled = enabled, onClick = onClick),
-        focused = focused,
-        focusStyle = FocusStyle.BORDER,
-        contentPadding = GlassTokens.SpaceM,
-        backdrop = {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[1])))
-        },
-    ) {
-        Text(text = "从本地导入脚本", style = GlassTokens.TypeBodyLarge, color = GlassTokens.OnGlass)
-    }
-}
+private fun rememberSettingsState(): SettingsPrefs = remember { SettingsPrefs() }
