@@ -202,7 +202,7 @@ fun SettingsScreen(
     }
     LaunchedEffect(bannerText) {
         // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
-        if (bannerIsError) bannerFocus.requestFocus()
+        if (bannerIsError) runCatching { bannerFocus.requestFocus() }
     }
 }
 
