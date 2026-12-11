@@ -160,10 +160,13 @@ class QuickJSSourceEngine : SourceEngine {
                     deferred.complete(MusicUrlResult(code = -1, message = "脚本未注册 request 处理器"))
                     return@post
                 }
+                // lx 契约：脚本按 { source, action, info } 解构，info = { type: 音质, musicInfo: 歌曲信息 }，
+                // 脚本里读的是 info.musicInfo.songmid。把 musicInfo 本体直接当 info 传会得到 undefined。
+                val musicInfo = runCatching { JSONObject(request.info) }.getOrElse { JSONObject() }
                 val infoJson = JSONObject()
                     .put("source", request.source)
                     .put("action", request.action)
-                    .put("info", request.info)
+                    .put("info", JSONObject().put("type", request.quality).put("musicInfo", musicInfo))
                     .put("quality", request.quality)
                     .toString()
                 installPromiseBridge(ctx, deferred)
