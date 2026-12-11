@@ -48,10 +48,9 @@ import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.kw.KwProvider
+import com.vinylla.tv.metadata.model.PlaybackResolver
 import com.vinylla.tv.metadata.model.MusicMetadata
-import com.vinylla.tv.metadata.model.ProviderResult
-import com.vinylla.tv.metadata.PlaybackResolver
-import com.vinylla.tv.metadata.toTrack
+import com.vinylla.tv.metadata.model.toTrack
 import com.vinylla.tv.player.PlayerController
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.player.model.withMedia
@@ -95,8 +94,6 @@ private const val VERIFY_KEYWORD = "周杰伦"
  * MusicMetadata → toTrack() → resolvePlayback(meta, quality) → PlayableMedia
  * → track.withMedia(url, headers, quality) → PlayerController.play → 跳播放页。
  * 取址只有 resolvePlayback 一处，app 层不直连 SourceManager。
- * 注：toTrack()/resolvePlayback 由音源落在 core/metadata（冻结签名），
- * 合入 master 前本文件编译不过属预期。
  */
 private fun playMetadata(
     context: Context,
@@ -106,20 +103,17 @@ private fun playMetadata(
 ) {
     val track = meta.toTrack()
     scope.launch {
-        when (val resolved = PlaybackResolver.get(context).resolvePlayback(meta)) {
-            is ProviderResult.Success -> {
-                val media = resolved.data
-                PlayerController.get(context).play(
-                    track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
-                )
-                onReady()
-            }
-            is ProviderResult.Failure -> {
-                // 本轮不建错误页：失败原文进 logcat，装机验证时从这里看。
-                android.util.Log.w("PlaybackWiring", "resolvePlayback 失败: ${resolved.error}")
-                onReady()
-            }
+        val resolved = PlaybackResolver.get(context).resolvePlayback(meta)
+        val media = resolved.data
+        if (media != null) {
+            PlayerController.get(context).play(
+                track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            )
+        } else {
+            // 本轮不建错误页：失败原文进 logcat，装机验证时从这里看。
+            android.util.Log.w("PlaybackWiring", "resolvePlayback 失败: ${resolved.error}")
         }
+        onReady()
     }
 }
 
@@ -130,20 +124,13 @@ private fun playVerifyTrack(
     onReady: () -> Unit,
 ) {
     scope.launch {
-        when (val searched = verifyProvider.search(VERIFY_KEYWORD, 1)) {
-            is ProviderResult.Success -> {
-                val first = searched.data.list.firstOrNull()
-                if (first == null) {
-                    android.util.Log.w("PlaybackWiring", "搜索「$VERIFY_KEYWORD」无结果")
-                    onReady()
-                } else {
-                    playMetadata(context, first, scope, onReady)
-                }
-            }
-            is ProviderResult.Failure -> {
-                android.util.Log.w("PlaybackWiring", "搜索失败: ${searched.error}")
-                onReady()
-            }
+        val searched = verifyProvider.search(VERIFY_KEYWORD, 1)
+        val first = searched.data?.list?.firstOrNull()
+        if (first == null) {
+            android.util.Log.w("PlaybackWiring", "搜索「$VERIFY_KEYWORD」无结果: ${searched.error}")
+            onReady()
+        } else {
+            playMetadata(context, first, scope, onReady)
         }
     }
 }
