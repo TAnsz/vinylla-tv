@@ -23,8 +23,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * 酷我音乐 provider。照抄 lx-music-mobile `kw/musicSearch.js` 的搜索接口。
- * 本阶段只实现 [search]，其余三个方法返回 [MetadataError.Unsupported]。
+ * 酷我音乐 provider。照抄 lx-music-mobile `kw/musicSearch.js` 的搜索接口
+ * 与 `kw/songList.js` 的 `getListDetail`（歌单内的歌，走 nplserver `getlistinfo`）。
+ * 本阶段只实现 [search] 与 [songList]，[lyric]、[pic] 返回 [MetadataError.Unsupported]。
  */
 class KwProvider : MusicProvider {
 
@@ -53,7 +54,29 @@ class KwProvider : MusicProvider {
         }
 
     override suspend fun songList(id: String, page: Int): ProviderResult<List<MusicMetadata>> =
-        ProviderResult(null, MetadataError.Unsupported)
+        withContext(Dispatchers.IO) {
+            // lx 的 songList.js:377-396 有 5 条路由分支，本期只做 nplserver 这条：
+            // 纯数字 id 与 `digest-8__<id>`（取 `__` 后段）。bodian / digest-5 / digest-13 / 其他一律 Unsupported。
+            val pid = normalizeSongListId(id)
+                ?: return@withContext ProviderResult(null, MetadataError.Unsupported)
+            val url = buildSongListUrl(pid, page)
+            var error: MetadataError = MetadataError.NoResult
+            for (attempt in 1..MAX_ATTEMPTS) {
+                try {
+                    val body = fetch(url)
+                    if (body.isBlank()) continue
+                    val parsed = parseSongList(body)
+                    if (parsed != null) return@withContext ProviderResult(parsed, null)
+                } catch (e: SocketTimeoutException) {
+                    error = MetadataError.Timeout
+                } catch (e: IOException) {
+                    error = MetadataError.Network(e.message ?: e.toString())
+                } catch (e: Exception) {
+                    error = MetadataError.ScriptError(-1, e.message ?: e.toString())
+                }
+            }
+            ProviderResult(null, error)
+        }
 
     override suspend fun lyric(item: MusicMetadata): ProviderResult<LyricText> =
         ProviderResult(null, MetadataError.Unsupported)
@@ -75,6 +98,28 @@ class KwProvider : MusicProvider {
     /** 与 JS `encodeURIComponent` 同口径：空格是 `%20`，不是 `+`。 */
     private fun encodeURIComponent(value: String): String =
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    /** 返回 nplserver 的 `pid`；不走 nplserver 的 id 形态返回 null（→ Unsupported）。 */
+    private fun normalizeSongListId(raw: String): String? {
+        val id = raw.trim()
+        if (id.isEmpty()) return null
+        if (id.contains("/bodian/")) return null
+        if (id.startsWith("digest-5__") || id.startsWith("digest-13__")) return null
+        if (id.startsWith("digest-8__")) {
+            return id.substringAfter("__").takeWhile { it.isDigit() }.takeIf { it.isNotEmpty() }
+        }
+        return id.takeIf { candidate -> candidate.all { it.isDigit() } }
+    }
+
+    private fun buildSongListUrl(pid: String, page: Int): String {
+        val pn = (page - 1).coerceAtLeast(0)
+        return SONGLIST_URL +
+            "?op=getlistinfo&pid=" + encodeURIComponent(pid) +
+            "&pn=" + pn +
+            "&rn=" + SONGLIST_RN +
+            "&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1" +
+            "&vipver=MUSIC_9.0.5.0_W1&newver=1"
+    }
 
     private fun fetch(url: String): String {
         val builder = Request.Builder().url(url).get()
@@ -107,6 +152,26 @@ class KwProvider : MusicProvider {
         return SearchPage(items, total, allPage, PAGE_SIZE)
     }
 
+    /**
+     * 歌单内的歌。lx 只在 `body.result !== 'ok'` 时重试（songList.js:175-194），
+     * `musiclist` 缺失/非数组 lx 不防御，我们按 ScriptError 透出。
+     */
+    private fun parseSongList(body: String): List<MusicMetadata>? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.stringOrNull("result") != "ok") return null
+
+        val musiclist = root["musiclist"] as? JsonArray
+            ?: throw IllegalArgumentException("musiclist missing or not an array")
+
+        val items = ArrayList<MusicMetadata>(musiclist.size)
+        for (element in musiclist) {
+            val obj = element as? JsonObject
+                ?: throw IllegalArgumentException("musiclist item is not an object")
+            items += mapSongListItem(obj)
+        }
+        return items
+    }
+
     private fun mapItem(obj: JsonObject, nminfo: String): MusicMetadata {
         val album = obj.stringOrNull("ALBUM") ?: ""
         return MusicMetadata(
@@ -115,10 +180,32 @@ class KwProvider : MusicProvider {
             name = KwUtil.decodeName(obj.stringOrNull("SONGNAME") ?: ""),
             singer = KwUtil.formatSinger(KwUtil.decodeName(obj.stringOrNull("ARTIST") ?: "")),
             albumName = if (album.isNotBlank()) KwUtil.decodeName(album) else "",
-            albumId = KwUtil.decodeName(obj.stringOrNull("ALBUMID") ?: ""),
+            albumId = obj.stringOrNull("ALBUMID")?.takeIf { it.isNotBlank() },
             intervalSec = (obj.stringOrNull("DURATION") ?: "").toLongOrNull() ?: 0L,
             img = "",
             types = parseTypes(nminfo),
+            typeUrl = emptyMap(),
+            hash = null,
+            strMediaMid = null,
+            copyrightId = null,
+            lrcUrl = null,
+            headers = HEADERS,
+        )
+    }
+
+    /** 歌单接口字段是小写（search 是大写），`songmid` 保留 `MUSIC_` 前缀，`albumid` 不解码。 */
+    private fun mapSongListItem(obj: JsonObject): MusicMetadata {
+        val album = obj.stringOrNull("album") ?: ""
+        return MusicMetadata(
+            source = ID,
+            songmid = obj.stringOrNull("id") ?: "",
+            name = KwUtil.decodeName(obj.stringOrNull("name") ?: ""),
+            singer = KwUtil.formatSinger(KwUtil.decodeName(obj.stringOrNull("artist") ?: "")),
+            albumName = if (album.isNotBlank()) KwUtil.decodeName(album) else "",
+            albumId = obj.stringOrNull("albumid")?.takeIf { it.isNotBlank() },
+            intervalSec = (obj.stringOrNull("duration") ?: "").toIntOrNull()?.toLong() ?: 0L,
+            img = "",
+            types = parseTypes(obj.stringOrNull("N_MINFO") ?: ""),
             typeUrl = emptyMap(),
             hash = null,
             strMediaMid = null,
@@ -146,12 +233,17 @@ class KwProvider : MusicProvider {
         const val ID: String = "kw"
 
         private const val SEARCH_URL = "http://search.kuwo.cn/r.s"
+        private const val SONGLIST_URL = "http://nplserver.kuwo.cn/pl.svc"
         private const val PAGE_SIZE = 30
+
+        /** `songList.js:11 limit_song: 1000`，歌单基本一页装完。 */
+        private const val SONGLIST_RN = 1000
+
         private const val MAX_ATTEMPTS = 3
 
         private const val USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
 
         private val HEADERS: Map<String, String> = mapOf(
             "User-Agent" to USER_AGENT,
