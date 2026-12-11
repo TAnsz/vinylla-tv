@@ -65,6 +65,31 @@ data class Track(
             ?: typeUrl.keys.firstOrNull() ?: ""
 }
 
+/**
+ * 「解析结果 → 可播曲目」的 core 侧入口：把脚本给的播放地址与请求头补进 [Track]，
+ * 界面只调一次，不用自己拼 header（拼漏一个 Referer，真机就是 403 / 无声）。
+ *
+ * 只用基本类型，不引入 core/source 依赖；容器类型交给 ExoPlayer 自己嗅探。
+ *
+ * 用法：
+ * ```
+ * val media = result.toPlayableMedia() ?: return          // core/source 侧的成功判定
+ * PlayerController.get(context).play(track.withMedia(media.url, media.headers, media.quality))
+ * ```
+ */
+fun Track.withMedia(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+    quality: String? = null,
+): Track {
+    val cleanUrl = url.trim()
+    return copy(
+        url = cleanUrl,
+        headers = headers.filterKeys { it.isNotBlank() }.filterValues { it.isNotBlank() },
+        typeUrl = if (quality.isNullOrBlank() || cleanUrl.isEmpty()) typeUrl else typeUrl + (quality to cleanUrl),
+    )
+}
+
 /** 歌词信息：对齐 lx-music-mobile LyricInfo。 */
 data class LyricInfo(
     val lyric: String,
