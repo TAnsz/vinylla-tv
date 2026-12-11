@@ -39,6 +39,7 @@ import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.rememberGlassQualityPolicy
 import com.vinylla.tv.ui.theme.VinyllaTheme
 import com.vinylla.tv.feature.home.HomeScreen
+import com.vinylla.tv.feature.home.mock.MockPlaylist
 import com.vinylla.tv.feature.player.PlayerScreen
 import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
@@ -121,7 +122,7 @@ private fun TabsRoot(
     onFocusOnTabsChange: (Boolean) -> Unit,
     onTabSelected: (Int) -> Unit,
     onOpenPlayer: () -> Unit,
-    onOpenPlaylist: (Any) -> Unit,
+    onOpenPlaylist: (MockPlaylist) -> Unit,
 ) {
     Column(
         modifier = Modifier
