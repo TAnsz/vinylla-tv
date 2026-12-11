@@ -67,6 +67,10 @@ class QuickJSSourceEngine : SourceEngine {
 
     private var initedInfo: SourceInfo? = null
     private var loadError: String? = null
+    // loadScript 的 onInited 回调存根：handleNativeCall 的 "inited" 分支在 JS 线程
+    // 上执行，拿不到 loadScript 的形参，必须经字段转交（对齐 lx：init 事件即就绪信号，
+    // QuickJS.java callNative("init") 收到后立即通知上层，不存在「只记状态不通知」）。
+    private var initedCallback: ((SourceInfo) -> Unit)? = null
     private var requestHandler: JSFunction? = null
     /** 脚本 console 最近若干行（落盘日志用，失败时随超时原文一起写进 import.log）。 */
     private val consoleTail = ArrayDeque<Pair<String, String>>()
@@ -83,6 +87,7 @@ class QuickJSSourceEngine : SourceEngine {
     ) {
         logFile = File(logDir, "import.log").also { it.parentFile?.mkdirs() }
         log("==== loadScript 开始: $scriptName (${scriptCode.length} chars) ====")
+        initedCallback = onInited
         jsHandler.post {
             try {
                 QuickJSLoader.init()
@@ -300,6 +305,10 @@ class QuickJSSourceEngine : SourceEngine {
                         registeredSources = registered,
                     )
                     log("收到 inited: name=${initedInfo?.name} sources=$registered")
+                    // 收到 inited 必须回调 onInited 通知就绪（lx 口径：init 事件即就绪）。
+                    // 之前只写 initedInfo 不回调，loadScript 侧永远等不到通知，
+                    // 只能等 30s 兜底超时——这是导入自检超时的真 bug（真机 12-11 09:40 取证）。
+                    initedInfo?.let { info -> initedCallback?.invoke(info) }
                 } catch (e: Exception) {
                     loadError = "inited 数据解析失败: ${e.message}"
                     log("inited 数据解析失败: ${e.message}")
