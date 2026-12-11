@@ -89,8 +89,12 @@ fun SettingsScreen(
     // 失败原因没有 clear 接口（契约只有 StateFlow），用界面本地「已确认」标记隐藏：
     // 记下已确认的那条原文，新错误（原文不同）会重新弹出。
     var bannerDismissedError by remember { mutableStateOf<String?>(null) }
+    // 导入进行中标记：import() 是挂起函数（含最长 30s 的加载自检），
+    // 期间界面必须给出可见反馈，否则用户以为「没反应」。
+    var importing by remember { mutableStateOf(false) }
     val bannerText = when {
         lastImportError != null && lastImportError != bannerDismissedError -> lastImportError
+        importing -> "正在导入音源脚本，请稍候（加载自检最长约 30 秒）…"
         else -> importSuccessText
     }
     val bannerIsError = bannerText != null && bannerText == lastImportError
@@ -100,7 +104,9 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
+                importing = true
                 val result = sourceManager.import(uri)
+                importing = false
                 result.onSuccess { info ->
                     importSuccessText = "导入成功：${info.name}"
                 }
@@ -183,6 +189,7 @@ fun SettingsScreen(
             onClick = {
                 importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
             },
+            enabled = !importing,
         )
     }
 
@@ -407,7 +414,11 @@ private fun GlassActionButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ImportButton(focusRequester: FocusRequester?, onClick: () -> Unit) {
+private fun ImportButton(
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (focused) 1.06f else 1f,
@@ -420,7 +431,7 @@ private fun ImportButton(focusRequester: FocusRequester?, onClick: () -> Unit) {
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
