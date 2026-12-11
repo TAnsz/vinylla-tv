@@ -99,14 +99,14 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(GlassTokens.Background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                    onBack()
-                    true
-                } else {
-                    false
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        onBack()
+                        true
+                    } else {
+                        false
+                    }
                 }
-            }
                 .padding(GlassTokens.SafeMargin),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -325,6 +325,7 @@ fun PlayerScreen(
             }
         }
     }
+}
 }
 
 @Composable
