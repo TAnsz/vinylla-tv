@@ -1,5 +1,6 @@
 package com.vinylla.tv
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,8 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -43,6 +46,18 @@ import com.vinylla.tv.feature.home.mock.MockPlaylist
 import com.vinylla.tv.feature.player.PlayerScreen
 import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
+import com.vinylla.tv.metadata.MusicProvider
+import com.vinylla.tv.metadata.kw.KwProvider
+import com.vinylla.tv.metadata.model.MusicMetadata
+import com.vinylla.tv.metadata.model.ProviderResult
+import com.vinylla.tv.metadata.resolvePlayback
+import com.vinylla.tv.metadata.toTrack
+import com.vinylla.tv.player.PlayerController
+import com.vinylla.tv.player.model.Track
+import com.vinylla.tv.player.model.withMedia
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 应用入口：玻璃档位全局注入一次，页面切换用轻量 route 状态（sealed class + when）。
@@ -72,8 +87,73 @@ private const val TAB_PLAYLIST = 1
 private const val TAB_SETTINGS = 2
 private val tabs = listOf("首页", "歌单", "设置")
 
+/** 验出声用的固定关键词（完整搜索页本轮不做，先用真实入口把链路打穿）。 */
+private const val VERIFY_KEYWORD = "周杰伦"
+
+/**
+ * 点歌接线（总管裁定的唯一入口口径）：
+ * MusicMetadata → toTrack() → resolvePlayback(meta, quality) → PlayableMedia
+ * → track.withMedia(url, headers, quality) → PlayerController.play → 跳播放页。
+ * 取址只有 resolvePlayback 一处，app 层不直连 SourceManager。
+ * 注：toTrack()/resolvePlayback 由音源落在 core/metadata（冻结签名），
+ * 合入 master 前本文件编译不过属预期。
+ */
+private fun playMetadata(
+    context: Context,
+    meta: MusicMetadata,
+    scope: CoroutineScope,
+    onReady: () -> Unit,
+) {
+    val track = meta.toTrack()
+    scope.launch {
+        when (val resolved = resolvePlayback(meta)) {
+            is ProviderResult.Success -> {
+                val media = resolved.data
+                PlayerController.get(context).play(
+                    track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+                )
+                onReady()
+            }
+            is ProviderResult.Failure -> {
+                // 本轮不建错误页：失败原文进 logcat，装机验证时从这里看。
+                android.util.Log.w("PlaybackWiring", "resolvePlayback 失败: ${resolved.error}")
+                onReady()
+            }
+        }
+    }
+}
+
+/** 验出声入口：拉 kw 真实搜索第一条并走 playMetadata。 */
+private fun playVerifyTrack(
+    context: Context,
+    scope: CoroutineScope,
+    onReady: () -> Unit,
+) {
+    scope.launch {
+        when (val searched = verifyProvider.search(VERIFY_KEYWORD, 1)) {
+            is ProviderResult.Success -> {
+                val first = searched.data.list.firstOrNull()
+                if (first == null) {
+                    android.util.Log.w("PlaybackWiring", "搜索「$VERIFY_KEYWORD」无结果")
+                    onReady()
+                } else {
+                    playMetadata(context, first, scope, onReady)
+                }
+            }
+            is ProviderResult.Failure -> {
+                android.util.Log.w("PlaybackWiring", "搜索失败: ${searched.error}")
+                onReady()
+            }
+        }
+    }
+}
+
+private val verifyProvider: MusicProvider = KwProvider()
+
 @Composable
 private fun AppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
@@ -107,12 +187,15 @@ private fun AppRoot() {
             focusOnTabs = focusOnTabs,
             onFocusOnTabsChange = { focusOnTabs = it },
             onTabSelected = { selectedTab = it; keepFocusOnTabs = true },
-            onOpenPlayer = { route = Route.Player },
+            // featured = 验出声入口：拉 kw 真实第一条 → resolvePlayback → play → 跳播放页。
+            onFeaturedPlay = { playVerifyTrack(context, scope) { route = Route.Player } },
             onOpenPlaylist = { route = Route.Playlist(it.id) },
+            onOpenMockPlayer = { route = Route.Player },
         )
         Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
         is Route.Playlist -> PlaylistDetailScreen(
             onPlayAllClick = { route = Route.Player },
+            // mock 曲目没有真实播放地址，本轮只跳页；真实接线走 featured 验出声。
             onTrackClick = { _, _ -> route = Route.Player },
         )
     }
@@ -126,8 +209,9 @@ private fun TabsRoot(
     focusOnTabs: Boolean,
     onFocusOnTabsChange: (Boolean) -> Unit,
     onTabSelected: (Int) -> Unit,
-    onOpenPlayer: () -> Unit,
+    onFeaturedPlay: () -> Unit,
     onOpenPlaylist: (MockPlaylist) -> Unit,
+    onOpenMockPlayer: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -180,14 +264,14 @@ private fun TabsRoot(
             when (selectedTab) {
                 TAB_HOME -> HomeScreen(
                     entryFocus = contentFocus,
-                    onFeaturedClick = { onOpenPlayer() },
+                    onFeaturedClick = { onFeaturedPlay() },
                     onPlaylistClick = { onOpenPlaylist(it) },
-                    onTrackClick = { onOpenPlayer() },
-                    onRecentClick = { onOpenPlayer() },
+                    onTrackClick = { onOpenMockPlayer() },
+                    onRecentClick = { onOpenMockPlayer() },
                 )
                 TAB_PLAYLIST -> PlaylistDetailScreen(
-                    onPlayAllClick = onOpenPlayer,
-                    onTrackClick = { _, _ -> onOpenPlayer() },
+                    onPlayAllClick = onOpenMockPlayer,
+                    onTrackClick = { _, _ -> onOpenMockPlayer() },
                 )
                 TAB_SETTINGS -> SettingsScreen(
                     entryFocus = contentFocus,
