@@ -104,6 +104,17 @@ class PlayerController private constructor(
     fun pause() = player.pause()
     fun play() = player.play()
 
+    /** 供 app 层上报播放链路失败：message 原文直接进 state.error（不改写不翻译），下次成功起播由 loadCurrent() 清空。 */
+    fun reportError(message: String) {
+        _state.update {
+            it.copy(
+                state = PlaybackState.Stopped,
+                isPlaying = false,
+                error = PlayerError(ErrorKind.Unknown, message, 0),
+            )
+        }
+    }
+
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs.coerceAtLeast(0))
     }
