@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +128,7 @@ private fun SearchHeader(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.tv.material3.Surface(
                 onClick = onBack,
-                shape = RoundedCornerShape(GlassTokens.RadiusPill),
+                shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
                 colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
                     containerColor = GlassTokens.BackgroundElevated,
                     contentColor = GlassTokens.OnGlass,
@@ -171,7 +172,7 @@ private fun SearchInput(
         textStyle = GlassTokens.TvTypeBodyLarge.copy(color = GlassTokens.OnGlass),
         cursorBrush = SolidColor(GlassTokens.FocusRing),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        onImeAction = { onSubmit() },
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         singleLine = true,
         decorationBox = { inner ->
             Row(
