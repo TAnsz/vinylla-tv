@@ -36,8 +36,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassSurface
@@ -158,8 +158,8 @@ private fun HomeHeader(onSearchClick: () -> Unit) {
         // 搜索入口：tv-material3 Surface(onClick)，焦点提亮走 colors 容器色。
         Surface(
             onClick = onSearchClick,
-            shape = SurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
-            colors = SurfaceDefaults.colors(
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
+            colors = ClickableSurfaceDefaults.colors(
                 containerColor = GlassTokens.BackgroundElevated,
                 contentColor = GlassTokens.OnGlass,
                 focusedContainerColor = GlassTokens.FocusGlow.copy(alpha = 0.2f),
