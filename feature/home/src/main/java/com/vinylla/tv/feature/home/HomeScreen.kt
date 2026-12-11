@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassSurface
@@ -47,14 +50,16 @@ import com.vinylla.tv.feature.home.mock.MockPlaylist
 import com.vinylla.tv.player.model.Track
 
 /**
- * 首页：大卡轮播 + 三行（推荐歌单 / 热门单曲 / 最近播放）。
+ * 首页：顶部标题 + 搜索入口 + 大卡轮播 + 三行（推荐歌单 / 热门单曲 / 最近播放）。
  *
- * 焦点：进入时落在第一张大卡；大卡区内左右切换，上/下键跨区域进入各行，
- * 行内左右移动，列表自动滚动跟随焦点。返回键由外层导航处理。
+ * 焦点：进入时落在第一张大卡；搜索入口在顶部，方向键上移可达；
+ * 大卡区内左右切换，上/下键跨区域进入各行，行内左右移动，列表自动滚动跟随焦点。
+ * 返回键由外层导航处理。
  *
  * 导航入口只留回调，页面跳转与 Manifest/Activity 由联调接入。
  *
  * @param data 首页数据，默认用 feature 内 mock。
+ * @param onSearchClick 点击右上角搜索入口。
  * @param onFeaturedClick 点击大卡。
  * @param onPlaylistClick 点击歌单卡片。
  * @param onTrackClick 点击单曲。
@@ -65,6 +70,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
     data: HomeData = HomeMock.data,
+    onSearchClick: () -> Unit = {},
     onFeaturedClick: (MockFeatured) -> Unit = {},
     onPlaylistClick: (MockPlaylist) -> Unit = {},
     onTrackClick: (Track) -> Unit = {},
@@ -78,55 +84,97 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(GlassTokens.Background),
             contentPadding = PaddingValues(
-                top = GlassTokens.SafeMargin,
-                bottom = GlassTokens.SpaceXl,
+                top = GlassTokens.SpaceL,
+                bottom = GlassTokens.SpaceL,
             ),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
+            item(key = "header") {
+                HomeHeader(onSearchClick = onSearchClick)
+            }
             item(key = "featured") {
-            FeaturedRow(
-                items = data.featured,
-                activeIndex = featuredIndex,
-                onActiveIndexChange = { featuredIndex = it },
-                entryFocus = entryFocus,
-                onClick = onFeaturedClick,
-            )
-        }
+                FeaturedRow(
+                    items = data.featured,
+                    activeIndex = featuredIndex,
+                    onActiveIndexChange = { featuredIndex = it },
+                    entryFocus = entryFocus,
+                    onClick = onFeaturedClick,
+                )
+            }
             item(key = "playlists") {
-            HomeSection(title = "推荐歌单") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-                ) {
-                    items(data.playlists, key = { it.id }) { playlist ->
-                        PlaylistCard(playlist = playlist, onClick = { onPlaylistClick(playlist) })
+                HomeSection(title = "推荐歌单") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        items(data.playlists, key = { it.id }) { playlist ->
+                            PlaylistCard(playlist = playlist, onClick = { onPlaylistClick(playlist) })
+                        }
                     }
                 }
             }
-        }
             item(key = "tracks") {
-            HomeSection(title = "热门单曲") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    items(data.tracks, key = { it.songmid }) { track ->
-                        TrackCard(track = track, onClick = { onTrackClick(track) })
+                HomeSection(title = "热门单曲") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        items(data.tracks, key = { it.songmid }) { track ->
+                            TrackCard(track = track, onClick = { onTrackClick(track) })
+                        }
+                    }
+                }
+            }
+            item(key = "recent") {
+                HomeSection(title = "最近播放") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        items(data.recent, key = { it.songmid }) { track ->
+                            TrackCard(track = track, onClick = { onRecentClick(track) })
+                        }
                     }
                 }
             }
         }
-            item(key = "recent") {
-            HomeSection(title = "最近播放") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                        items(data.recent, key = { it.songmid }) { track ->
-                        TrackCard(track = track, onClick = { onRecentClick(track) })
-                    }
-                }
-            }
+    }
+}
+
+@Composable
+private fun HomeHeader(onSearchClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = GlassTokens.SafeMargin),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "黑胶 TV",
+            color = GlassTokens.OnGlass,
+            style = GlassTokens.TvTypeHeadline,
+        )
+        // 搜索入口：tv-material3 Surface(onClick)，焦点提亮走 colors 容器色。
+        Surface(
+            onClick = onSearchClick,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = GlassTokens.BackgroundElevated,
+                contentColor = GlassTokens.OnGlass,
+                focusedContainerColor = GlassTokens.FocusGlow.copy(alpha = 0.2f),
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = GlassTokens.SpaceL,
+                    vertical = GlassTokens.SpaceS,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+            ) {
+                Text(text = "🔍", style = GlassTokens.TvTypeBody)
+                Text(text = "搜索", style = GlassTokens.TvTypeBody)
             }
         }
     }
@@ -137,11 +185,11 @@ private fun HomeSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
         Text(
             text = title,
             color = GlassTokens.OnGlass,
-            style = GlassTokens.TypeHeadline,
+            style = GlassTokens.TvTypeTitle,
             modifier = Modifier.padding(horizontal = GlassTokens.SafeMargin),
         )
         content()
@@ -160,10 +208,10 @@ private fun FeaturedRow(
     // 外层传入的入口焦点优先（Tab 行 Down 键直接进来），否则用页内兜底。
     val entry = entryFocus ?: firstFocus
 
-    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+    Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
                 FeaturedCard(
@@ -184,8 +232,8 @@ private fun FeaturedRow(
                 val active = index == activeIndex
                 Box(
                     modifier = Modifier
-                        .height(GlassTokens.SpaceS)
-                        .width(if (active) GlassTokens.SpaceL else GlassTokens.SpaceS)
+                        .height(GlassTokens.SpaceXs)
+                        .width(if (active) GlassTokens.SpaceL else GlassTokens.SpaceXs)
                         .background(
                             color = if (active) GlassTokens.FocusRing else GlassTokens.StrokeBright,
                             shape = CircleShape,
@@ -212,8 +260,9 @@ private fun FeaturedCard(
 
     GlassSurface(
         modifier = modifier
-            .width(1180.dp)
-            .height(380.dp)
+            // 宽度按屏宽 62% 收敛，高度用 16:5 比例，不再写死 1180x380 被裁边。
+            .fillMaxWidth(0.62f)
+            .aspectRatio(16f / 5f)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -221,7 +270,7 @@ private fun FeaturedCard(
             .clickable { onClick() },
         shape = shape,
         focused = focused,
-        contentPadding = GlassTokens.SpaceXl,
+        contentPadding = GlassTokens.SpaceL,
         backdrop = {
             Box(
                 modifier = Modifier
@@ -237,21 +286,21 @@ private fun FeaturedCard(
             Text(
                 text = item.subtitle,
                 color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TvTypeBody,
             )
-            Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
             Text(
                 text = item.title,
                 color = GlassTokens.OnGlass,
-                style = GlassTokens.TypeDisplay,
+                style = GlassTokens.TvTypeHeadline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
             Text(
                 text = item.description,
                 color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBody,
+                style = GlassTokens.TvTypeCaption,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -269,13 +318,13 @@ private fun PlaylistCard(
 
     GlassSurface(
         modifier = Modifier
-            .width(300.dp)
-            .height(220.dp)
+            .width(240.dp)
+            .height(160.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable { onClick() },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         focused = focused,
-        contentPadding = GlassTokens.SpaceL,
+        contentPadding = GlassTokens.SpaceM,
         backdrop = {
             Box(
                 modifier = Modifier
@@ -291,7 +340,7 @@ private fun PlaylistCard(
             Text(
                 text = playlist.title,
                 color = GlassTokens.OnGlass,
-                style = GlassTokens.TypeTitle,
+                style = GlassTokens.TvTypeBodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -299,7 +348,7 @@ private fun PlaylistCard(
             Text(
                 text = "${playlist.subtitle} · ${playlist.trackCount} 首",
                 color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeCaption,
+                style = GlassTokens.TvTypeCaption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -317,18 +366,18 @@ private fun TrackCard(
 
     GlassSurface(
         modifier = Modifier
-            .width(360.dp)
-            .height(96.dp)
+            .width(300.dp)
+            .height(80.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable { onClick() },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         focused = focused,
-        contentPadding = GlassTokens.SpaceM,
+        contentPadding = GlassTokens.SpaceS,
         backdrop = {
             Box(
                 modifier = Modifier
-                    .width(96.dp)
-                    .height(96.dp)
+                    .width(80.dp)
+                    .height(80.dp)
                     .background(Brush.linearGradient(listOf(accent.first, accent.second))),
             )
         },
@@ -336,22 +385,21 @@ private fun TrackCard(
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
         ) {
-            Spacer(modifier = Modifier.size(64.dp))
+            Spacer(modifier = Modifier.size(48.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.name,
                     color = GlassTokens.OnGlass,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TvTypeBody,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                 Text(
                     text = track.singer,
                     color = GlassTokens.OnGlassMuted,
-                    style = GlassTokens.TypeCaption,
+                    style = GlassTokens.TvTypeCaption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -359,7 +407,7 @@ private fun TrackCard(
             Text(
                 text = track.interval ?: "",
                 color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeCaption,
+                style = GlassTokens.TvTypeCaption,
             )
         }
     }
