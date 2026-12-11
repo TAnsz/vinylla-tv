@@ -170,7 +170,7 @@ private fun TabsRoot(
             when (selectedTab) {
                 TAB_HOME -> HomeScreen(
                     onFeaturedClick = { onOpenPlayer() },
-                    onPlaylistClick = { onOpenPlaylist(it.id) },
+                    onPlaylistClick = { onOpenPlaylist(it) },
                     onTrackClick = { onOpenPlayer() },
                     onRecentClick = { onOpenPlayer() },
                 )
