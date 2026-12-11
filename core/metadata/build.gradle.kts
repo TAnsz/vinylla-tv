@@ -27,6 +27,8 @@ dependencies {
     // Reuse the QuickJS host bridge from :core:source (plan decision A:
     // metadata runs the musicSdk JS through the same engine glue).
     implementation(project(":core:source"))
+    // 元数据 → 播放曲目的唯一转换点 toTrack() 需要 Track（core/player 不反向依赖本模块）
+    implementation(project(":core:player"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation(libs.kotlinx.serialization.json)
