@@ -2,6 +2,8 @@ package com.vinylla.tv.source
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
 import com.vinylla.tv.source.model.CheckResult
 import com.vinylla.tv.source.model.MusicUrlRequest
 import com.vinylla.tv.source.model.MusicUrlResult
@@ -55,26 +57,54 @@ class SourceManager private constructor(private val context: Context) {
      * 写入 [lastImportError] 供界面读取，不吞不改写。
      */
     suspend fun import(uri: Uri): Result<SourceInfo> = withContext(Dispatchers.IO) {
+        // id 只作内部标识；显示名取用户所选文件的真实文件名（DISPLAY_NAME）
+        var id: String? = null
+        var displayName: String? = null
         try {
             val code = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
             if (code == null) {
                 _lastImportError.value = "无法读取音源文件"
+                Log.w(TAG, "import 失败: id=- name=- sources.size=${_sources.value.size} " +
+                    "store=${store.count()} ok=false errorMessage=无法读取音源文件")
                 return@withContext Result.failure(IllegalArgumentException("无法读取音源文件"))
             }
-            val id = UUID.randomUUID().toString()
+            id = UUID.randomUUID().toString()
             val file = File(context.filesDir, "sources/$id.js")
             file.parentFile?.mkdirs()
             file.writeText(code)
-            // 名字用脚本自报的（initedInfo.name，lx_setup 传入的 name 参数），不用文件名 stem
-            val info = mutex.withLock { loadEngine(id, file, code, file.nameWithoutExtension) }
+            // 显示名：用户所选文件的 DISPLAY_NAME（去掉 .js），取不到用文件名 stem 兜底。
+            // UUID 只作 id，绝不再当显示名——否则列表里认不出是哪条音源。
+            displayName = queryDisplayName(uri) ?: file.nameWithoutExtension
+            val info = mutex.withLock { loadEngine(id, file, code, displayName!!) }
             _sources.update { it + info }
             store.save(_sources.value)
             _lastImportError.value = null
+            Log.i(TAG, "import 成功: id=$id name=${info.name} sources.size=${_sources.value.size} " +
+                "store=${store.count()} ok=true")
             Result.success(info)
         } catch (e: Exception) {
-            _lastImportError.value = e.message ?: e.javaClass.simpleName
+            val msg = e.message ?: e.javaClass.simpleName
+            _lastImportError.value = msg
+            Log.w(TAG, "import 失败: id=${id ?: "-"} name=${displayName ?: "-"} " +
+                "sources.size=${_sources.value.size} store=${store.count()} ok=false errorMessage=$msg")
             Result.failure(e)
         }
+    }
+
+    /**
+     * 取用户所选文件的显示名（ContentResolver 的 DISPLAY_NAME，如「野草音源（…）.js」），
+     * 去掉扩展名后返回；取不到或为空返回 null，由调用方用文件名 stem 兜底。
+     */
+    private fun queryDisplayName(uri: Uri): String? = try {
+        context.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() }
+                } else null
+            }
+    } catch (_: Exception) {
+        null
     }
 
     /** 启用/停用音源。 */
@@ -97,18 +127,33 @@ class SourceManager private constructor(private val context: Context) {
      */
     suspend fun check(id: String): CheckResult = withContext(Dispatchers.IO) {
         val info = _sources.value.find { it.id == id }
-            ?: return@withContext CheckResult(ok = false, errorMessage = "音源不存在", checkedAtMs = now())
+        if (info == null) {
+            val r = CheckResult(ok = false, errorMessage = "音源不存在", checkedAtMs = now())
+            Log.w(TAG, checkLog(id, null, r))
+            return@withContext r
+        }
         val file = File(context.filesDir, "sources/$id.js")
-        if (!file.exists()) return@withContext CheckResult(ok = false, errorMessage = "脚本文件缺失", checkedAtMs = now())
-        mutex.withLock {
+        if (!file.exists()) {
+            val r = CheckResult(ok = false, errorMessage = "脚本文件缺失", checkedAtMs = now())
+            Log.w(TAG, checkLog(id, info.name, r))
+            return@withContext r
+        }
+        val result = mutex.withLock {
             // destroy 抛异常不能把整个 check 变成失败：吞掉销毁异常，继续重建
             try { engines.remove(id)?.destroy() } catch (_: Exception) {}
-            val result = checkEngine(id, file, file.readText(), info.name)
-            _sources.update { list -> list.map { if (it.id == id) it.copy(checkResult = result) else it } }
+            val r = checkEngine(id, file, file.readText(), info.name)
+            _sources.update { list -> list.map { if (it.id == id) it.copy(checkResult = r) else it } }
             store.save(_sources.value)
-            result
+            r
         }
+        Log.i(TAG, checkLog(id, info.name, result))
+        result
     }
+
+    /** check 结束的一行取证日志：id / name / sources.size / store 条数 / ok / errorMessage 原文。 */
+    private fun checkLog(id: String, name: String?, r: CheckResult): String =
+        "check 结束: id=$id name=${name ?: "-"} sources.size=${_sources.value.size} " +
+            "store=${store.count()} ok=${r.ok} errorMessage=${r.errorMessage ?: ""}"
 
     /** 请求播放地址：走指定音源引擎的 musicUrl。 */
     suspend fun requestMusicUrl(sourceId: String, request: MusicUrlRequest): MusicUrlResult {
@@ -178,6 +223,9 @@ class SourceManager private constructor(private val context: Context) {
     private fun now() = System.currentTimeMillis()
 
     companion object {
+        /** 固定 TAG：真机取证只按这个 TAG 抓 import/check 的结论行。 */
+        private const val TAG = "SourceManager"
+
         /**
          * 加载/inited 等待上限 30s。出处见 loadEngineOnce 注释：lx 宿主无 inited
          * 超时、musicUrl 20s，30s 为覆盖「拉远端脚本再请求」两级的放宽版。

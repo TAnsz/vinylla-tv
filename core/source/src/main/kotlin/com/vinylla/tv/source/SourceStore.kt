@@ -16,6 +16,9 @@ class SourceStore(context: Context) {
 
     private val file = File(context.filesDir, "sources.json")
 
+    /** 落盘记录条数。只读，供 import/check 的取证日志打印，不改 load/save 语义。 */
+    fun count(): Int = load().size
+
     fun load(): List<SourceInfo> = try {
         if (!file.exists()) emptyList()
         else {

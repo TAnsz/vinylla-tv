@@ -128,6 +128,18 @@ class QuickJSSourceEngine : SourceEngine {
             } catch (e: Throwable) {
                 // 脚本自身错误原样透出
                 val msg = e.message ?: e.javaClass.simpleName
+                // 例外：脚本已 send('inited') 注册成功之后，异步 promise 的拒绝不是致命错误
+                // （野草源 init 里并行请求 registry，某个 Promise 尾部 reject 会被 QuickJS
+                // 包装成 UnhandledPromiseRejectionException 抛出）。这种情况只记 warn：
+                // 不写 loadError、不回调 onError，导入照常成功、列表项和落盘记录都不回滚。
+                // inited 之前就拒绝的仍按失败处理（音源没注册上，留着也没用），
+                // 未注册的兜底仍是 INIT_WAIT_MS 的 30s，不调大也不重试。
+                if (initedInfo != null && isPromiseRejection(e)) {
+                    log("inited 之后脚本 promise 拒绝（非致命，已忽略）: $msg")
+                    logConsoleTail()
+                    emitLog("warn", "脚本 promise 拒绝（inited 之后，非致命）: $msg")
+                    return@post
+                }
                 loadError = msg
                 emitLog("error", msg)
                 log("脚本本体 evaluate 抛异常: $msg")
@@ -395,7 +407,13 @@ class QuickJSSourceEngine : SourceEngine {
                     // QuickJS 透传的 JS 异常原文（含脚本回调 throw）：落盘 + console 尾部，不静默
                     log("宿主回调脚本失败: $e")
                     logConsoleTail()
-                    emitLog("error", "宿主回调脚本失败: ${e.message}")
+                    // promise 拒绝降为 warn：脚本回调里的 Promise 尾部拒绝不影响本次导入/播放，
+                    // 记 error 只会把「非致命」写成「致命」，且不能改 loadError（本路径也不改）。
+                    if (isPromiseRejection(e)) {
+                        emitLog("warn", "宿主回调脚本失败（promise 拒绝，非致命）: ${e.message}")
+                    } else {
+                        emitLog("error", "宿主回调脚本失败: ${e.message}")
+                    }
                 }
             }
         }
@@ -480,6 +498,16 @@ class QuickJSSourceEngine : SourceEngine {
             log("---- 脚本 console 最近 ${consoleTail.size} 行 ----")
             consoleTail.forEach { (level, msg) -> log("  [$level] $msg") }
         }
+    }
+
+    /**
+     * 判据取字符串而非异常类：QuickJS wrapper 的 UnhandledPromiseRejectionException 在
+     * 不同版本里包在不同类中（有时只是 QuickJSException 带这段 message），按类名匹配会漏。
+     */
+    private fun isPromiseRejection(e: Throwable): Boolean {
+        val text = "${e.javaClass.simpleName} ${e.message ?: ""}"
+        return text.contains("UnhandledPromiseRejection", ignoreCase = true) ||
+            text.contains("PromiseRejection", ignoreCase = true)
     }
 
     /**
