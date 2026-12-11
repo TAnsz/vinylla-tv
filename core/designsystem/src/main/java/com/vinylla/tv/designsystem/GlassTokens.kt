@@ -39,6 +39,7 @@ object GlassTokens {
     // ---- 焦点 ----
     /** 焦点描边实色；在 [Background] 上对比度 > 12:1，远高于 4.5:1 要求。 */
     val FocusRing = Color(0xFFB8ECFF)
+    val Danger = Color(0xFFFF6B6B)
     val FocusGlow = Color(0xFF7FD4FF)
     /** Border 形态：外描边宽度。 */
     val FocusBorderWidth = 5.dp

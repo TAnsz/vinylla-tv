@@ -86,6 +86,7 @@ fun PlayerScreen(
         positionText = formatDuration(playerState.positionMs / 1000),
         durationText = formatDuration(playerState.durationMs / 1000),
         lyricsHint = playerState.error?.message ?: "歌词区占位",
+        errorMessage = playerState.error?.message,
         onTogglePlay = controller::togglePlay,
         onPrevious = controller::skipPrevious,
         onNext = controller::skipNext,
@@ -163,6 +164,16 @@ fun PlayerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (state.errorMessage != null) {
+                        // 失败原文原样显示，不改写、不截断语义。
+                        Text(
+                            text = state.errorMessage,
+                            color = GlassTokens.Danger,
+                            style = GlassTokens.TypeBody,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -385,6 +396,7 @@ data class PlayerUiState(
     val positionText: String,
     val durationText: String,
     val lyricsHint: String,
+    val errorMessage: String?,
     val onTogglePlay: () -> Unit,
     val onPrevious: () -> Unit,
     val onNext: () -> Unit,
