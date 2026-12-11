@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+// 焦点跟随：列表是 Column+verticalScroll，焦点移动不会自动滚，需手动 bringIntoView。
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -288,6 +291,8 @@ private fun SourceRow(
     onRemove: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // 焦点落到该行时把它滚进可见区，修复「第二条被裁在可见区外」。
+    val bringIntoView = remember { BringIntoViewRequester() }
     val scale by animateFloatAsState(
         targetValue = if (focused) 1.04f else 1f,
         animationSpec = tween(GlassTokens.MotionMillis),
@@ -299,6 +304,10 @@ private fun SourceRow(
         label = "sourceRowBrightness",
     )
 
+    LaunchedEffect(focused) {
+        if (focused) bringIntoView.bringIntoView()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -308,6 +317,7 @@ private fun SourceRow(
                 this.alpha = alpha
             }
             .onFocusChanged { focused = it.isFocused }
+            .bringIntoViewRequester(bringIntoView)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusable()
             .onPreviewKeyEvent { event ->
