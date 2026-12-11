@@ -2,6 +2,7 @@ package com.vinylla.tv
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,11 +30,15 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.rememberGlassQualityPolicy
 import com.vinylla.tv.ui.theme.VinyllaTheme
+import com.vinylla.tv.feature.home.HomeScreen
+import com.vinylla.tv.feature.player.PlayerScreen
+import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
 
 /**
- * M0 骨架：验证 Compose for TV 能在设备上跑起来、遥控器焦点可移动。
- * 后续里程碑会换成真正的导航 + 各功能页。
+ * 应用入口：玻璃档位全局注入一次，页面切换用轻量 route 状态（sealed class + when）。
+ * 仓库构建配置里没有 navigation-compose 依赖，故先不引 NavHost；
+ * 后续若引入，只需把 AppRoot 内部替换掉，页面回调签名不变。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,16 +59,50 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
-    var showSettings by remember { mutableStateOf(false) }
-    if (showSettings) {
-        SettingsScreen(onBack = { showSettings = false })
-    } else {
-        SkeletonScreen(onOpenSettings = { showSettings = true })
+    var route by remember { mutableStateOf<Route>(Route.Entry) }
+
+    // 返回键逐级退出：所有子页返回都回入口页，入口页交系统退出应用。
+    val backToEntry: () -> Unit = { route = Route.Entry }
+    BackHandler(enabled = route != Route.Entry) { backToEntry() }
+
+    when (val current = route) {
+        Route.Entry -> EntryScreen(
+            onOpenHome = { route = Route.Home },
+            onOpenPlayer = { route = Route.Player },
+            onOpenPlaylist = { route = Route.Playlist("mock") },
+            onOpenSettings = { route = Route.Settings },
+        )
+        Route.Home -> HomeScreen(
+            onFeaturedClick = { route = Route.Player },
+            onPlaylistClick = { route = Route.Playlist(it.id) },
+            onTrackClick = { route = Route.Player },
+            onRecentClick = { route = Route.Player },
+        )
+        Route.Player -> PlayerScreen(onBack = backToEntry)
+        is Route.Playlist -> PlaylistDetailScreen(
+            onPlayAllClick = { route = Route.Player },
+            onTrackClick = { _, _ -> route = Route.Player },
+        )
+        Route.Settings -> SettingsScreen(onBack = backToEntry)
     }
 }
 
+/** 轻量路由：与 Screen 现有入参对齐，playlist 带歌单 id（详情页数据层接入后消费）。 */
+private sealed interface Route {
+    data object Entry : Route
+    data object Home : Route
+    data object Player : Route
+    data class Playlist(val id: String) : Route
+    data object Settings : Route
+}
+
 @Composable
-private fun SkeletonScreen(onOpenSettings: () -> Unit) {
+private fun EntryScreen(
+    onOpenHome: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    onOpenPlaylist: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val firstFocus = remember { FocusRequester() }
     Column(
         modifier = Modifier
@@ -78,14 +117,15 @@ private fun SkeletonScreen(onOpenSettings: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "骨架版本 · 用遥控器方向键移动焦点，按确定键点击",
+            text = "入口 · 用遥控器方向键移动焦点，按确定键进入页面，返回键回到这里",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(40.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SkeletonButton("搜索", Modifier.focusRequester(firstFocus))
-            SkeletonButton("歌单")
+            SkeletonButton("首页", Modifier.focusRequester(firstFocus), onOpenHome)
+            SkeletonButton("播放器", onClick = onOpenPlayer)
+            SkeletonButton("歌单", onClick = onOpenPlaylist)
             SkeletonButton("设置", onClick = onOpenSettings)
         }
     }
