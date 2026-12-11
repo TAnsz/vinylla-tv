@@ -62,6 +62,7 @@ import com.vinylla.tv.feature.home.mock.MockTrack
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
+    entryFocus: FocusRequester? = null,
     data: HomeData = HomeMock.data,
     onFeaturedClick: (MockFeatured) -> Unit = {},
     onPlaylistClick: (MockPlaylist) -> Unit = {},
@@ -85,6 +86,7 @@ fun HomeScreen(
                 items = data.featured,
                 activeIndex = featuredIndex,
                 onActiveIndexChange = { featuredIndex = it },
+                entryFocus = entryFocus,
                 onClick = onFeaturedClick,
             )
         }
@@ -148,9 +150,12 @@ private fun FeaturedRow(
     items: List<MockFeatured>,
     activeIndex: Int,
     onActiveIndexChange: (Int) -> Unit,
+    entryFocus: FocusRequester?,
     onClick: (MockFeatured) -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
+    // 外层传入的入口焦点优先（Tab 行 Down 键直接进来），否则用页内兜底。
+    val entry = entryFocus ?: firstFocus
 
     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
         LazyRow(
@@ -161,7 +166,7 @@ private fun FeaturedRow(
                 FeaturedCard(
                     item = item,
                     accentIndex = index,
-                    modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    modifier = if (index == 0) Modifier.focusRequester(entry) else Modifier,
                     onFocused = { onActiveIndexChange(index) },
                     onClick = { onClick(item) },
                 )
@@ -187,7 +192,7 @@ private fun FeaturedRow(
         }
     }
 
-    LaunchedEffect(Unit) { firstFocus.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { entry.requestFocus() } }
 }
 
 @Composable

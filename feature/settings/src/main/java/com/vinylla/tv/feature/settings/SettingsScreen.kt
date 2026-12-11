@@ -75,6 +75,7 @@ private val SettingsPalette = listOf(
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    entryFocus: FocusRequester? = null,
     onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -121,6 +122,8 @@ fun SettingsScreen(
 
     val firstFocus = remember { FocusRequester() }
     val bannerFocus = remember { FocusRequester() }
+    // 入口焦点：外层（Tab 行 Down 键）传入的 entryFocus 优先，否则用页内兜底。
+    val entry = entryFocus ?: firstFocus
 
     Column(
         modifier = modifier
@@ -166,7 +169,7 @@ fun SettingsScreen(
                     SourceRow(
                         index = index,
                         info = info,
-                        focusRequester = if (index == 0 && bannerText == null) firstFocus else null,
+                        focusRequester = if (index == 0 && bannerText == null) entry else null,
                         onToggle = { enabled ->
                             scope.launch { sourceManager.setEnabled(info.id, enabled) }
                         },
@@ -185,7 +188,7 @@ fun SettingsScreen(
         Spacer(Modifier.weight(1f))
 
         ImportButton(
-            focusRequester = if (sources.isEmpty() && bannerText == null) firstFocus else null,
+            focusRequester = if (sources.isEmpty() && bannerText == null) entry else null,
             onClick = {
                 importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
             },
@@ -193,7 +196,10 @@ fun SettingsScreen(
         )
     }
 
-    LaunchedEffect(Unit) { firstFocus.requestFocus() }
+    // 横幅显示时 entry 不挂任何节点，requestFocus 会抛异常，只在挂接时请求并兜底。
+    LaunchedEffect(Unit) {
+        if (bannerText == null) runCatching { entry.requestFocus() }
+    }
     LaunchedEffect(bannerText) {
         // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
         if (bannerIsError) bannerFocus.requestFocus()

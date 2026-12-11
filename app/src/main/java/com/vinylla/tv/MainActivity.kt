@@ -76,7 +76,10 @@ private val tabs = listOf("首页", "歌单", "设置")
 private fun AppRoot() {
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
-    val tabFocus = remember { FocusRequester() }
+    // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
+    val tabFocusList = remember { List(tabs.size) { FocusRequester() } }
+    // 内容区确定性入口：Tab 行按 Down 时把焦点送进内容区首个可聚焦控件。
+    val contentFocus = remember { FocusRequester() }
     // 焦点是否在顶部 Tab 行上：决定返回键是「退到 Tab」还是「退出应用」。
     var focusOnTabs by remember { mutableStateOf(false) }
     // 左右键切 Tab 时焦点要留在 Tab 行上；页面自身会抢初始焦点，
@@ -90,7 +93,7 @@ private fun AppRoot() {
         if (keepFocusOnTabs) {
             repeat(2) { withFrameNanos { } }
             if (keepFocusOnTabs) {
-                tabFocus.requestFocus()
+                runCatching { tabFocusList[selectedTab].requestFocus() }
                 keepFocusOnTabs = false
             }
         }
@@ -99,7 +102,8 @@ private fun AppRoot() {
     when (val current = route) {
         Route.Tabs -> TabsRoot(
             selectedTab = selectedTab,
-            tabFocus = tabFocus,
+            tabFocusList = tabFocusList,
+            contentFocus = contentFocus,
             focusOnTabs = focusOnTabs,
             onFocusOnTabsChange = { focusOnTabs = it },
             onTabSelected = { selectedTab = it; keepFocusOnTabs = true },
@@ -117,7 +121,8 @@ private fun AppRoot() {
 @Composable
 private fun TabsRoot(
     selectedTab: Int,
-    tabFocus: FocusRequester,
+    tabFocusList: List<FocusRequester>,
+    contentFocus: FocusRequester,
     focusOnTabs: Boolean,
     onFocusOnTabsChange: (Boolean) -> Unit,
     onTabSelected: (Int) -> Unit,
@@ -130,7 +135,7 @@ private fun TabsRoot(
             .onPreviewKeyEvent { event ->
                 // 返回键逐级退出：内容退到 Tab 行，Tab 行上交系统退出应用。
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Back && !focusOnTabs) {
-                    tabFocus.requestFocus()
+                    runCatching { tabFocusList[selectedTab].requestFocus() }
                     true
                 } else {
                     false
@@ -152,6 +157,11 @@ private fun TabsRoot(
                         Key.DirectionRight -> {
                             onTabSelected((selectedTab + 1).coerceAtMost(tabs.lastIndex)); true
                         }
+                        Key.DirectionDown -> {
+                            // 确定性入口：Down 直接把焦点送进内容区，不靠默认焦点搜索。
+                            runCatching { contentFocus.requestFocus() }
+                            true
+                        }
                         else -> false
                     }
                 },
@@ -161,7 +171,7 @@ private fun TabsRoot(
                 TopTab(
                     label = label,
                     selected = index == selectedTab,
-                    modifier = if (index == TAB_HOME) Modifier.focusRequester(tabFocus) else Modifier,
+                    modifier = Modifier.focusRequester(tabFocusList[index]),
                     onClick = { onTabSelected(index) },
                 )
             }
@@ -169,6 +179,7 @@ private fun TabsRoot(
         Box(modifier = Modifier.fillMaxSize()) {
             when (selectedTab) {
                 TAB_HOME -> HomeScreen(
+                    entryFocus = contentFocus,
                     onFeaturedClick = { onOpenPlayer() },
                     onPlaylistClick = { onOpenPlaylist(it) },
                     onTrackClick = { onOpenPlayer() },
@@ -178,7 +189,10 @@ private fun TabsRoot(
                     onPlayAllClick = onOpenPlayer,
                     onTrackClick = { _, _ -> onOpenPlayer() },
                 )
-                TAB_SETTINGS -> SettingsScreen(onBack = { tabFocus.requestFocus() })
+                TAB_SETTINGS -> SettingsScreen(
+                    entryFocus = contentFocus,
+                    onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                )
             }
         }
     }
