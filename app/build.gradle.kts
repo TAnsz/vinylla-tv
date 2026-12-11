@@ -104,6 +104,8 @@ android {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:metadata"))
+    implementation(project(":core:player"))
     implementation(project(":core:source"))
     implementation(project(":feature:designdemo"))
     implementation(project(":feature:home"))
