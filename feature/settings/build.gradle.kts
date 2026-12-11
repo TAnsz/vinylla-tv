@@ -36,4 +36,6 @@ dependencies {
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.tv:tv-material:1.0.0")
+    // 扫码配源：设置页把局域网导入网址画成二维码（ZXing core，仅编码，无界面依赖）
+    implementation(libs.zxing.core)
 }
