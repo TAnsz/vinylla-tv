@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +47,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import androidx.compose.foundation.Image
+import android.graphics.Bitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.vinylla.tv.source.import.ImportServerInfo
+import com.vinylla.tv.source.import.ImportServerState
+import com.vinylla.tv.source.import.LocalImportServer
+import androidx.compose.ui.graphics.asImageBitmap
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassListPlaceholder
@@ -88,6 +98,11 @@ fun SettingsScreen(
     val sourceManager = remember { SourceManager.get(context) }
     val sources by sourceManager.sources.collectAsState()
     val lastImportError by sourceManager.lastImportError.collectAsState()
+    val importServer = remember { LocalImportServer(context, sourceManager) }
+    val serverState by importServer.state.collectAsState()
+    var phoneImportOpen by remember { mutableStateOf(false) }
+    // 打开弹层时的音源数量基准：之后多出一条 = 手机上传导入成功（服务端不直接给成功事件）。
+    var importBaselineCount by remember { mutableStateOf<Int?>(null) }
 
     // 横幅内容：null=不显示；失败原文优先，其次最近一次导入成功提示。
     var importSuccessText by remember { mutableStateOf<String?>(null) }
@@ -123,6 +138,31 @@ fun SettingsScreen(
     // 失败原因点「知道了」只在本界面隐藏（记下已确认的原文）；成功提示直接清空。
     val dismissBanner = {
         if (bannerIsError) bannerDismissedError = lastImportError else importSuccessText = null
+    }
+
+    val openPhoneImport = {
+        importBaselineCount = sources.size
+        phoneImportOpen = true
+        scope.launch { importServer.start() }
+    }
+    val closePhoneImport = {
+        phoneImportOpen = false
+        importBaselineCount = null
+        importServer.stop()
+    }
+
+    // 手机导入成功判定：弹层打开且音源列表比基准多 → 收起弹层、停服务、报成功。
+    LaunchedEffect(sources.size, phoneImportOpen) {
+        val base = importBaselineCount
+        if (phoneImportOpen && base != null && sources.size > base) {
+            closePhoneImport()
+            importSuccessText = "导入成功：新音源已加入（手机导入）"
+        }
+    }
+
+    // 离开设置页时兜底停服务（幂等，可重复调）。
+    DisposableEffect(Unit) {
+        onDispose { importServer.stop() }
     }
 
     val firstFocus = remember { FocusRequester() }
@@ -193,13 +233,22 @@ fun SettingsScreen(
 
         Spacer(Modifier.weight(1f))
 
-        ImportButton(
-            focusRequester = if (sources.isEmpty()) entry else null,
-            onClick = {
-                importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
-            },
-            enabled = !importing,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+            ImportButton(
+                focusRequester = if (sources.isEmpty()) entry else null,
+                onClick = {
+                    importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
+                },
+                enabled = !importing,
+            )
+            GlassActionButton(text = "手机导入", onClick = { openPhoneImport() })
+        }
+    }
+
+    if (phoneImportOpen) {
+        val serverInfo = (serverState as? ImportServerState.Running)?.info
+        val serverError = (serverState as? ImportServerState.Failed)?.message
+        PhoneImportOverlay(info = serverInfo, errorText = serverError, onDismiss = closePhoneImport)
     }
     }
 
@@ -462,5 +511,93 @@ private fun ImportButton(
         },
     ) {
         Text(text = "从本地导入脚本", style = GlassTokens.TypeBodyLarge, color = GlassTokens.OnGlass)
+    }
+}
+
+/** 把链接编码成黑白二维码（ZXing core，仅编码）。 */
+private fun qrBitmap(content: String, size: Int = 480): Bitmap {
+    val hints = mapOf(EncodeHintType.MARGIN to 1)
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+    val pixels = IntArray(size * size)
+    for (y in 0 until size) {
+        for (x in 0 until size) {
+            pixels[y * size + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+    }
+    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * 手机导入弹层：显示二维码（已带 token 的局域网网址）、4 位配对码与提示。
+ * 手机上传成功由列表数量判定（见上），弹层随即自动收起；返回键 = 关闭并停止服务。
+ * 服务启动失败时在弹层内显示原因原文，不白屏。
+ */
+@Composable
+private fun PhoneImportOverlay(
+    info: ImportServerInfo?,
+    errorText: String?,
+    onDismiss: () -> Unit,
+) {
+    val overlayFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { overlayFocus.requestFocus() } }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC0B1120)),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .focusRequester(overlayFocus)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .focusable(),
+            focused = true,
+            focusStyle = FocusStyle.BORDER,
+            contentPadding = GlassTokens.SpaceL,
+            backdrop = {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[2])))
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                Text(text = "手机导入音源", style = GlassTokens.TypeBodyLarge, color = GlassTokens.OnGlass)
+                if (info != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
+                        Image(
+                            bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
+                            contentDescription = "手机扫码打开导入页",
+                            modifier = Modifier.heightIn(max = 280.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+                            Text(text = "手机连同一 Wi-Fi，扫码或输入网址：", style = GlassTokens.TypeBody, color = GlassTokens.OnGlass)
+                            Text(text = info.url, style = GlassTokens.TypeCaption, color = GlassTokens.OnGlassMuted)
+                            Text(
+                                text = "配对码：${info.code}",
+                                style = GlassTokens.TypeBodyLarge,
+                                color = GlassTokens.OnGlass,
+                            )
+                            Text(
+                                text = "上传成功后本弹层自动关闭。按返回键关闭并停止服务。",
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.OnGlassMuted,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
+                        style = GlassTokens.TypeBody,
+                        color = GlassTokens.OnGlass,
+                    )
+                }
+            }
+        }
     }
 }
