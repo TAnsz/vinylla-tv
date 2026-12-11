@@ -19,12 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -37,9 +38,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
+import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.player.PlayerController
+import com.vinylla.tv.player.model.PlayerState
 
 /**
  * 播放页（M1 占位版）。
@@ -52,13 +57,14 @@ import com.vinylla.tv.designsystem.GlassTokens
  *
  * 焦点表现复用 designsystem 的三态（无焦点 / 有焦点 / 按下），不新造一套，不做缩放、不做位移。
  *
- * 播放能力本轮不接 core:player，状态为页面自持占位；接真实播放器时替换 [PlayerUiState] 的来源即可。
+ * 数据来源：core:player 的 [PlayerController] 单例。UI 只读 [PlayerState] 并把播控
+ * 回调转发到 controller，不再自持任何播放状态；秒→mm:ss 统一走 formatDuration。
  */
 @Composable
 fun PlayerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    state: PlayerUiState = rememberPlayerMockState(),
+    controller: PlayerController = PlayerController.get(LocalContext.current),
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
@@ -69,21 +75,39 @@ fun PlayerScreen(
     var lyricsFocused by remember { mutableStateOf(false) }
     var progressFocused by remember { mutableStateOf(false) }
 
+    val playerState by controller.state.collectAsState()
+    val state = PlayerUiState(
+        title = playerState.track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
+        artist = playerState.track?.singer.orEmpty(),
+        isPlaying = playerState.isPlaying,
+        progress = if (playerState.durationMs > 0) {
+            (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f)
+        } else 0f,
+        positionText = formatDuration(playerState.positionMs / 1000),
+        durationText = formatDuration(playerState.durationMs / 1000),
+        lyricsHint = playerState.error?.message ?: "歌词区占位",
+        errorMessage = playerState.error?.message,
+        onTogglePlay = controller::togglePlay,
+        onPrevious = controller::skipPrevious,
+        onNext = controller::skipNext,
+    )
+
     LaunchedEffect(Unit) { playPauseFocus.requestFocus() }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(GlassTokens.Background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                    onBack()
-                    true
-                } else {
-                    false
+    DeviceScaleBox(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GlassTokens.Background)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        onBack()
+                        true
+                    } else {
+                        false
+                    }
                 }
-            }
-            .padding(GlassTokens.SafeMargin),
+                .padding(GlassTokens.SafeMargin),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // 左：封面占位 + 歌名 / 歌手
@@ -140,6 +164,16 @@ fun PlayerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (state.errorMessage != null) {
+                        // 失败原文原样显示，不改写、不截断语义。
+                        Text(
+                            text = state.errorMessage,
+                            color = GlassTokens.Danger,
+                            style = GlassTokens.TypeBody,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -292,6 +326,7 @@ fun PlayerScreen(
         }
     }
 }
+}
 
 @Composable
 private fun PlayerControl(
@@ -353,7 +388,7 @@ private fun PlayerControl(
     }
 }
 
-/** 播放页占位状态；接 core:player 时整体替换来源。 */
+/** 播放页只读状态：由 PlayerState 映射而来，播控回调直接指向 controller。 */
 data class PlayerUiState(
     val title: String,
     val artist: String,
@@ -362,25 +397,8 @@ data class PlayerUiState(
     val positionText: String,
     val durationText: String,
     val lyricsHint: String,
+    val errorMessage: String?,
     val onTogglePlay: () -> Unit,
     val onPrevious: () -> Unit,
     val onNext: () -> Unit,
 )
-
-@Composable
-private fun rememberPlayerMockState(): PlayerUiState {
-    var playing by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0.32f) }
-    return PlayerUiState(
-        title = "示例曲目（占位）",
-        artist = "示例歌手",
-        isPlaying = playing,
-        progress = progress,
-        positionText = "01:12",
-        durationText = "03:45",
-        lyricsHint = "歌词区占位",
-        onTogglePlay = { playing = !playing },
-        onPrevious = { progress = (progress - 0.1f).coerceAtLeast(0f) },
-        onNext = { progress = (progress + 0.1f).coerceAtMost(1f) },
-    )
-}

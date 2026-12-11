@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.feature.home.mock.HomeData
@@ -71,17 +72,18 @@ fun HomeScreen(
 ) {
     var featuredIndex by remember { mutableStateOf(0) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(GlassTokens.Background),
-        contentPadding = PaddingValues(
-            top = GlassTokens.SafeMargin,
-            bottom = GlassTokens.SpaceXl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-    ) {
-        item(key = "featured") {
+    DeviceScaleBox(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GlassTokens.Background),
+            contentPadding = PaddingValues(
+                top = GlassTokens.SafeMargin,
+                bottom = GlassTokens.SpaceXl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+        ) {
+            item(key = "featured") {
             FeaturedRow(
                 items = data.featured,
                 activeIndex = featuredIndex,
@@ -90,7 +92,7 @@ fun HomeScreen(
                 onClick = onFeaturedClick,
             )
         }
-        item(key = "playlists") {
+            item(key = "playlists") {
             HomeSection(title = "推荐歌单") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
@@ -102,7 +104,7 @@ fun HomeScreen(
                 }
             }
         }
-        item(key = "tracks") {
+            item(key = "tracks") {
             HomeSection(title = "热门单曲") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
@@ -114,7 +116,7 @@ fun HomeScreen(
                 }
             }
         }
-        item(key = "recent") {
+            item(key = "recent") {
             HomeSection(title = "最近播放") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
@@ -124,6 +126,7 @@ fun HomeScreen(
                         TrackCard(track = track, onClick = { onRecentClick(track) })
                     }
                 }
+            }
             }
         }
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassListRow
@@ -129,8 +130,9 @@ fun SettingsScreen(
     // 入口焦点：外层（Tab 行 Down 键）传入的 entryFocus 优先，否则用页内兜底。
     val entry = entryFocus ?: firstFocus
 
+    DeviceScaleBox(modifier = modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(GlassTokens.Background)
             .padding(GlassTokens.SafeMargin)
@@ -173,7 +175,7 @@ fun SettingsScreen(
                     SourceRow(
                         index = index,
                         info = info,
-                        focusRequester = if (index == 0 && bannerText == null) entry else null,
+                        focusRequester = if (index == 0) entry else null,
                         onToggle = { enabled ->
                             scope.launch { sourceManager.setEnabled(info.id, enabled) }
                         },
@@ -192,19 +194,21 @@ fun SettingsScreen(
         Spacer(Modifier.weight(1f))
 
         ImportButton(
-            focusRequester = if (sources.isEmpty() && bannerText == null) entry else null,
+            focusRequester = if (sources.isEmpty()) entry else null,
             onClick = {
                 importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
             },
             enabled = !importing,
         )
     }
-
-    // 横幅显示时 entry 不挂任何节点，requestFocus 会抛异常，只在挂接时请求并兜底。
-    LaunchedEffect(Unit) {
-        if (bannerText == null) runCatching { entry.requestFocus() }
     }
-    LaunchedEffect(bannerText) {
+
+    // entry 焦点始终挂接（列表首行或导入按钮），避免横幅占屏时初始焦点无处可挂；
+    // 请求焦点做异常兜底（composable 尚未上屏时 requestFocus 会抛）。
+    LaunchedEffect(Unit) {
+        runCatching { entry.requestFocus() }
+    }
+    LaunchedEffect(bannerText, bannerIsError) {
         // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
         if (bannerIsError) runCatching { bannerFocus.requestFocus() }
     }
@@ -251,7 +255,7 @@ private fun MessageBanner(
             modifier = Modifier.fillMaxWidth(),
             focused = focused,
             focusStyle = FocusStyle.BORDER,
-            contentPadding = GlassTokens.SpaceM,
+            contentPadding = GlassTokens.SpaceS,
             backdrop = {
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
             },
@@ -267,7 +271,7 @@ private fun MessageBanner(
                     style = GlassTokens.TypeCaption,
                     color = GlassTokens.OnGlassMuted,
                     modifier = Modifier
-                        .heightIn(max = 220.dp)
+                        .heightIn(max = 120.dp)
                         .verticalScroll(scroll)
                         .padding(top = GlassTokens.SpaceXs),
                 )
