@@ -27,6 +27,8 @@ data class Track(
     val source: String = "",
     /** 格式化时长，例 "03:55"；未知为 null */
     val interval: String? = null,
+    /** 时长秒数（元数据原始值）；未知为 null。mm:ss 由界面格式化为 interval */
+    val intervalSec: Long? = null,
     /** 专辑名称 */
     val albumName: String = "",
     /** 专辑ID；未知为 null */
