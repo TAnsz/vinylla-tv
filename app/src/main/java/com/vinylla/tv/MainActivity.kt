@@ -50,7 +50,7 @@ import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.kw.KwProvider
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.ProviderResult
-import com.vinylla.tv.metadata.resolvePlayback
+import com.vinylla.tv.metadata.PlaybackResolver
 import com.vinylla.tv.metadata.toTrack
 import com.vinylla.tv.player.PlayerController
 import com.vinylla.tv.player.model.Track
@@ -106,7 +106,7 @@ private fun playMetadata(
 ) {
     val track = meta.toTrack()
     scope.launch {
-        when (val resolved = resolvePlayback(meta)) {
+        when (val resolved = PlaybackResolver.get(context).resolvePlayback(meta)) {
             is ProviderResult.Success -> {
                 val media = resolved.data
                 PlayerController.get(context).play(
