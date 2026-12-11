@@ -45,6 +45,7 @@ import com.vinylla.tv.feature.home.HomeScreen
 import com.vinylla.tv.feature.home.mock.MockPlaylist
 import com.vinylla.tv.feature.player.PlayerScreen
 import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
+import com.vinylla.tv.feature.search.SearchScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.kw.KwProvider
@@ -80,7 +81,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 顶部 Tab 下标：与 [tabs] 顺序一致（搜索页未实现，先不放假入口）。 */
+/** 顶部 Tab 下标：与 [tabs] 顺序一致（搜索页从首页右上角入口进入，不占 Tab）。 */
 private const val TAB_HOME = 0
 private const val TAB_PLAYLIST = 1
 private const val TAB_SETTINGS = 2
@@ -155,6 +156,39 @@ private fun AppRoot() {
     // 切换后把焦点要回来（等两帧，让页面侧的 LaunchedEffect 先跑完）。
     var keepFocusOnTabs by remember { mutableStateOf(false) }
 
+    // 搜索页状态：query 回显 / 结果（Track）/ 对应 MusicMetadata / 加载态 / 失败原文。
+    // 结果与元数据并行保存，点歌时按 songmid+source 找回 meta 走 playMetadata。
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var searchMetaList by remember { mutableStateOf<List<MusicMetadata>>(emptyList()) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+
+    fun runSearch() {
+        val q = searchQuery.trim()
+        if (q.isEmpty() || searchLoading) return
+        searchLoading = true
+        searchError = null
+        scope.launch {
+            val res = verifyProvider.search(q, 1)
+            val metas = res.data?.list.orEmpty()
+            searchResults = metas.map { it.toTrack() }
+            searchMetaList = metas
+            searchLoading = false
+            // 失败原文原样透出，不改写不翻译。
+            searchError = res.error?.toString()
+        }
+    }
+
+    fun playSearchTrack(track: Track) {
+        val meta = searchMetaList.firstOrNull { it.songmid == track.songmid && it.source == track.source }
+        if (meta == null) {
+            android.util.Log.w("PlaybackWiring", "搜索结果未找到对应元数据: ${track.songmid}")
+            return
+        }
+        playMetadata(context, meta, scope) { route = Route.Player }
+    }
+
     // 非首页面的返回键统一回 Tab 首页；Tab 首页内的返回由按键处理逐级退。
     BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
 
@@ -178,10 +212,21 @@ private fun AppRoot() {
             onTabSelected = { selectedTab = it; keepFocusOnTabs = true },
             // featured = 验出声入口：拉 kw 真实第一条 → resolvePlayback → play → 跳播放页。
             onFeaturedPlay = { playVerifyTrack(context, scope) { route = Route.Player } },
+            onSearchClick = { route = Route.Search },
             onOpenPlaylist = { route = Route.Playlist(it.id) },
             onOpenMockPlayer = { route = Route.Player },
         )
         Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
+        Route.Search -> SearchScreen(
+            query = searchQuery,
+            results = searchResults,
+            isLoading = searchLoading,
+            errorMessage = searchError,
+            onQueryChange = { searchQuery = it },
+            onSubmit = { runSearch() },
+            onPlay = { playSearchTrack(it) },
+            onBack = { route = Route.Tabs },
+        )
         is Route.Playlist -> PlaylistDetailScreen(
             onPlayAllClick = { route = Route.Player },
             // mock 曲目没有真实播放地址，本轮只跳页；真实接线走 featured 验出声。
@@ -199,6 +244,7 @@ private fun TabsRoot(
     onFocusOnTabsChange: (Boolean) -> Unit,
     onTabSelected: (Int) -> Unit,
     onFeaturedPlay: () -> Unit,
+    onSearchClick: () -> Unit,
     onOpenPlaylist: (MockPlaylist) -> Unit,
     onOpenMockPlayer: () -> Unit,
 ) {
@@ -253,6 +299,7 @@ private fun TabsRoot(
             when (selectedTab) {
                 TAB_HOME -> HomeScreen(
                     entryFocus = contentFocus,
+                    onSearchClick = onSearchClick,
                     onFeaturedClick = { onFeaturedPlay() },
                     onPlaylistClick = { onOpenPlaylist(it) },
                     onTrackClick = { onOpenMockPlayer() },
@@ -299,5 +346,6 @@ private fun TopTab(
 private sealed interface Route {
     data object Tabs : Route
     data object Player : Route
+    data object Search : Route
     data class Playlist(val id: String) : Route
 }
