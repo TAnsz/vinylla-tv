@@ -72,10 +72,10 @@ import kotlin.math.abs
  */
 internal fun activeLyricIndex(lines: List<LyricLine>, pos: Long): Int {
     if (lines.isEmpty()) return -1
-    if (pos <= 0) return 0
-    // 当前行 = 已越过时间戳的最后一行；两行之间（还没到下一行）保持上一行，
-    // 还没到首行则高亮首行（indexOfLast 为 -1 时收敛到 0）。
-    return lines.indexOfLast { it.timeMs < pos }.coerceAtLeast(0)
+    val idx = lines.indexOfFirst { it.timeMs >= pos }
+    // 当前行 = 首个时间戳尚未越过的行（两行之间提前切下一行）；
+    // pos 超出末行收敛到最后一行，pos<=0 时 idx 即首行。
+    return if (idx == -1) lines.size - 1 else idx
 }
 
 /**
