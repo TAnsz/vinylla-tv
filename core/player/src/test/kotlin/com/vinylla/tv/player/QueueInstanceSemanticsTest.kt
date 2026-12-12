@@ -111,7 +111,8 @@ class QueueInstanceSemanticsTest {
         val items = mutableListOf(track("A"), track("B"), track("C"))
         val currentIndex = 0 // 当前播 A
         val moved = items.removeAt(0)
-        items.add((2 + if (2 > 0) -1 else 0).coerceIn(0, items.size), moved) // → [B,C,A]
+        // 与 PlayerController.moveItem 同逻辑：移除后目标下标收敛。
+        items.add(2.coerceIn(0, items.size), moved) // → [B,C,A]
         assertEquals(listOf("B", "C", "A"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,C,A]")
         val a = items.first { it.songmid == "A" }
         assertEquals(2, items.indexOf(a), "A 移到下标 2")
