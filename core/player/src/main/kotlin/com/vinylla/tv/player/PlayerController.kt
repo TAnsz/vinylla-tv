@@ -58,9 +58,8 @@ class PlayerController private constructor(
     /** 当前队列视图：恒等于 [queueState] 的 items（feature 层用于上一首/下一首与通知栏）。 */
     val queue: List<Track> get() = _queueState.value.items
 
-    /** 当前曲下标：-1 表示无当前曲。与 [queueState] 同步维护，外部只读。 */
-    var currentIndex: Int = -1
-        private set
+    /** 当前曲下标：-1 表示无当前曲。唯一数据源是 [queueState]，外部只读。 */
+    val currentIndex: Int get() = _queueState.value.currentIndex
 
     private var retriedCurrent = false
     private var ducked = false
@@ -93,7 +92,6 @@ class PlayerController private constructor(
     // ---- 对外接口 ----
 
     fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
-        Log.d("PLAYDBG", "PlayerController.setQueue: startIndex=$startIndex, tracks=${tracks.size}, first=${tracks.firstOrNull()?.name}")
         publishQueue(tracks, startIndex)
         if (startIndex >= 0 && startIndex < tracks.size) {
             retriedCurrent = false
@@ -278,7 +276,6 @@ class PlayerController private constructor(
 
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
-        Log.d("PLAYDBG", "PlayerController.loadCurrent: currentIndex=$currentIndex, queueSize=${queue.size}, track=${track.name}, url=${track.url}")
         // 全局共享一个 OkHttpClient（对齐 lx-music-mobile src/utils/request.js：一处
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
