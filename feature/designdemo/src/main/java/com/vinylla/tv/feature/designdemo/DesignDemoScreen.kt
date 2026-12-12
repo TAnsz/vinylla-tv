@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -32,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
 import com.vinylla.tv.designsystem.FocusRingPreviewBox
 import com.vinylla.tv.designsystem.DeviceScaleBox
@@ -81,44 +81,46 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
     }
 
     DeviceScaleBox(modifier = modifier) {
-    CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GlassTokens.Background)
-                .padding(GlassTokens.SafeMargin),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-        ) {
-            DemoHeader(capabilities = capabilities, currentLevel = policy.level)
+        CompositionLocalProvider(LocalGlassQualityPolicy provides policy) {
+            // 演示屏也走亮色极光画布，与正式页面同一套背景。
+            AuroraBackground {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(GlassTokens.SafeMargin),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+                ) {
+                    DemoHeader(capabilities = capabilities, currentLevel = policy.level)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-                GlassLevel.entries.forEach { level ->
-                    DemoCard(level = level, modifier = Modifier.width(320.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                        GlassLevel.entries.forEach { level ->
+                            DemoCard(level = level, modifier = Modifier.width(160.dp))
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
+                        FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
+                        FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
+                        DowngradeButton(
+                            policy = policy,
+                            onClicked = { probeOn = !probeOn },
+                            probeOn = probeOn,
+                        )
+                    }
+
+                    Text(
+                        text = "最近降档：$lastEventText",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeBody,
+                    )
                 }
             }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
-                FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
-                FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
-                FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
-                DowngradeButton(
-                    policy = policy,
-                    onClicked = { probeOn = !probeOn },
-                    probeOn = probeOn,
-                )
-            }
-
-            Text(
-                text = "最近降档：$lastEventText",
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TypeBody,
-            )
         }
-    }
     }
 }
 
@@ -127,18 +129,18 @@ private fun DemoHeader(capabilities: GlassCapabilities, currentLevel: GlassLevel
     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
         Text(
             text = "液态玻璃 · designsystem 演示",
-            color = GlassTokens.OnGlass,
+            color = GlassTokens.Ink,
             style = GlassTokens.TypeHeadline,
         )
         Text(
             text = "当前档位 ${currentLevel.label}｜设备上限 ${capabilities.maxLevel().label}",
-            color = GlassTokens.OnGlassMuted,
+            color = GlassTokens.InkMuted,
             style = GlassTokens.TypeBody,
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
         Text(
             text = currentLevel.description(),
-            color = GlassTokens.OnGlassMuted,
+            color = GlassTokens.InkMuted,
             style = GlassTokens.TypeCaption,
         )
     }
@@ -154,7 +156,7 @@ private fun DemoCard(level: GlassLevel, modifier: Modifier = Modifier) {
 
     GlassSurface(
         modifier = modifier
-            .height(180.dp)
+            .height(90.dp)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .focusable(),
@@ -165,12 +167,12 @@ private fun DemoCard(level: GlassLevel, modifier: Modifier = Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
             Text(
                 text = level.label,
-                color = GlassTokens.OnGlass,
+                color = GlassTokens.Ink,
                 style = GlassTokens.TypeTitle,
             )
             Text(
                 text = level.description(),
-                color = GlassTokens.OnGlassMuted,
+                color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeCaption,
             )
         }
@@ -211,8 +213,8 @@ private fun DowngradeButton(
 
     GlassSurface(
         modifier = Modifier
-            .width(260.dp)
-            .height(120.dp)
+            .width(130.dp)
+            .height(60.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable {
                 onClicked()
@@ -226,12 +228,12 @@ private fun DowngradeButton(
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
             Text(
                 text = if (nextLevel == null) "已是最低档" else "手动降档 → ${nextLevel.label}",
-                color = GlassTokens.OnGlass,
+                color = GlassTokens.Ink,
                 style = GlassTokens.TypeBodyLarge,
             )
             Text(
                 text = if (probeOn) "帧预算探针：开" else "帧预算探针：关",
-                color = GlassTokens.OnGlassMuted,
+                color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeCaption,
             )
         }

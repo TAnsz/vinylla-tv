@@ -1,0 +1,479 @@
+package com.vinylla.tv.designsystem
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+
+/**
+ * 通用控件：顶栏 Tab 胶囊、按钮、开关、标签、封面、波形、迷你播放器、遥控器提示条、状态卡。
+ *
+ * 约定与 [GlassLists] 一致：组件自己持有焦点状态并把 `focused` 交给 [focusIndicator] /
+ * [GlassSurface]，调用方不写焦点分支；所有尺寸、颜色、字阶取自 [GlassTokens]。
+ */
+
+/** 主色渐变画刷：主按钮、进度已完成段、波形。 */
+val PrimaryGradient: Brush
+    get() = Brush.horizontalGradient(listOf(GlassTokens.PrimaryStart, GlassTokens.PrimaryEnd))
+
+/** 次色渐变画刷：进度渐变尾、薄荷状态。 */
+val SecondaryGradient: Brush
+    get() = Brush.horizontalGradient(listOf(GlassTokens.SecondaryStart, GlassTokens.SecondaryEnd))
+
+/**
+ * 封面：有图走 Coil 加载，失败或无图退到渐变占位。
+ * 业务层只需要给 URL，不需要判断「有没有图」。
+ */
+@Composable
+fun GlassCover(
+    url: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(GlassTokens.RadiusCard),
+    accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
+    contentDescription: String? = null,
+) {
+    Box(modifier = modifier.clip(shape).background(Brush.linearGradient(listOf(accent.first, accent.second)))) {
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+/**
+ * 顶栏 Tab 胶囊：高 56dp，未选中白 45%，选中白 78% + 主色描边 + 主色文字。
+ * 自绘而不是 `tv-material3.Button`，避免 Material 默认深色 ripple。
+ */
+@Composable
+fun GlassTabPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+
+    Box(
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            // 设计稿 56px / 最小宽 120px（px ÷ 2 见 GlassTokens 尺寸口径）
+            .height(28.dp)
+            .defaultMinSize(minWidth = 60.dp)
+            .focusScale(focused)
+            .onFocusChanged { focused = it.isFocused }
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target，
+            // 导致方向键导航异常（对齐 JetStream 的 Button(focusable(enabled = false))）。
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
+            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
+            .clip(shape)
+            .background(
+                GlassTokens.GlassWhite.copy(
+                    alpha = if (selected || focused) GlassTokens.FillL3 else GlassTokens.FillL1,
+                ),
+            )
+            .border(
+                border = BorderStroke(
+                    width = if (selected) 1.dp else GlassTokens.StrokeWidth,
+                    color = if (selected) GlassTokens.PrimaryStart else GlassTokens.StrokeL2,
+                ),
+                shape = shape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) GlassTokens.PrimaryStart else GlassTokens.Ink,
+            style = GlassTokens.TypeBodyLarge,
+            modifier = Modifier.padding(horizontal = GlassTokens.SpaceXl),
+        )
+    }
+}
+
+/** 按钮三种形态：主按钮=主色实心胶囊；次按钮=白玻璃胶囊；文字按钮=主色文字。 */
+enum class GlassButtonKind { Primary, Secondary, Text }
+
+@Composable
+fun GlassButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: GlassButtonKind = GlassButtonKind.Secondary,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+
+    val base = modifier
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .focusScale(focused)
+        .onFocusChanged { focused = it.isFocused }
+        // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
+        .clickable(enabled = enabled, onClick = onClick)
+        .semantics { contentDescription = label }
+
+    if (kind == GlassButtonKind.Text) {
+        Box(
+            modifier = base
+                // 设计稿 56px / 最小宽 96px
+                .height(28.dp)
+                .defaultMinSize(minWidth = 48.dp)
+                .focusIndicator(focused = focused, shape = shape, style = FocusStyle.INSET),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = if (enabled) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
+                style = GlassTokens.TypeBodyLarge,
+                modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
+            )
+        }
+        return
+    }
+
+    val primary = kind == GlassButtonKind.Primary
+    Box(
+        modifier = base
+            // 设计稿 72px / 最小宽 180px
+            .height(36.dp)
+            .defaultMinSize(minWidth = 90.dp)
+            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
+            .clip(shape)
+            .then(
+                if (primary) {
+                    Modifier.background(
+                        if (enabled) {
+                            PrimaryGradient
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    GlassTokens.InkMuted.copy(alpha = 0.35f),
+                                    GlassTokens.InkMuted.copy(alpha = 0.35f),
+                                ),
+                            )
+                        },
+                    )
+                } else {
+                    Modifier
+                        .background(
+                            GlassTokens.GlassWhite.copy(
+                                alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
+                            ),
+                        )
+                        .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeL2), shape)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+            modifier = Modifier.padding(horizontal = GlassTokens.SpaceXl),
+        ) {
+            leading?.invoke()
+            Text(
+                text = label,
+                color = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
+                style = GlassTokens.TypeBodyLarge,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 开关：56×32 胶囊，开=主色渐变，关=白 45% + 灰描边。 */
+@Composable
+fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(GlassTokens.MotionMillis, easing = GlassMotionEasing),
+        label = "switch",
+    )
+    Box(
+        modifier = modifier
+            // 设计稿 56×32px
+            .size(width = 28.dp, height = 16.dp)
+            .clip(CircleShape)
+            .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL1))
+            .border(BorderStroke(1.dp, GlassTokens.StrokeL2), CircleShape),
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(PrimaryGradient, alpha = progress),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                // 轨道宽 28、滑块宽 13、左右各留 1.5：滑块可移动 12dp。
+                .offset(x = 12.dp * progress)
+                .size(13.dp)
+                .clip(CircleShape)
+                .background(GlassTokens.GlassWhite),
+        )
+    }
+}
+
+/** 标签：音质、来源、状态等小胶囊。[tone] 为 null 时用中性白玻璃。 */
+@Composable
+fun GlassChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    tone: Color? = null,
+) {
+    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                if (tone != null) {
+                    tone.copy(alpha = 0.16f)
+                } else {
+                    GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2)
+                },
+            )
+            .border(BorderStroke(1.dp, GlassTokens.StrokeL2), shape)
+            .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            color = tone ?: GlassTokens.InkMuted,
+            style = GlassTokens.TypeCaption,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 波形：迷你播放器与队列当前曲的播放指示。
+ * 纯装饰，不可聚焦；[playing] 为 false 时静态。
+ */
+@Composable
+fun GlassWaveform(
+    modifier: Modifier = Modifier,
+    playing: Boolean = true,
+    barCount: Int = 5,
+) {
+    val transition = rememberInfiniteTransition(label = "wave")
+    Row(
+        modifier = modifier.height(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        repeat(barCount) { index ->
+            val phase by transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 600 + index * 130, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "wave$index",
+            )
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(if (playing) 14.dp * phase else 4.dp)
+                    .clip(CircleShape)
+                    .background(PrimaryGradient),
+            )
+        }
+    }
+}
+
+/**
+ * 迷你播放器胶囊：44×44 封面 + 曲名 + 歌手 + 波形 + 时间 + 圆形播放键；点击进入播放页。
+ * 焦点落在整颗胶囊上，播放键是胶囊的主操作。
+ */
+@Composable
+fun GlassMiniPlayer(
+    title: String,
+    artist: String,
+    positionText: String,
+    durationText: String,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    coverUrl: String? = null,
+    focusRequester: FocusRequester? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+
+    Row(
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            // 设计稿 72px
+            .height(36.dp)
+            .focusScale(focused)
+            .onFocusChanged { focused = it.isFocused }
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
+            }
+            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
+            .clip(shape)
+            .background(GlassTokens.GlassWhite.copy(alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2))
+            .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeL2), shape)
+            .padding(horizontal = GlassTokens.SpaceM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
+        GlassCover(url = coverUrl, modifier = Modifier.size(22.dp), shape = CircleShape)
+        Column(modifier = Modifier.width(100.dp)) {
+            Text(
+                text = title,
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeBody,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$artist · $positionText / $durationText",
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeCaption,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        GlassWaveform(playing = isPlaying)
+        Box(
+            modifier = Modifier.size(22.dp).clip(CircleShape).background(PrimaryGradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (isPlaying) "❚❚" else "▶",
+                color = GlassTokens.OnPrimary,
+                style = GlassTokens.TypeBody,
+            )
+        }
+    }
+}
+
+/** 遥控器提示条：右下角小玻璃胶囊，按页面切换文案。不可聚焦，只做提示。 */
+@Composable
+fun GlassRemoteHint(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL1))
+            .border(BorderStroke(1.dp, GlassTokens.StrokeL1), shape)
+            .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceM),
+    ) {
+        Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
+    }
+}
+
+/**
+ * 空 / 错误状态卡：插画图标 + 标题 + 说明 + 1–2 颗按钮。
+ * 状态文案由调用方给，组件不判断状态。
+ */
+@Composable
+fun GlassStateCard(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    glyph: String = "♪",
+    actions: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier.width(360.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
+        Box(
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(PrimaryGradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = glyph, color = GlassTokens.OnPrimary, style = GlassTokens.TypeHeadline)
+        }
+        Text(
+            text = title,
+            color = GlassTokens.Ink,
+            style = GlassTokens.TypeHeadline,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = description,
+            color = GlassTokens.InkMuted,
+            style = GlassTokens.TypeBody,
+            textAlign = TextAlign.Center,
+        )
+        if (actions != null) Box(content = actions)
+    }
+}
+
+/** 区块标题：不可聚焦，纯文字；右侧可挂「查看全部」之类的文字按钮。 */
+@Composable
+fun GlassSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = GlassTokens.Ink,
+            style = GlassTokens.TypeTitle,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+    }
+}

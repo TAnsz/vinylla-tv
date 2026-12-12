@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +46,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import androidx.compose.foundation.Image
@@ -59,7 +62,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassListPlaceholder
-import com.vinylla.tv.designsystem.GlassListRow
 import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
@@ -69,10 +71,10 @@ import kotlinx.coroutines.launch
 
 /** 设置页玻璃卡片的柔和渐变底，给模糊提供透光层次。 */
 private val SettingsPalette = listOf(
-    listOf(Color(0xFF2A3550), Color(0xFF141B2E)),
-    listOf(Color(0xFF3A2A50), Color(0xFF1B1430)),
-    listOf(Color(0xFF1E4A44), Color(0xFF0F2422)),
-    listOf(Color(0xFF4A3A22), Color(0xFF241C10)),
+    listOf(Color(0xFFB9CBFF), Color(0xFFD3BDFF)),
+    listOf(Color(0xFFA8EFE4), Color(0xFFB9CBFF)),
+    listOf(Color(0xFFFFD3C4), Color(0xFFFFC9E0)),
+    listOf(Color(0xFFD3BDFF), Color(0xFFFFC9E0)),
 )
 
 /**
@@ -171,21 +173,20 @@ fun SettingsScreen(
     val entry = entryFocus ?: firstFocus
 
     DeviceScaleBox(modifier = modifier) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(GlassTokens.Background)
-            .padding(GlassTokens.SafeMargin)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
-                    onBack()
-                    true
-                } else {
-                    false
-                }
-            },
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(GlassTokens.SafeMargin)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                        onBack()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+        ) {
         GlassSectionHeader(
             title = "设置 · 音源管理",
             subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
@@ -203,7 +204,12 @@ fun SettingsScreen(
         }
 
         if (sources.isEmpty()) {
-            GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
+            // 占位不能吃满整屏：GlassListPlaceholder 默认 fillMaxSize()，在 Column 里会把
+            // 下面的导入按钮行挤出屏幕。这里只给一个固定高度，按钮始终留在可见区内。
+            GlassListPlaceholder(
+                text = "还没有已安装的音源，按下方按钮添加",
+                modifier = Modifier.fillMaxWidth().height(120.dp),
+            )
         } else {
             Column(
                 modifier = Modifier
@@ -289,7 +295,6 @@ private fun MessageBanner(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.DirectionCenter) {
                     onDismiss()
@@ -313,21 +318,21 @@ private fun MessageBanner(
                 Text(
                     text = if (isError) "导入失败" else "提示",
                     style = GlassTokens.TypeBody,
-                    color = if (isError) GlassTokens.OnGlass else GlassTokens.OnGlass,
+                    color = if (isError) GlassTokens.Ink else GlassTokens.Ink,
                 )
                 Text(
                     text = text,
                     style = GlassTokens.TypeCaption,
-                    color = GlassTokens.OnGlassMuted,
+                    color = GlassTokens.InkMuted,
                     modifier = Modifier
-                        .heightIn(max = 120.dp)
+                        .heightIn(max = 60.dp)
                         .verticalScroll(scroll)
                         .padding(top = GlassTokens.SpaceXs),
                 )
                 Text(
                     text = "确定键 · 知道了",
                     style = GlassTokens.TypeCaption,
-                    color = GlassTokens.OnGlassMuted,
+                    color = GlassTokens.InkMuted,
                     modifier = Modifier.padding(top = GlassTokens.SpaceXs),
                 )
             }
@@ -374,7 +379,6 @@ private fun SourceRow(
             .onFocusChanged { focused = it.isFocused }
             .bringIntoViewRequester(bringIntoView)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -410,18 +414,18 @@ private fun SourceRow(
                         Text(
                             text = info.name,
                             style = GlassTokens.TypeBodyLarge,
-                            color = GlassTokens.OnGlass,
+                            color = GlassTokens.Ink,
                         )
                         Text(
                             text = "v${info.version} · ${info.author}",
                             style = GlassTokens.TypeCaption,
-                            color = GlassTokens.OnGlassMuted,
+                            color = GlassTokens.InkMuted,
                         )
                     }
                     Text(
                         text = if (info.enabled) "已启用" else "已停用",
                         style = GlassTokens.TypeBody,
-                        color = if (info.enabled) GlassTokens.OnGlass else GlassTokens.OnGlassMuted,
+                        color = if (info.enabled) GlassTokens.Ink else GlassTokens.InkMuted,
                     )
                 }
 
@@ -429,7 +433,7 @@ private fun SourceRow(
                     Text(
                         text = "平台：${info.registeredSources.joinToString(" / ")}",
                         style = GlassTokens.TypeCaption,
-                        color = GlassTokens.OnGlassMuted,
+                        color = GlassTokens.InkMuted,
                     )
                 }
 
@@ -441,9 +445,9 @@ private fun SourceRow(
                             "自检：失败\n${result.errorMessage ?: "未知错误"}"
                         },
                         style = GlassTokens.TypeCaption,
-                        color = if (result.ok) GlassTokens.OnGlass else GlassTokens.OnGlassMuted,
+                        color = if (result.ok) GlassTokens.Ink else GlassTokens.InkMuted,
                         modifier = Modifier
-                            .heightIn(max = 220.dp)
+                            .heightIn(max = 110.dp)
                             .verticalScroll(rememberScrollState()),
                     )
                 }
@@ -471,8 +475,9 @@ private fun GlassActionButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick),
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = text },
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
@@ -480,7 +485,7 @@ private fun GlassActionButton(text: String, onClick: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[0])))
         },
     ) {
-        Text(text = text, style = GlassTokens.TypeBody, color = GlassTokens.OnGlass)
+        Text(text = text, style = GlassTokens.TypeBody, color = GlassTokens.Ink)
     }
 }
 
@@ -501,8 +506,8 @@ private fun ImportButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = "从本地导入脚本" },
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
@@ -510,7 +515,97 @@ private fun ImportButton(
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[1])))
         },
     ) {
-        Text(text = "从本地导入脚本", style = GlassTokens.TypeBodyLarge, color = GlassTokens.OnGlass)
+        Text(text = "从本地导入脚本", style = GlassTokens.TypeBodyLarge, color = GlassTokens.Ink)
+    }
+}
+
+/** 把链接编码成黑白二维码（ZXing core，仅编码）。 */
+private fun qrBitmap(content: String, size: Int = 480): Bitmap {
+    val hints = mapOf(EncodeHintType.MARGIN to 1)
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+    val pixels = IntArray(size * size)
+    for (y in 0 until size) {
+        for (x in 0 until size) {
+            pixels[y * size + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+    }
+    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * 手机导入弹层：显示二维码（已带 token 的局域网网址）、4 位配对码与提示。
+ * 手机上传成功由列表数量判定（见上），弹层随即自动收起；返回键 = 关闭并停止服务。
+ * 服务启动失败时在弹层内显示原因原文，不白屏。
+ */
+@Composable
+private fun PhoneImportOverlay(
+    info: ImportServerInfo?,
+    errorText: String?,
+    onDismiss: () -> Unit,
+) {
+    val overlayFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { overlayFocus.requestFocus() } }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC0B1120)),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .focusRequester(overlayFocus)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                // 这里没有 clickable，需要显式 focusable 才能接住返回键。
+                .focusable()
+                .semantics { contentDescription = "手机导入音源弹层，按返回键关闭" },
+            focused = true,
+            focusStyle = FocusStyle.BORDER,
+            contentPadding = GlassTokens.SpaceL,
+            backdrop = {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(SettingsPalette[2])))
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                Text(text = "手机导入音源", style = GlassTokens.TypeBodyLarge, color = GlassTokens.Ink)
+                if (info != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
+                        Image(
+                            bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
+                            contentDescription = "手机扫码打开导入页",
+                            modifier = Modifier.heightIn(max = 140.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+                            Text(text = "手机连同一 Wi-Fi，扫码或输入网址：", style = GlassTokens.TypeBody, color = GlassTokens.Ink)
+                            Text(text = info.url, style = GlassTokens.TypeCaption, color = GlassTokens.InkMuted)
+                            Text(
+                                text = "配对码：${info.code}",
+                                style = GlassTokens.TypeBodyLarge,
+                                color = GlassTokens.Ink,
+                            )
+                            Text(
+                                text = "上传成功后本弹层自动关闭。按返回键关闭并停止服务。",
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.InkMuted,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
+                        style = GlassTokens.TypeBody,
+                        color = GlassTokens.Ink,
+                    )
+                }
+            }
+        }
     }
 }
 

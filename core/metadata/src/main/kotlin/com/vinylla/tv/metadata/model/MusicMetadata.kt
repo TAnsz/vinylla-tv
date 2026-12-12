@@ -2,7 +2,9 @@ package com.vinylla.tv.metadata.model
 
 import com.vinylla.tv.player.model.MusicQuality
 import com.vinylla.tv.player.model.Track
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class MusicType(val type: String, val size: String)
 
 data class MusicMetadata(

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,15 +24,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassListPlaceholder
@@ -68,10 +72,13 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     DeviceScaleBox(modifier = modifier) {
+        // 结果列表的确定性入口：输入框按下 ↓ 时把焦点交给第一条结果。
+        // BasicTextField 获得焦点时会吃掉方向键（移动光标），不拦截的话焦点永远下不去。
+        val firstResultFocus = remember { FocusRequester() }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(GlassTokens.Background)
                 .padding(horizontal = GlassTokens.SafeMargin),
         ) {
             Spacer(modifier = Modifier.height(GlassTokens.SafeMargin))
@@ -80,6 +87,7 @@ fun SearchScreen(
                 onQueryChange = onQueryChange,
                 onSubmit = onSubmit,
                 onBack = onBack,
+                onMoveToResults = { runCatching { firstResultFocus.requestFocus() } },
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
             when {
@@ -87,7 +95,11 @@ fun SearchScreen(
                 errorMessage != null -> GlassListPlaceholder(text = errorMessage)
                 results.isEmpty() && query.isNotBlank() -> GlassListPlaceholder(text = "没有找到「${query}」相关歌曲")
                 results.isEmpty() -> GlassListPlaceholder(text = "输入歌名或歌手开始搜索，按确认键提交")
-                else -> TrackResultList(results = results, onPlay = onPlay)
+                else -> TrackResultList(
+                    results = results,
+                    focusRequester = firstResultFocus,
+                    onPlay = onPlay,
+                )
             }
         }
     }
@@ -99,6 +111,7 @@ private fun SearchHeader(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
+    onMoveToResults: () -> Unit,
 ) {
     val inputFocus = remember { FocusRequester() }
     var inputFocused by remember { mutableStateOf(false) }
@@ -110,8 +123,8 @@ private fun SearchHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "搜索",
-                color = GlassTokens.OnGlass,
-                style = GlassTokens.TvTypeHeadline,
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeHeadline,
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
             SearchInput(
@@ -121,6 +134,7 @@ private fun SearchHeader(
                 onSubmit = onSubmit,
                 onFocusChange = { inputFocused = it },
                 focusRequester = inputFocus,
+                onMoveToResults = onMoveToResults,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -130,21 +144,22 @@ private fun SearchHeader(
                 onClick = onBack,
                 shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
                 colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                    containerColor = GlassTokens.BackgroundElevated,
-                    contentColor = GlassTokens.OnGlass,
+                    containerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
+                    contentColor = GlassTokens.Ink,
+                    focusedContainerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL3),
                 ),
             ) {
                 Text(
                     text = "返回",
-                    style = GlassTokens.TvTypeBodyLarge,
+                    style = GlassTokens.TypeBodyLarge,
                     modifier = Modifier.padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
                 )
             }
             Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
             Text(
                 text = "遥控器返回键也可退出",
-                color = GlassTokens.OnGlassMuted,
-                style = GlassTokens.TvTypeCaption,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeCaption,
             )
         }
     }
@@ -160,17 +175,27 @@ private fun SearchInput(
     onSubmit: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
     focusRequester: FocusRequester,
+    onMoveToResults: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
-            .height(56.dp)
+            .height(28.dp)
             .focusRequester(focusRequester)
-            .onFocusChanged { onFocusChange(it.isFocused) },
-        textStyle = GlassTokens.TvTypeBodyLarge.copy(color = GlassTokens.OnGlass),
-        cursorBrush = SolidColor(GlassTokens.FocusRing),
+            .onFocusChanged { onFocusChange(it.isFocused) }
+            // ↓ 不留给文本框（它会用来移动光标），直接进结果列表。
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                    onMoveToResults()
+                    true
+                } else {
+                    false
+                }
+            },
+        textStyle = GlassTokens.TypeBodyLarge.copy(color = GlassTokens.Ink),
+        cursorBrush = SolidColor(GlassTokens.PrimaryStart),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         singleLine = true,
@@ -178,15 +203,16 @@ private fun SearchInput(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(28.dp)
                     .background(
-                        color = if (focused) GlassTokens.GlassTint.copy(alpha = GlassTokens.TintAlphaFocused)
-                        else GlassTokens.GlassTint.copy(alpha = GlassTokens.TintAlpha),
+                        color = GlassTokens.GlassWhite.copy(
+                            alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
+                        ),
                         shape = RoundedCornerShape(GlassTokens.RadiusCard),
                     )
                     .then(
                         if (focused) Modifier.background(
-                            color = GlassTokens.FocusRing.copy(alpha = 0.35f),
+                            color = GlassTokens.PrimaryStart.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(GlassTokens.RadiusCard),
                         ) else Modifier,
                     ),
@@ -195,16 +221,16 @@ private fun SearchInput(
                 Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                 Text(
                     text = "🔍",
-                    color = GlassTokens.OnGlassMuted,
-                    style = GlassTokens.TvTypeBodyLarge,
+                    color = GlassTokens.PrimaryStart,
+                    style = GlassTokens.TypeBodyLarge,
                 )
                 Spacer(modifier = Modifier.width(GlassTokens.SpaceS))
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
                             text = "搜索歌曲 / 歌手 / 专辑",
-                            color = GlassTokens.OnGlassMuted,
-                            style = GlassTokens.TvTypeBodyLarge,
+                            color = GlassTokens.InkMuted,
+                            style = GlassTokens.TypeBodyLarge,
                             maxLines = 1,
                         )
                     }
@@ -212,7 +238,7 @@ private fun SearchInput(
                 }
                 if (query.isNotEmpty()) {
                     androidx.tv.material3.IconButton(onClick = { onQueryChange("") }) {
-                        Text(text = "✕", color = GlassTokens.OnGlassMuted, style = GlassTokens.TvTypeBodyLarge)
+                        Text(text = "✕", color = GlassTokens.InkMuted, style = GlassTokens.TypeBodyLarge)
                     }
                 }
                 Spacer(modifier = Modifier.width(GlassTokens.SpaceS))
@@ -222,19 +248,21 @@ private fun SearchInput(
 }
 
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 private fun TrackResultList(
     results: List<Track>,
+    focusRequester: FocusRequester,
     onPlay: (Track) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = "结果 ${results.size} 条",
-            color = GlassTokens.OnGlassMuted,
-            style = GlassTokens.TvTypeCaption,
+            color = GlassTokens.InkMuted,
+            style = GlassTokens.TypeCaption,
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
         androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().focusRestorer(),
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
             contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
         ) {
@@ -244,22 +272,26 @@ private fun TrackResultList(
                     title = track.name,
                     subtitle = listOf(track.singer, track.albumName).filter { it.isNotBlank() }.joinToString(" · "),
                     focusStyle = FocusStyle.INSET,
+                    focusRequester = if (index == 0) focusRequester else null,
                     onClick = { onPlay(track) },
                     leading = {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .background(GlassTokens.BackgroundElevated, CircleShape),
+                                .size(24.dp)
+                                .background(
+                                    GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
+                                    CircleShape,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(text = "${index + 1}", color = GlassTokens.OnGlassMuted, style = GlassTokens.TvTypeCaption)
+                            Text(text = "${index + 1}", color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
                         }
                     },
                     trailing = {
                         Text(
                             text = track.interval ?: "",
-                            color = GlassTokens.OnGlassMuted,
-                            style = GlassTokens.TvTypeCaption,
+                            color = GlassTokens.InkMuted,
+                            style = GlassTokens.TypeCaption,
                         )
                     },
                 )
