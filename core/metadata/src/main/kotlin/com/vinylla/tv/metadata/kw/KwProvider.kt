@@ -3,10 +3,13 @@ package com.vinylla.tv.metadata.kw
 import com.vinylla.tv.metadata.LyricText
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.SearchPage
+import com.vinylla.tv.metadata.model.LrcParser
+import com.vinylla.tv.metadata.model.LyricLine
 import com.vinylla.tv.metadata.model.MetadataError
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.MusicType
 import com.vinylla.tv.metadata.model.ProviderResult
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,15 +20,18 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import java.util.zip.Inflater
 
 /**
  * 酷我音乐 provider。照抄 lx-music-mobile `kw/musicSearch.js` 的搜索接口
  * 与 `kw/songList.js` 的 `getListDetail`（歌单内的歌，走 nplserver `getlistinfo`）。
- * 本阶段只实现 [search] 与 [songList]，[lyric]、[pic] 返回 [MetadataError.Unsupported]。
+ * [lyric] 照抄 `kw/lyric.js` + `kw/decodeLyric.js`（gzip 后的 base64 + `yeelion` 异或）。
+ * [pic] 仍是空壳，返回 [MetadataError.Unsupported]。
  */
 class KwProvider : MusicProvider {
 
@@ -79,7 +85,28 @@ class KwProvider : MusicProvider {
         }
 
     override suspend fun lyric(item: MusicMetadata): ProviderResult<LyricText> =
-        ProviderResult(null, MetadataError.Unsupported)
+        withContext(Dispatchers.IO) {
+            val songmid = item.songmid.trim()
+            if (songmid.isEmpty()) return@withContext ProviderResult(null, MetadataError.NoResult)
+            val url = buildLyricUrl(normalizeLyricRid(songmid))
+            var error: MetadataError = MetadataError.NoResult
+            for (attempt in 1..MAX_ATTEMPTS) {
+                try {
+                    val raw = fetchLyricBytes(url)
+                    val lines = LrcParser.parse(decodeLyric(raw))
+                    if (lines.isNotEmpty()) {
+                        return@withContext ProviderResult(LyricText(lyric = renderLrc(lines)), null)
+                    }
+                } catch (e: SocketTimeoutException) {
+                    error = MetadataError.Timeout
+                } catch (e: IOException) {
+                    error = MetadataError.Network(e.message ?: e.toString())
+                } catch (e: Exception) {
+                    error = MetadataError.ScriptError(-1, e.message ?: e.toString())
+                }
+            }
+            ProviderResult(null, error)
+        }
 
     override suspend fun pic(item: MusicMetadata): ProviderResult<String> =
         ProviderResult(null, MetadataError.Unsupported)
@@ -128,6 +155,120 @@ class KwProvider : MusicProvider {
             if (!response.isSuccessful) throw IOException("HTTP " + response.code)
             return response.body?.string().orEmpty()
         }
+    }
+
+    // ---- 歌词：照抄 kw/lyric.js + kw/decodeLyric.js ----
+
+    /** `lyric.js` 的请求地址：`mlyric.kuwo.cn/mobi.s?f=web&type=lyric&lrcx=1&rid=<songmid>&encode=utf8`。 */
+    private fun buildLyricUrl(songmid: String): String =
+        LYRIC_URL + "?f=web&type=lyric&lrcx=1&rid=" + encodeURIComponent(songmid) + "&encode=utf8"
+
+    /**
+     * `rid` 只认纯数字：带 `MUSIC_` 前缀去请求会被服务端当作无歌词（返回 `TP=none`）。
+     * 搜索来源的 `songmid` 已去前缀，歌单来源的仍带（见 `mapSongListItem`），这里统一兜一次。
+     */
+    private fun normalizeLyricRid(songmid: String): String =
+        if (songmid.length > MUSIC_RID_PREFIX.length &&
+            songmid.regionMatches(0, MUSIC_RID_PREFIX, 0, MUSIC_RID_PREFIX.length, ignoreCase = true)
+        ) {
+            songmid.substring(MUSIC_RID_PREFIX.length)
+        } else {
+            songmid
+        }
+
+    /** 歌词是 zlib 二进制，必须取 `bytes()`；`string()` 会按 UTF-8 把字节拆坏。 */
+    private fun fetchLyricBytes(url: String): ByteArray {
+        val builder = Request.Builder().url(url).get()
+        HEADERS.forEach { (name, value) -> builder.header(name, value) }
+        httpClient.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP " + response.code)
+            return response.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
+    /**
+     * `decodeLyric.js` 的 Kotlin 版：前 10 字节必须是 `tp=content`；跳过 `\r\n\r\n` 的
+     * zlib 流解压 → base64 解码 → 按 `yeelion` 逐字节异或 → UTF-8 解码 → 去掉逐字时间标签。
+     */
+    private fun decodeLyric(raw: ByteArray): String {
+        if (raw.size < HEADER_PROBE) return ""
+        val probe = String(raw, 0, HEADER_PROBE, Charsets.UTF_8).lowercase()
+        if (probe != "tp=content") return ""
+        val split = indexOf(raw, CRLF_CRLF)
+        if (split < 0) return ""
+        val start = split + CRLF_CRLF.size
+        val inflated = inflate(raw, start, raw.size - start)
+        val unbased = Base64.decode(inflated, Base64.DEFAULT)
+        return String(xorKey(unbased), Charsets.UTF_8).replace(WORD_TIME_PATTERN, "")
+    }
+
+    /** 朴素逐字节查找，返回首个匹配下标，没有返回 -1。 */
+    private fun indexOf(data: ByteArray, pattern: ByteArray): Int {
+        if (pattern.isEmpty() || data.size < pattern.size) return -1
+        val last = data.size - pattern.size
+        for (start in 0..last) {
+            var matched = true
+            for (offset in pattern.indices) {
+                if (data[start + offset] != pattern[offset]) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) return start
+        }
+        return -1
+    }
+
+    /** zlib 解压（默认 nowrap=false，与 lx 的 pako inflate 同口径）。 */
+    private fun inflate(data: ByteArray, offset: Int, length: Int): ByteArray {
+        if (length <= 0) return ByteArray(0)
+        val inflater = Inflater()
+        try {
+            inflater.setInput(data, offset, length)
+            val out = ByteArrayOutputStream(length * 2 + 64)
+            val buffer = ByteArray(INFLATE_BUFFER_SIZE)
+            while (!inflater.finished()) {
+                val written = inflater.inflate(buffer)
+                if (written > 0) {
+                    out.write(buffer, 0, written)
+                } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                    break
+                }
+            }
+            return out.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }
+
+    /** 与 lx 的 `buf_key` 同口径：按 `yeelion` 的字节循环异或。 */
+    private fun xorKey(data: ByteArray): ByteArray {
+        val key = BUF_KEY.toByteArray(Charsets.UTF_8)
+        if (key.isEmpty() || data.isEmpty()) return data
+        val out = ByteArray(data.size)
+        for (index in data.indices) {
+            out[index] = (data[index].toInt() xor key[index % key.size].toInt()).toByte()
+        }
+        return out
+    }
+
+    /** 输出 `[mm:ss.xx]文本`，与 lx 的 `transformLrc` 同形态（时间精确到十毫秒）。 */
+    private fun renderLrc(lines: List<LyricLine>): String {
+        val builder = StringBuilder()
+        for (line in lines) {
+            val total = line.timeMs.coerceAtLeast(0L)
+            val minutes = total / 60000
+            val seconds = (total / 1000) % 60
+            val centis = (total % 1000) / 10
+            builder.append('[')
+            if (minutes < 10) builder.append('0')
+            builder.append(minutes).append(':')
+            if (seconds < 10) builder.append('0')
+            builder.append(seconds).append('.')
+            if (centis < 10) builder.append('0')
+            builder.append(centis).append(']').append(line.text).append('\n')
+        }
+        return builder.toString()
     }
 
     /** 返回 null 表示按 lx 的 handleResult 口径要重试。 */
@@ -269,5 +410,24 @@ class KwProvider : MusicProvider {
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()
         }
+
+        /** `kw/lyric.js` 的歌词接口，`lrcx=1` 才返回逐字时间轴。 */
+        private const val LYRIC_URL = "http://mlyric.kuwo.cn/mobi.s"
+
+        /** `decodeLyric.js` 的异或密钥，长度 8。 */
+        private const val BUF_KEY = "yeelion"
+
+        /** 歌单来源 `songmid` 的 `MUSIC_` 前缀，取歌词前需去掉。 */
+        private const val MUSIC_RID_PREFIX = "MUSIC_"
+
+        /** `kw/util.js` 的 `wordTimeAll`：`<起始,时长,可选偏移>` 逐字时间标签，取歌词前去掉。 */
+        private val WORD_TIME_PATTERN = Regex("<(-?\\d+),(-?\\d+)(?:,-?\\d+)?>")
+
+        /** `decodeLyric.js` 用前 10 字节判 `tp=content`。 */
+        private const val HEADER_PROBE = 10
+
+        private const val INFLATE_BUFFER_SIZE = 8192
+
+        private val CRLF_CRLF = "\r\n\r\n".toByteArray()
     }
 }
