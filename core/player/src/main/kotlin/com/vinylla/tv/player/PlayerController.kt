@@ -180,15 +180,18 @@ class PlayerController private constructor(
 
     /**
      * 纯重排（契约 B2）：越界或 from == to 返回 false。
-     * 正在播放的曲目在新列表中的下标成为新 currentIndex（按曲目跟随，不按索引漂移），
-     * 不打断播放、不重新取址。
+     * 把下标 from 的元素移动到结果列表的下标 to（其余元素顺移让位）：
+     * 例 [A,B,C] 播 B 时 moveItem(0,2) → [B,A,C]。
+     * currentIndex 按曲目对象重算，不打断播放、不重新取址。
      */
     fun moveItem(from: Int, to: Int): Boolean {
         val items = queue.toMutableList()
         if (from < 0 || from >= items.size || to < 0 || to >= items.size || from == to) return false
         val currentTrack = items.getOrNull(currentIndex)
+        // 先插后删：把元素放到结果列表的下标 to 处，其余元素顺移让位。
+        // 若先删再插，[A,B,C] 播 B 时 moveItem(0,2) 会得到 [B,C,A]，与契约不符。
         val moved = items.removeAt(from)
-        items.add(to.coerceIn(0, items.size), moved)
+        items.add((to + if (to > from) -1 else 0).coerceIn(0, items.size), moved)
         val newCurrentIndex = if (currentTrack == null) currentIndex else items.indexOf(currentTrack)
         publishQueue(items, newCurrentIndex)
         return true

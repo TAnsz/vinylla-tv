@@ -74,7 +74,7 @@ jobs:
       - name: Run unit tests
         run: |
           chmod +x ./gradlew
-          ./gradlew :core:metadata:testDebugUnitTest :core:player:testDebugUnitTest --no-daemon --stacktrace
+          ./gradlew :core:metadata:testDebugUnitTest :core:player:testDebugUnitTest :feature:player:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build debug APK
         run: |
