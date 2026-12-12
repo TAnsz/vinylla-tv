@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 只放行酷我搜索/歌单所用明文 http 域；播放地址域名若后续变化在此追加。
-     基线配置保持禁止明文，不开全局 usesCleartextTraffic。 -->
+<!-- 全局放行明文 http，与 lx-music 安卓工程同款做法。
+     理由：音源脚本由用户自行导入，取址接口指向哪个域名/IP 不可预知且经常变化，
+     逐域白名单维护不了（曾因只放行 kuwo.cn 把脚本取址接口 97.64.37.235 拦死）。 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">kuwo.cn</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
