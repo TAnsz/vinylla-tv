@@ -551,7 +551,7 @@ private fun QueueDrawer(
                     if (event.type != KeyEventType.KeyDown || tracks.isEmpty()) return@onPreviewKeyEvent false
                     val target = selectedIndex.coerceIn(0, tracks.size - 1)
                     when (event.key) {
-                        Key.Delete, Key.NumPadDelete -> {
+                        Key.Delete -> {
                             controller.removeAt(target)
                             true
                         }
