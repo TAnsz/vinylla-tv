@@ -42,13 +42,27 @@ private const val TAG = "PlaybackWiring"
  *
  * 换源只做取址期这一层：按 `sources` 列表顺序遍历所有 `enabled` 音源，第一个给出可播地址的即采用；
  * 单源失败只记一行日志继续下一个，全失败才整体失败并汇总各源原因。用户手选音源、优先级排序本期不做。
+ *
+ * 最前面还有一层 30 分钟内存缓存 [UrlCache]：命中直接返回，暂停恢复 / 重播同曲不再打音源。
+ * 只缓存成功结果，失败照常重试；用户手选音质与自动挑音质分开记 key。
  */
-class PlaybackResolver(private val manager: SourceManager) {
+class PlaybackResolver(
+    private val manager: SourceManager,
+    private val urlCache: UrlCache = UrlCache.get(),
+) {
 
     suspend fun resolvePlayback(
         meta: MusicMetadata,
         quality: String? = null,
     ): ProviderResult<PlayableMedia> {
+        urlCache.get(meta.source, meta.songmid, quality)?.let { cached ->
+            Log.i(
+                TAG,
+                "取址缓存命中：source=${meta.source} songmid=${meta.songmid} quality=${quality ?: UrlCache.AUTO_QUALITY}",
+            )
+            return ProviderResult(data = cached)
+        }
+
         val all = manager.sources.value
         val enabled = all.filter { it.enabled }
         if (enabled.isEmpty()) {
@@ -88,6 +102,8 @@ class PlaybackResolver(private val manager: SourceManager) {
             if (media != null) {
                 // PlayableMedia 没有 sourceId 字段，成功源只在这里留痕，不为日志改数据类。
                 Log.i(TAG, "取址成功：第 ${index + 1}/${enabled.size} 个音源「${source.name}」(${source.id})")
+                // 只缓存成功结果；key 里的 quality 为 null 表示「自动挑」，与用户手选档位分开。
+                urlCache.put(meta.source, meta.songmid, quality, media)
                 return ProviderResult(data = media)
             }
 

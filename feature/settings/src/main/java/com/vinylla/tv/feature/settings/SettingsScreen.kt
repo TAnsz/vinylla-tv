@@ -65,6 +65,7 @@ import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.VinyllaFilterChip
 import com.vinylla.tv.source.model.SourceInfo
 import com.vinylla.tv.source.SourceManager
 import kotlinx.coroutines.launch
@@ -94,6 +95,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
     onBack: () -> Unit = {},
+    platformId: String = "kw",
+    onPlatformChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -238,6 +241,27 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.weight(1f))
+
+        // 音乐平台分组：单选。切换后首页、歌单、排行榜按所选平台取数。
+        GlassSectionHeader(
+            title = "音乐平台",
+            subtitle = "切换后首页、歌单、排行榜按所选平台取数",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+            VinyllaFilterChip(
+                label = "酷我",
+                selected = platformId == "kw",
+                onClick = { onPlatformChange("kw") },
+            )
+            VinyllaFilterChip(
+                label = "QQ音乐",
+                selected = platformId == "tx",
+                onClick = { onPlatformChange("tx") },
+            )
+            VinyllaFilterChip(label = "酷狗", selected = false, enabled = false, badge = "即将支持", onClick = {})
+            VinyllaFilterChip(label = "网易云", selected = false, enabled = false, badge = "即将支持", onClick = {})
+            VinyllaFilterChip(label = "咪咕", selected = false, enabled = false, badge = "即将支持", onClick = {})
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
             ImportButton(

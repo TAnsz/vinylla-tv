@@ -45,18 +45,23 @@ import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.playlist.PlaylistUiState
 import com.vinylla.tv.feature.search.SearchScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
-import com.vinylla.tv.metadata.MusicProvider
+import com.vinylla.tv.feature.toplist.ToplistDetailUiState
+import com.vinylla.tv.feature.toplist.ToplistUiState
+import com.vinylla.tv.feature.toplist.ToplistScreen
 import com.vinylla.tv.metadata.cache.MetadataCache
-import com.vinylla.tv.metadata.kw.KwProvider
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaybackResolver
 import com.vinylla.tv.metadata.model.PlaylistSummary
 import com.vinylla.tv.metadata.model.toTrack
+import com.vinylla.tv.metadata.platform.MusicProviders
+import com.vinylla.tv.metadata.platform.Platform
+import com.vinylla.tv.metadata.platform.PlatformPrefs
 import com.vinylla.tv.player.PlayerController
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.player.model.withMedia
 import com.vinylla.tv.ui.theme.VinyllaTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -83,15 +88,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 顶部 Tab 下标：与 [tabs] 顺序一致。 */
+/** 顶部 Tab 下标：与 [tabs] 顺序一致（按界面 rail：首页/歌单/排行榜/搜索/设置）。 */
 private const val TAB_HOME = 0
-private const val TAB_SEARCH = 1
-private const val TAB_PLAYLIST = 2
-private const val TAB_SETTINGS = 3
+private const val TAB_PLAYLIST = 1
+private const val TAB_RANK = 2
+private const val TAB_SEARCH = 3
+private const val TAB_SETTINGS = 4
 private val tabs = listOf(
     GlassTabItem("首页"),
-    GlassTabItem("搜索"),
     GlassTabItem("歌单"),
+    GlassTabItem("排行榜"),
+    GlassTabItem("搜索"),
     GlassTabItem("设置"),
 )
 
@@ -99,7 +106,7 @@ private val tabs = listOf(
  * 点歌接线（全应用唯一入口）：
  * MusicMetadata → toTrack() → resolvePlayback(meta) → PlayableMedia
  * → track.withMedia(url, headers, quality) → PlayerController.play。
- * 取址只有 resolvePlayback 一处，app 层不直连 SourceManager。
+ * 取址只有 resolvePlayback 一处（内部含 30 分钟内存取址缓存），app 层不直连 SourceManager。
  */
 private fun playMetadata(
     context: Context,
@@ -150,8 +157,6 @@ private fun playAll(
     }
 }
 
-private val provider: MusicProvider = KwProvider()
-
 /** 首页推荐歌单的排序口径，缓存 key 的一部分。 */
 private const val RECOMMEND_ORDER = "hot"
 
@@ -160,9 +165,20 @@ private fun AppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cache = remember { MetadataCache.get(context) }
+    val platformPrefs = remember { PlatformPrefs.get(context) }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
+
+    // 当前音乐平台：首页 chip / 搜索 chip / 设置分组三处切换都落这一个状态 + PlatformPrefs。
+    var platform by remember { mutableStateOf(platformPrefs.selected()) }
+
+    // 切平台 / 换页时取消上一轮未完成的取数，避免旧平台响应盖掉新平台数据。
+    var homeFetchJob by remember { mutableStateOf<Job?>(null) }
+    var playlistFetchJob by remember { mutableStateOf<Job?>(null) }
+    var searchFetchJob by remember { mutableStateOf<Job?>(null) }
+    var rankFetchJob by remember { mutableStateOf<Job?>(null) }
+    var rankDetailFetchJob by remember { mutableStateOf<Job?>(null) }
 
     // 首页内容：推荐歌单 + 主视觉歌单里的曲目。
     var homeState by remember { mutableStateOf<HomeUiState>(HomeUiState.Loading) }
@@ -177,77 +193,182 @@ private fun AppRoot() {
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
 
-    // 首页：先读磁盘缓存秒显，再后台静默刷新。
-    LaunchedEffect(Unit) {
-        val cached = cache.readRecommend(RECOMMEND_ORDER)
+    // 排行榜：榜单列表 / 榜单曲目两段三态（feature/toplist 的 UI 模型）。
+    var rankListState by remember { mutableStateOf<ToplistUiState>(ToplistUiState.Loading) }
+    var rankDetailId by remember { mutableStateOf<String?>(null) }
+    var rankDetailName by remember { mutableStateOf("") }
+    var rankDetailState by remember { mutableStateOf<ToplistDetailUiState?>(null) }
+    // 上次拉取榜单列表 / 打开榜单详情的平台：同平台进页不重拉（内存记忆）。
+    var lastRankListPlatform by remember { mutableStateOf<Platform?>(null) }
+    var lastRankDetailPlatform by remember { mutableStateOf<Platform?>(null) }
+
+    // 切平台：立刻按新平台取首页/榜单数据（先缓存秒显再后台刷新），
+    // 不 stop / 不重建 PlayerController，正在播的队列照常走（拍板项）。
+    LaunchedEffect(platform) {
+        homeFetchJob?.cancel()
+        playlistFetchJob?.cancel()
+        searchFetchJob?.cancel()
+        rankFetchJob?.cancel()
+        rankDetailFetchJob?.cancel()
+        // 旧平台的榜单详情不再适用，回到列表页重新取。
+        rankDetailId = null
+        rankDetailName = ""
+        rankDetailState = null
+
+        val cached = cache.readRecommend(platform, RECOMMEND_ORDER)
         if (!cached.isNullOrEmpty()) {
             val cachedFeatured = cached.first()
             homeState = HomeUiState.Content(
                 com.vinylla.tv.feature.home.HomeContent(
                     featured = cachedFeatured,
                     playlists = cached,
-                    tracks = cache.readPlaylist(cachedFeatured.id)?.tracks.orEmpty().take(12),
+                    tracks = cache.readPlaylist(platform, cachedFeatured.id)?.tracks.orEmpty().take(12),
+                )
+            )
+        } else {
+            homeState = HomeUiState.Loading
+        }
+
+        val p = MusicProviders.of(platform)
+        if (p == null) {
+            if (cached.isNullOrEmpty()) homeState = HomeUiState.Error("平台暂未支持")
+            rankListState = ToplistUiState.Error("平台暂未支持")
+            return@LaunchedEffect
+        }
+        homeFetchJob = scope.launch {
+            val recommended = p.recommendPlaylists(order = RECOMMEND_ORDER, page = 1)
+            val playlists = recommended.data
+            if (playlists.isNullOrEmpty()) {
+                // 已有缓存就不覆盖成错误页：网络抖动不该让首页白屏。
+                if (cached.isNullOrEmpty()) {
+                    homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+                }
+                return@launch
+            }
+            cache.writeRecommend(platform, RECOMMEND_ORDER, playlists)
+            val featured = playlists.first()
+            val detail = p.playlistDetail(featured.id, page = 1)
+            detail.data?.let { cache.writePlaylist(platform, featured.id, it) }
+            homeState = HomeUiState.Content(
+                com.vinylla.tv.feature.home.HomeContent(
+                    featured = featured,
+                    playlists = playlists,
+                    tracks = detail.data?.tracks.orEmpty().take(12),
                 )
             )
         }
 
-        val recommended = provider.recommendPlaylists(order = RECOMMEND_ORDER, page = 1)
-        val playlists = recommended.data
-        if (playlists.isNullOrEmpty()) {
-            // 已有缓存就不覆盖成错误页：网络抖动不该让首页白屏。
-            if (cached.isNullOrEmpty()) {
-                homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+        // 排行榜列表也随平台刷新。
+        rankFetchJob = scope.launch {
+            val res = p.toplists()
+            val lists = res.data
+            if (lists.isNullOrEmpty()) {
+                rankListState = ToplistUiState.Error(res.error?.toString() ?: "没有取到排行榜")
+            } else {
+                rankListState = ToplistUiState.Content(
+                    lists.map { com.vinylla.tv.feature.toplist.ToplistUi(it.id, it.name, it.cover, it.updateInfo) },
+                )
+                lastRankListPlatform = platform
             }
-            return@LaunchedEffect
         }
-        cache.writeRecommend(RECOMMEND_ORDER, playlists)
-        val featured = playlists.first()
-        val detail = provider.playlistDetail(featured.id, page = 1)
-        detail.data?.let { cache.writePlaylist(featured.id, it) }
-        homeState = HomeUiState.Content(
-            com.vinylla.tv.feature.home.HomeContent(
-                featured = featured,
-                playlists = playlists,
-                tracks = detail.data?.tracks.orEmpty().take(12),
-            )
-        )
     }
 
-    // 歌单详情：先读缓存秒显，再后台刷新。
-    LaunchedEffect(playlistId) {
+    // 歌单详情：先读缓存秒显，再后台刷新（缓存 key 带平台维度）。
+    LaunchedEffect(playlistId, platform) {
         if (playlistId.isBlank()) return@LaunchedEffect
-        val cached = cache.readPlaylist(playlistId)
+        playlistFetchJob?.cancel()
+        val cached = cache.readPlaylist(platform, playlistId)
         if (cached != null) {
             playlistState = PlaylistUiState.Content(cached)
         } else {
             playlistState = PlaylistUiState.Loading
         }
-
-        val res = provider.playlistDetail(playlistId, page = 1)
-        val detail = res.data
-        if (detail == null) {
-            // 已有缓存就不覆盖成错误页。
-            if (cached == null) {
-                playlistState = PlaylistUiState.Error(res.error?.toString() ?: "没有取到歌单内容")
-            }
+        val p = MusicProviders.of(platform)
+        if (p == null) {
+            if (cached == null) playlistState = PlaylistUiState.Error("平台暂未支持")
             return@LaunchedEffect
         }
-        cache.writePlaylist(playlistId, detail)
-        playlistState = PlaylistUiState.Content(detail)
+        playlistFetchJob = scope.launch {
+            val res = p.playlistDetail(playlistId, page = 1)
+            val detail = res.data
+            if (detail == null) {
+                if (cached == null) {
+                    playlistState = PlaylistUiState.Error(res.error?.toString() ?: "没有取到歌单内容")
+                }
+                return@launch
+            }
+            cache.writePlaylist(platform, playlistId, detail)
+            playlistState = PlaylistUiState.Content(detail)
+        }
+    }
+
+    // 排行榜 tab 进入：同平台且已有数据不重拉；换平台或首次进入才取。
+    LaunchedEffect(selectedTab, platform) {
+        if (selectedTab != TAB_RANK) return@LaunchedEffect
+        val content = rankListState as? ToplistUiState.Content
+        if (content?.toplists?.isNotEmpty() == true && lastRankListPlatform == platform) return@LaunchedEffect
+        val p = MusicProviders.of(platform) ?: return@LaunchedEffect
+        rankFetchJob?.cancel()
+        rankFetchJob = scope.launch {
+            val res = p.toplists()
+            val lists = res.data
+            if (lists.isNullOrEmpty()) {
+                rankListState = ToplistUiState.Error(res.error?.toString() ?: "没有取到排行榜")
+            } else {
+                rankListState = ToplistUiState.Content(
+                    lists.map { com.vinylla.tv.feature.toplist.ToplistUi(it.id, it.name, it.cover, it.updateInfo) },
+                )
+                lastRankListPlatform = platform
+            }
+        }
+    }
+
+    // 榜单曲目页：进入即拉（同平台同榜单且已有数据不重拉）。
+    LaunchedEffect(rankDetailId, platform) {
+        val id = rankDetailId ?: return@LaunchedEffect
+        val content = rankDetailState as? ToplistDetailUiState.Content
+        if (content?.content?.listId == id && lastRankDetailPlatform == platform) return@LaunchedEffect
+        val p = MusicProviders.of(platform)
+        if (p == null) {
+            rankDetailState = ToplistDetailUiState.Error("平台暂未支持")
+            return@LaunchedEffect
+        }
+        rankDetailFetchJob?.cancel()
+        rankDetailState = ToplistDetailUiState.Loading
+        rankDetailFetchJob = scope.launch {
+            val res = p.toplistSongs(id, 1)
+            val songs = res.data
+            rankDetailState = if (songs.isNullOrEmpty()) {
+                ToplistDetailUiState.Error(res.error?.toString() ?: "没有取到榜单曲目")
+            } else {
+                lastRankDetailPlatform = platform
+                ToplistDetailUiState.Content(
+                    com.vinylla.tv.feature.toplist.ToplistDetailContent(
+                        listId = id,
+                        listName = rankDetailName,
+                        tracks = songs,
+                    ),
+                )
+            }
+        }
     }
 
     fun runSearch() {
         val q = searchQuery.trim()
         if (q.isEmpty() || searchLoading) return
+        val p = MusicProviders.of(platform) ?: run {
+            searchError = "平台暂未支持"
+            return
+        }
         searchLoading = true
         searchError = null
-        scope.launch {
-            val res = provider.search(q, 1)
+        searchFetchJob?.cancel()
+        searchFetchJob = scope.launch {
+            val res = p.search(q, 1)
             val metas = res.data?.list.orEmpty()
             searchResults = metas.map { it.toTrack() }
             searchMetaList = metas
             searchLoading = false
-            // 失败原文原样透出，不改写不翻译。
             searchError = res.error?.toString()
         }
     }
@@ -261,6 +382,13 @@ private fun AppRoot() {
         playMetadata(context, meta, scope) { route = Route.Player }
     }
 
+    // 三处切换都落 PlatformPrefs.select + 同一状态，显示保持同步。
+    fun onPlatformChange(id: String) {
+        val p = Platform.fromId(id) ?: return
+        platformPrefs.select(p)
+        platform = p
+    }
+
     when (route) {
         Route.Tabs -> TabsRoot(
             selectedTab = selectedTab,
@@ -270,6 +398,9 @@ private fun AppRoot() {
             searchResults = searchResults,
             searchLoading = searchLoading,
             searchError = searchError,
+            rankListState = rankListState,
+            rankDetailId = rankDetailId,
+            rankDetailState = rankDetailState,            platformId = platform.id,
             onTabSelected = { selectedTab = it },
             onOpenPlayer = { route = Route.Player },
             onPlayTrack = { meta -> playMetadata(context, meta, scope) { route = Route.Player } },
@@ -281,6 +412,15 @@ private fun AppRoot() {
             onSubmitSearch = { runSearch() },
             onPlaySearchTrack = { playSearchTrack(it) },
             onPlayAll = { metas -> playAll(context, metas, scope) { route = Route.Player } },
+            onPlatformChange = { onPlatformChange(it) },
+            onToplistClick = { id ->
+                // 榜单名从列表 state 里取（ToplistScreen 只回传 id）。
+                rankDetailName = (rankListState as? ToplistUiState.Content)
+                    ?.toplists?.firstOrNull { it.id == id }?.name.orEmpty()
+                rankDetailId = id
+            },
+            onPlayAllRank = { _, metas -> playAll(context, metas, scope) { route = Route.Player } },
+            onBackFromRankDetail = { rankDetailId = null },
         )
 
         Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
@@ -296,6 +436,10 @@ private fun TabsRoot(
     searchResults: List<Track>,
     searchLoading: Boolean,
     searchError: String?,
+    rankListState: ToplistUiState,
+    rankDetailId: String?,
+    rankDetailState: ToplistDetailUiState?,
+    platformId: String,
     onTabSelected: (Int) -> Unit,
     onOpenPlayer: () -> Unit,
     onPlayTrack: (MusicMetadata) -> Unit,
@@ -304,6 +448,10 @@ private fun TabsRoot(
     onSubmitSearch: () -> Unit,
     onPlaySearchTrack: (Track) -> Unit,
     onPlayAll: (List<MusicMetadata>) -> Unit,
+    onPlatformChange: (String) -> Unit,
+    onToplistClick: (String) -> Unit,
+    onPlayAllRank: (String, List<MusicMetadata>) -> Unit,
+    onBackFromRankDetail: () -> Unit,
 ) {
     val context = LocalContext.current
     val controller = remember { PlayerController.get(context) }
@@ -373,6 +521,26 @@ private fun TabsRoot(
                         onPlayTrack = onPlayTrack,
                         onOpenPlaylist = onOpenPlaylist,
                         onOpenSearch = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
+                        platformId = platformId,
+                        onPlatformChange = onPlatformChange,
+                    )
+
+                    TAB_PLAYLIST -> PlaylistDetailScreen(
+                        state = playlistState,
+                        entryFocus = contentFocus,
+                        onPlayAllClick = onPlayAll,
+                        onTrackClick = onPlayTrack,
+                    )
+
+                    TAB_RANK -> ToplistScreen(
+                        listState = rankListState,
+                        detailState = rankDetailState,
+                        platformId = platformId,
+                        onToplistClick = onToplistClick,
+                        onPlayAll = onPlayAllRank,
+                        onTrackClick = onPlayTrack,
+                        onBack = onBackFromRankDetail,
+                        entryFocus = contentFocus,
                     )
 
                     TAB_SEARCH -> SearchScreen(
@@ -384,18 +552,15 @@ private fun TabsRoot(
                         onSubmit = onSubmitSearch,
                         onPlay = onPlaySearchTrack,
                         onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
-                    )
-
-                    TAB_PLAYLIST -> PlaylistDetailScreen(
-                        state = playlistState,
-                        entryFocus = contentFocus,
-                        onPlayAllClick = onPlayAll,
-                        onTrackClick = onPlayTrack,
+                        platformId = platformId,
+                        onPlatformChange = onPlatformChange,
                     )
 
                     TAB_SETTINGS -> SettingsScreen(
                         entryFocus = contentFocus,
                         onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                        platformId = platformId,
+                        onPlatformChange = onPlatformChange,
                     )
                 }
             }
