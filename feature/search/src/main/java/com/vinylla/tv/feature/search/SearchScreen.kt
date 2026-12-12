@@ -29,6 +29,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -65,17 +70,22 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     DeviceScaleBox(modifier = modifier) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = GlassTokens.SafeMargin),
-            ) {
+        // 结果列表的确定性入口：输入框按下 ↓ 时把焦点交给第一条结果。
+        // BasicTextField 获得焦点时会吃掉方向键（移动光标），不拦截的话焦点永远下不去。
+        val firstResultFocus = remember { FocusRequester() }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = GlassTokens.SafeMargin),
+        ) {
             Spacer(modifier = Modifier.height(GlassTokens.SafeMargin))
             SearchHeader(
                 query = query,
                 onQueryChange = onQueryChange,
                 onSubmit = onSubmit,
                 onBack = onBack,
+                onMoveToResults = { runCatching { firstResultFocus.requestFocus() } },
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
             when {
@@ -83,7 +93,11 @@ fun SearchScreen(
                 errorMessage != null -> GlassListPlaceholder(text = errorMessage)
                 results.isEmpty() && query.isNotBlank() -> GlassListPlaceholder(text = "没有找到「${query}」相关歌曲")
                 results.isEmpty() -> GlassListPlaceholder(text = "输入歌名或歌手开始搜索，按确认键提交")
-                else -> TrackResultList(results = results, onPlay = onPlay)
+                else -> TrackResultList(
+                    results = results,
+                    focusRequester = firstResultFocus,
+                    onPlay = onPlay,
+                )
             }
         }
     }
@@ -95,6 +109,7 @@ private fun SearchHeader(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
+    onMoveToResults: () -> Unit,
 ) {
     val inputFocus = remember { FocusRequester() }
     var inputFocused by remember { mutableStateOf(false) }
@@ -117,6 +132,7 @@ private fun SearchHeader(
                 onSubmit = onSubmit,
                 onFocusChange = { inputFocused = it },
                 focusRequester = inputFocus,
+                onMoveToResults = onMoveToResults,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -157,6 +173,7 @@ private fun SearchInput(
     onSubmit: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
     focusRequester: FocusRequester,
+    onMoveToResults: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BasicTextField(
@@ -165,7 +182,16 @@ private fun SearchInput(
         modifier = modifier
             .height(28.dp)
             .focusRequester(focusRequester)
-            .onFocusChanged { onFocusChange(it.isFocused) },
+            .onFocusChanged { onFocusChange(it.isFocused) }
+            // ↓ 不留给文本框（它会用来移动光标），直接进结果列表。
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                    onMoveToResults()
+                    true
+                } else {
+                    false
+                }
+            },
         textStyle = GlassTokens.TypeBodyLarge.copy(color = GlassTokens.Ink),
         cursorBrush = SolidColor(GlassTokens.PrimaryStart),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -222,6 +248,7 @@ private fun SearchInput(
 @Composable
 private fun TrackResultList(
     results: List<Track>,
+    focusRequester: FocusRequester,
     onPlay: (Track) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -242,6 +269,7 @@ private fun TrackResultList(
                     title = track.name,
                     subtitle = listOf(track.singer, track.albumName).filter { it.isNotBlank() }.joinToString(" · "),
                     focusStyle = FocusStyle.INSET,
+                    focusRequester = if (index == 0) focusRequester else null,
                     onClick = { onPlay(track) },
                     leading = {
                         Box(

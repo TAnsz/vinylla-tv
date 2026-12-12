@@ -20,6 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -55,6 +60,9 @@ fun PlaylistDetailScreen(
     onTrackClick: (Track, Int) -> Unit = { _, _ -> },
 ) {
     val playAllFocus = remember { FocusRequester() }
+    // 右栏曲目列表的入口：左栏按 → 时把焦点直接交给第一行，不靠默认焦点搜索
+    //（LazyColumn 里的行不在初始焦点链上，D-pad 找不到落点）。
+    val firstTrackFocus = remember { FocusRequester() }
     val accent = glassAccentOf(data.playlist.id)
 
     DeviceScaleBox(modifier = modifier) {
@@ -73,8 +81,9 @@ fun PlaylistDetailScreen(
                 data = data,
                 accent = accent,
                 playAllModifier = Modifier.focusRequester(playAllFocus),
-            onPlayAllClick = onPlayAllClick,
-            modifier = Modifier.width(260.dp),
+                onPlayAllClick = onPlayAllClick,
+                onMoveToTracks = { runCatching { firstTrackFocus.requestFocus() } },
+                modifier = Modifier.width(260.dp),
             )
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Text(
@@ -94,6 +103,7 @@ fun PlaylistDetailScreen(
                             subtitle = "${track.singer} · ${track.albumName}",
                             duration = track.interval.orEmpty(),
                             index = index + 1,
+                            focusRequester = if (index == 0) firstTrackFocus else null,
                             onClick = { onTrackClick(track, index) },
                         )
                     }
@@ -111,6 +121,7 @@ private fun PlaylistInfoPanel(
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>,
     playAllModifier: Modifier,
     onPlayAllClick: () -> Unit,
+    onMoveToTracks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playlist = data.playlist
@@ -176,7 +187,18 @@ private fun PlaylistInfoPanel(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+        // 焦点在左栏时按 →：把焦点交给右栏第一首曲目（确定性入口）。
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                    onMoveToTracks()
+                    true
+                } else {
+                    false
+                }
+            },
+        ) {
             GlassButton(
                 label = "播放全部",
                 kind = GlassButtonKind.Primary,
