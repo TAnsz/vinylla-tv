@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.vinylla.tv.feature.search
 
 import androidx.compose.foundation.background
