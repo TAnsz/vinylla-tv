@@ -73,7 +73,9 @@ import kotlin.math.abs
 internal fun activeLyricIndex(lines: List<LyricLine>, pos: Long): Int {
     if (lines.isEmpty()) return -1
     if (pos <= 0) return 0
-    return lines.indexOfLast { it.timeMs <= pos }
+    // 0 < pos < 首行时间时 indexOfLast 会返回 -1（无行可高亮），
+    // 与 pos<=0 给 0 的语义对齐：还没到首行也先高亮首行。
+    return lines.indexOfLast { it.timeMs <= pos }.coerceAtLeast(0)
 }
 
 /**
