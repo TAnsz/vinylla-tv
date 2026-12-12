@@ -94,13 +94,14 @@ class QueueInstanceSemanticsTest {
     fun `moveItem后currentIndex按曲目重算`() {
         val items = mutableListOf(track("A"), track("B"), track("C"))
         val currentIndex = 1 // 当前播 B
-        val moved = items.removeAt(0) // A 移到下标 2（to=2）
-        items.add(moved)
-        val newCurrentIndex = items.indexOf(items.getOrNull(currentIndex) ?: track("B"))
-        // 与 PlayerController.moveItem 同逻辑：currentTrack 在新列表中的位置
+        val currentTrack = items[currentIndex]
+        val moved = items.removeAt(0)
+        // 与 PlayerController.moveItem 同逻辑：移除后目标下标补偿换算
+        items.add((2 + if (2 > 0) -1 else 0).coerceIn(0, items.size), moved) // → [B,A,C]
         val b = items.first { it.songmid == "B" }
-        assertEquals(2, items.indexOf(b), "B 被 A 挤到下标 2")
-        assertEquals(b.songmid, items[newCurrentIndex].songmid, "新 currentIndex 指向同一曲目 B")
+        assertEquals(listOf("B", "A", "C"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,A,C]")
+        assertEquals(1, items.indexOf(b), "B 在结果列表下标 1")
+        assertEquals(items.indexOf(b), items.indexOf(currentTrack), "新 currentIndex 按曲目 B 重算")
     }
 
     @Test
@@ -108,10 +109,12 @@ class QueueInstanceSemanticsTest {
         val items = mutableListOf(track("A"), track("B"), track("C"))
         val currentIndex = 0 // 当前播 A
         val moved = items.removeAt(0)
-        items.add(moved) // A 移到队尾
-        val b = items.first { it.songmid == "A" }
-        assertEquals(2, items.indexOf(b), "A 移到下标 2")
-        assertEquals(2, items.indexOf(b), "新 currentIndex=2 指向 A")
+        // 契约语义：moveItem(0,2) → [B,A,C]，新 currentIndex 按 A 在新列表下标重算为 1
+        items.add((2 + if (2 > 0) -1 else 0).coerceIn(0, items.size), moved)
+        assertEquals(listOf("B", "A", "C"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,A,C]")
+        val a = items.first { it.songmid == "A" }
+        assertEquals(1, items.indexOf(a), "A 在结果列表下标 1")
+        assertEquals(items.indexOf(a), 1, "新 currentIndex=1 指向 A")
     }
 
     // ---- enqueue/playNext 的纯索引子集（不含实例副作用） ----
