@@ -36,4 +36,5 @@ dependencies {
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.tv:tv-material:1.0.0")
+    testImplementation(kotlin("test"))
 }
