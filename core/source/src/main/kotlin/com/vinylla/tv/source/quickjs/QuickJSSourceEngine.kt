@@ -72,6 +72,12 @@ class QuickJSSourceEngine : SourceEngine {
     // QuickJS.java callNative("init") 收到后立即通知上层，不存在「只记状态不通知」）。
     private var initedCallback: ((SourceInfo) -> Unit)? = null
     private var requestHandler: JSFunction? = null
+    /**
+     * 本次 musicUrl 请求的音质。parseMusicUrlResult 只拿到脚本的返回值，
+     * 拿不到请求参数；而部分脚本 resolve 的是裸 URL 字符串（没有 quality 字段），
+     * 兜底时用它填 quality，所以在 requestMusicUrl 里记一份。
+     */
+    @Volatile private var currentRequestQuality: String? = null
     /** 脚本 console 最近若干行（落盘日志用，失败时随超时原文一起写进 import.log）。 */
     private val consoleTail = ArrayDeque<Pair<String, String>>()
     /** 落盘日志文件：app 私有目录 logs/import.log，追加写。下次失败不用赌 logcat。 */
@@ -153,6 +159,9 @@ class QuickJSSourceEngine : SourceEngine {
         val ctx = context ?: return MusicUrlResult(code = -1, message = "engine not loaded")
 
         val deferred = CompletableDeferred<MusicUrlResult>()
+        // 记一份本次请求的音质：脚本 resolve 裸 URL 时没有 quality 字段，
+        // parseMusicUrlResult 的兜底用它填（那边只拿得到脚本的返回值）。
+        currentRequestQuality = request.quality
         // 在 JS 线程上调用脚本的 request 处理器，并把 resolve/reject 桥到 deferred
         jsHandler.post {
             try {
@@ -444,20 +453,50 @@ class QuickJSSourceEngine : SourceEngine {
         })
     }
 
-    private fun parseMusicUrlResult(json: String): MusicUrlResult = try {
-        val o = JSONObject(json)
-        MusicUrlResult(
-            code = o.optInt("code", 200),
-            url = o.optString("url", ""),
-            lyric = o.optString("lyric", "").ifEmpty { null },
-            quality = o.optString("quality", "").ifEmpty { null },
-            type = o.optString("type", "").ifEmpty { null },
-            size = o.optLong("size", 0).takeIf { it > 0 },
-            message = o.optString("message", "").ifEmpty { null },
-            headers = parseHeaders(o),
-        )
-    } catch (e: Exception) {
-        MusicUrlResult(code = -1, message = "结果解析失败: ${e.message}")
+    private fun parseMusicUrlResult(json: String): MusicUrlResult {
+        // 裸串兜底：部分脚本（如杰翔）的 request 处理器直接 resolve 一个 URL 字符串，
+        // 而不是 { url, quality, headers } 对象。首字符不是 { 就不必进 JSONObject。
+        if (!json.trim().startsWith("{")) {
+            bareUrlOrNull(json)?.let { return bareUrlResult(it) }
+        }
+        return try {
+            val o = JSONObject(json)
+            MusicUrlResult(
+                code = o.optInt("code", 200),
+                url = o.optString("url", ""),
+                lyric = o.optString("lyric", "").ifEmpty { null },
+                quality = o.optString("quality", "").ifEmpty { null },
+                type = o.optString("type", "").ifEmpty { null },
+                size = o.optLong("size", 0).takeIf { it > 0 },
+                message = o.optString("message", "").ifEmpty { null },
+                headers = parseHeaders(o),
+            )
+        } catch (e: Exception) {
+            // JSONObject 失败后再试一次裸串：脚本可能返回带前导空白/引号的形式。
+            bareUrlOrNull(json)?.let { return bareUrlResult(it) }
+            MusicUrlResult(code = -1, message = "结果解析失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 裸串兜底用：把脚本返回值还原成 http(s) 直链，不是裸串则返回 null。
+     * preload 的 resolve 走 `__lx_resolve__(JSON.stringify(v))`，所以裸串到此
+     * 是带引号的 JSON 字符串字面量（`"http://..."`），必须先去掉外层引号，
+     * 否则 startsWith("http://") 永远不命中。
+     */
+    private fun bareUrlOrNull(raw: String): String? {
+        var s = raw.trim()
+        if (s.length >= 2 && s.first() == '"' && s.last() == '"') {
+            s = s.substring(1, s.length - 1).trim()
+        }
+        return if (s.startsWith("http://") || s.startsWith("https://")) s else null
+    }
+
+    /** 裸串兜底命中：直接当播放地址返回，音质用本次请求的音质，url 只打前 80 字符。 */
+    private fun bareUrlResult(url: String): MusicUrlResult {
+        val quality = currentRequestQuality
+        Log.i("LxSource", "裸串兜底: quality=$quality url=${url.take(80)}")
+        return MusicUrlResult(code = 200, url = url, quality = quality)
     }
 
     /**
