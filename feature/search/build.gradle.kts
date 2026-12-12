@@ -29,10 +29,13 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:player"))
+    implementation(project(":core:source"))
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.tv:tv-material:1.0.0")
+    // 手机扫码输入：搜索页把 /input 网页地址画成二维码（ZXing core，仅编码）
+    implementation(libs.zxing.core)
 }

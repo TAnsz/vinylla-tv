@@ -64,8 +64,8 @@ fun GlassOverlay(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                // 压白 10%：不用黑遮罩，玻璃后面仍然是亮色极光。
-                .background(GlassTokens.GlassWhite.copy(alpha = 0.10f))
+                // 中性半透明遮罩：让弹层内容从背景里明显浮出来。
+                .background(GlassTokens.Ink.copy(alpha = 0.25f))
                 // 用 pointerInput 而不是 clickable：clickable 会让整层变成可聚焦节点，
                 // 抢走内容区的焦点。
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } }

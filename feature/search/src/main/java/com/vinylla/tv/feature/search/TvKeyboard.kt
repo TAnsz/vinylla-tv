@@ -30,6 +30,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -71,10 +76,12 @@ fun TvKeyboard(
     onTextChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
+    inputFocus: FocusRequester = remember { FocusRequester() },
+    onFieldDown: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
-    val fieldFocus = remember { FocusRequester() }
+    val fieldFocus = inputFocus
 
     // 外部清空（如调用方重置 query）时同步回本地光标态。
     LaunchedEffect(initial) {
@@ -115,6 +122,7 @@ fun TvKeyboard(
         SearchReadout(
             value = value,
             focusRequester = fieldFocus,
+            onDown = onFieldDown,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -181,6 +189,7 @@ private fun buildRows(): List<List<KeySpec>> = listOf(
 private fun SearchReadout(
     value: TextFieldValue,
     focusRequester: FocusRequester,
+    onDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     BasicTextField(
@@ -189,6 +198,16 @@ private fun SearchReadout(
         readOnly = true,
         modifier = modifier
             .height(40.dp)
+            // 只读输入框获得焦点后方向键会被当光标移动吃掉，↓ 在这里拦下来交给调用方
+            // （跳到结果第一行）；其余方向键保持默认行为。
+            .onPreviewKeyEvent { event ->
+                if (event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown) {
+                    onDown?.invoke()
+                    onDown != null
+                } else {
+                    false
+                }
+            }
             .focusRequester(focusRequester),
         textStyle = GlassTokens.TypeBodyLarge.copy(color = GlassTokens.Ink),
         cursorBrush = SolidColor(GlassTokens.PrimaryStart),
@@ -204,7 +223,7 @@ private fun SearchReadout(
                     .fillMaxWidth()
                     .height(40.dp)
                     .background(
-                        color = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
+                        color = GlassTokens.SurfaceL2,
                         shape = RoundedCornerShape(GlassTokens.RadiusCard),
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -252,9 +271,9 @@ private fun KeyCell(
             .focusIndicator(focused, RoundedCornerShape(GlassTokens.RadiusCard)),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusCard)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
+            containerColor = GlassTokens.SurfaceL2,
             contentColor = GlassTokens.Ink,
-            focusedContainerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL3),
+            focusedContainerColor = GlassTokens.SurfaceL3,
         ),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

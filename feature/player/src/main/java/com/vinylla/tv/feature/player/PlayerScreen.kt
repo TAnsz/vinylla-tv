@@ -455,7 +455,7 @@ private fun LyricsPanel(
                             if (active) {
                                 Modifier
                                     .clip(RoundedCornerShape(GlassTokens.RadiusPill))
-                                    .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL3))
+                                    .background(GlassTokens.SurfaceL3)
                                     .padding(horizontal = GlassTokens.SpaceXl, vertical = GlassTokens.SpaceM)
                             } else {
                                 Modifier
@@ -503,9 +503,7 @@ private fun PlayerControl(
                     Modifier.background(PrimaryGradient)
                 } else {
                     Modifier.background(
-                        GlassTokens.GlassWhite.copy(
-                            alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
-                        ),
+                        if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                     )
                 },
             ),
