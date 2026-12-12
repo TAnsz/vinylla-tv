@@ -100,7 +100,7 @@ class QueueInstanceSemanticsTest {
         items.add((2 + if (2 > 0) -1 else 0).coerceIn(0, items.size), moved) // → [B,A,C]
         val b = items.first { it.songmid == "B" }
         assertEquals(listOf("B", "A", "C"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,A,C]")
-        assertEquals(1, items.indexOf(b), "B 在结果列表下标 1")
+        assertEquals(0, items.indexOf(b), "B 在结果列表 [B,A,C] 下标 0")
         assertEquals(items.indexOf(b), items.indexOf(currentTrack), "新 currentIndex 按曲目 B 重算")
     }
 
