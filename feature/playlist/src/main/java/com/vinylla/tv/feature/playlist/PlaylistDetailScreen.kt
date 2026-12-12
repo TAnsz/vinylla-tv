@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -58,6 +59,7 @@ sealed interface PlaylistUiState {
  * @param onTrackClick 点击单曲（外层走 playMetadata 真播）。
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun PlaylistDetailScreen(
     state: PlaylistUiState,
     onPlayAllClick: (List<MusicMetadata>) -> Unit,

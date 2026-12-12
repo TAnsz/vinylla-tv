@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -64,6 +65,7 @@ import com.vinylla.tv.metadata.model.PlaylistSummary
  * @param onOpenPlaylist 点击歌单卡（外层进歌单详情）。
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun HomeScreen(
     state: HomeUiState,
     onPlayTrack: (MusicMetadata) -> Unit,

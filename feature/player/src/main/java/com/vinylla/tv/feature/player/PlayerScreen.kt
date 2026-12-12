@@ -454,8 +454,6 @@ private fun PlayerControl(
                 if (left != null) this.left = left
                 if (right != null) this.right = right
             }
-                }
-            }
             .clickable(onClick = onClick)
             // 图标是纯字符（⏮ / ▶ / ⏭），读屏需要可读描述。
             .semantics { contentDescription = label }
