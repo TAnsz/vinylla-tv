@@ -6,6 +6,7 @@ import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.MusicType
 import com.vinylla.tv.metadata.model.PlaylistDetail
 import com.vinylla.tv.metadata.model.PlaylistSummary
+import com.vinylla.tv.metadata.platform.Platform
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -18,6 +19,7 @@ import java.io.File
  *   调用方负责「先读缓存显示、再后台刷新」的编排。
  * - 读写失败一律吞掉并降级为空/不写：缓存坏了不能影响正常取数。
  * - 曲目只保留展示与取址需要的字段，音质档照原样存（取址要用）。
+ * - **key 带平台维度**：切到 QQ 音乐后不能读到酷我的推荐/歌单，否则首页会串数据。
  */
 class MetadataCache(context: Context) {
 
@@ -30,20 +32,24 @@ class MetadataCache(context: Context) {
 
     // ---- 推荐歌单（首页）----
 
-    fun readRecommend(order: String): List<PlaylistSummary>? =
-        read(key("recommend", order), cacheListSerializer)?.map { it.toModel() }
+    fun readRecommend(platform: Platform, order: String): List<PlaylistSummary>? =
+        read(key("recommend", platform, order), cacheListSerializer)?.map { it.toModel() }
 
-    fun writeRecommend(order: String, list: List<PlaylistSummary>) {
-        write(key("recommend", order), cacheListSerializer, list.map { PlaylistSummaryCache.of(it) })
+    fun writeRecommend(platform: Platform, order: String, list: List<PlaylistSummary>) {
+        write(
+            key("recommend", platform, order),
+            cacheListSerializer,
+            list.map { PlaylistSummaryCache.of(it) },
+        )
     }
 
     // ---- 歌单详情（按 id）----
 
-    fun readPlaylist(id: String): PlaylistDetail? =
-        read(key("playlist", id), cacheDetailSerializer)?.toModel()
+    fun readPlaylist(platform: Platform, id: String): PlaylistDetail? =
+        read(key("playlist", platform, id), cacheDetailSerializer)?.toModel()
 
-    fun writePlaylist(id: String, detail: PlaylistDetail) {
-        write(key("playlist", id), cacheDetailSerializer, PlaylistDetailCache.of(detail))
+    fun writePlaylist(platform: Platform, id: String, detail: PlaylistDetail) {
+        write(key("playlist", platform, id), cacheDetailSerializer, PlaylistDetailCache.of(detail))
     }
 
     fun clear() {
@@ -52,8 +58,12 @@ class MetadataCache(context: Context) {
 
     // ---- 内部 ----
 
-    private fun key(kind: String, id: String): String =
-        "${kind}_${id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)}"
+    /**
+     * 文件名 = `<kind>_<platform.id>_<id>`，id 里非安全字符替换成 `_`、截断 80。
+     * 平台只可能是枚举里的短 id（kw/tx/kg/wy/mg），不需要再做安全过滤。
+     */
+    private fun key(kind: String, platform: Platform, id: String): String =
+        "${kind}_${platform.id}_${id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)}"
 
     private fun <T> read(name: String, serializer: kotlinx.serialization.KSerializer<T>): T? = try {
         val file = File(dir, "$name.json")
