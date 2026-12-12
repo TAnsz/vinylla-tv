@@ -17,6 +17,7 @@ private const val ACTION_MUSIC_URL = "musicUrl"
 private const val DEFAULT_QUALITY = "320k"
 private const val NO_SOURCE_CODE = -1
 private const val NO_SOURCE_MSG = "无可用音源"
+private const val ALL_DISABLED_MSG = "已导入的音源全部处于停用状态，请到设置 → 音源管理里启用"
 private const val ENGINE_MISSING_MSG = "音源未加载"
 
 /**
@@ -34,8 +35,17 @@ class PlaybackResolver(private val manager: SourceManager) {
         meta: MusicMetadata,
         quality: String? = null,
     ): ProviderResult<PlayableMedia> {
-        val sourceId = manager.sources.value.firstOrNull { it.enabled }?.id
-            ?: return ProviderResult(data = null, error = MetadataError.ScriptError(NO_SOURCE_CODE, NO_SOURCE_MSG))
+        val all = manager.sources.value
+        val sourceId = all.firstOrNull { it.enabled }?.id
+            ?: return ProviderResult(
+                data = null,
+                // 区分「一个音源都没导入」和「导入了但全被停用」：
+                // 后者用户只需去设置页打开开关，原来的统一文案会让人以为没导入。
+                error = MetadataError.ScriptError(
+                    NO_SOURCE_CODE,
+                    if (all.isEmpty()) NO_SOURCE_MSG else ALL_DISABLED_MSG,
+                ),
+            )
 
         val result = manager.requestMusicUrl(
             sourceId = sourceId,

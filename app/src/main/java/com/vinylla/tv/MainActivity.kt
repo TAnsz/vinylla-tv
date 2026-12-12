@@ -47,6 +47,7 @@ import com.vinylla.tv.feature.playlist.PlaylistUiState
 import com.vinylla.tv.feature.search.SearchScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
 import com.vinylla.tv.metadata.MusicProvider
+import com.vinylla.tv.metadata.cache.MetadataCache
 import com.vinylla.tv.metadata.kw.KwProvider
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaybackResolver
@@ -152,10 +153,14 @@ private fun playAll(
 
 private val provider: MusicProvider = KwProvider()
 
+/** 首页推荐歌单的排序口径，缓存 key 的一部分。 */
+private const val RECOMMEND_ORDER = "hot"
+
 @Composable
 private fun AppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cache = remember { MetadataCache.get(context) }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
@@ -173,16 +178,33 @@ private fun AppRoot() {
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
 
-    // 首页：拉推荐歌单，再拉主视觉歌单的曲目作「热门单曲」。
+    // 首页：先读磁盘缓存秒显，再后台静默刷新。
     LaunchedEffect(Unit) {
-        val recommended = provider.recommendPlaylists(order = "hot", page = 1)
+        val cached = cache.readRecommend(RECOMMEND_ORDER)
+        if (!cached.isNullOrEmpty()) {
+            val cachedFeatured = cached.first()
+            homeState = HomeUiState.Content(
+                com.vinylla.tv.feature.home.HomeContent(
+                    featured = cachedFeatured,
+                    playlists = cached,
+                    tracks = cache.readPlaylist(cachedFeatured.id)?.tracks.orEmpty().take(12),
+                )
+            )
+        }
+
+        val recommended = provider.recommendPlaylists(order = RECOMMEND_ORDER, page = 1)
         val playlists = recommended.data
         if (playlists.isNullOrEmpty()) {
-            homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+            // 已有缓存就不覆盖成错误页：网络抖动不该让首页白屏。
+            if (cached.isNullOrEmpty()) {
+                homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+            }
             return@LaunchedEffect
         }
+        cache.writeRecommend(RECOMMEND_ORDER, playlists)
         val featured = playlists.first()
         val detail = provider.playlistDetail(featured.id, page = 1)
+        detail.data?.let { cache.writePlaylist(featured.id, it) }
         homeState = HomeUiState.Content(
             com.vinylla.tv.feature.home.HomeContent(
                 featured = featured,
@@ -192,17 +214,27 @@ private fun AppRoot() {
         )
     }
 
-    // 歌单详情：id 变化时重新拉。
+    // 歌单详情：先读缓存秒显，再后台刷新。
     LaunchedEffect(playlistId) {
         if (playlistId.isBlank()) return@LaunchedEffect
-        playlistState = PlaylistUiState.Loading
+        val cached = cache.readPlaylist(playlistId)
+        if (cached != null) {
+            playlistState = PlaylistUiState.Content(cached)
+        } else {
+            playlistState = PlaylistUiState.Loading
+        }
+
         val res = provider.playlistDetail(playlistId, page = 1)
         val detail = res.data
-        playlistState = if (detail == null) {
-            PlaylistUiState.Error(res.error?.toString() ?: "没有取到歌单内容")
-        } else {
-            PlaylistUiState.Content(detail)
+        if (detail == null) {
+            // 已有缓存就不覆盖成错误页。
+            if (cached == null) {
+                playlistState = PlaylistUiState.Error(res.error?.toString() ?: "没有取到歌单内容")
+            }
+            return@LaunchedEffect
         }
+        cache.writePlaylist(playlistId, detail)
+        playlistState = PlaylistUiState.Content(detail)
     }
 
     fun runSearch() {
