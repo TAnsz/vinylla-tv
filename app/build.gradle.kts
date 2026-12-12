@@ -125,4 +125,6 @@ dependencies {
     implementation("androidx.tv:tv-material:1.0.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation(kotlin("test"))
 }
