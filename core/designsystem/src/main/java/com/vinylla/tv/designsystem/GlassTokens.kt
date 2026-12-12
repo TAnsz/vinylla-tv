@@ -125,20 +125,20 @@ object GlassTokens {
 
     // ---- 字阶 ----
     //
-    // 沿用 master 12-11 真机验证过的收敛档数值（当时叫 TvType*）。
-    // 设计稿第二节的 px 值在 2.0x 密度下要 ÷2 才是 sp，那样正文只有 9–10sp，
-    // 3 米外读不清；这套数值是真机上看着合适的档位。
-    val TypeDisplay = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-    val TypeHeadline = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val TypeTitle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-    val TypeCardTitle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-    val TypeBodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-    val TypeBody = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
-    val TypeCaption = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal)
+    // 12-12 真机复看后整体再放大一档：÷2 修正后偏保守，3 米外正文仍偏小。
+    // 设计稿第二节的 px 值在 2.0x 密度下要 ÷2 才是 sp（那样正文只有 9–10sp），
+    // 不能直接照搬；这里是「÷2 后再放大一档」的结果。
+    val TypeDisplay = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+    val TypeHeadline = TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
+    val TypeTitle = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+    val TypeCardTitle = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+    val TypeBodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+    val TypeBody = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+    val TypeCaption = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
     /** 数字（时长、进度、序号、播放量）：等宽数字 + 字距。 */
     val TypeNumeric = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 17.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.3.sp,
         fontFeatureSettings = "tnum",

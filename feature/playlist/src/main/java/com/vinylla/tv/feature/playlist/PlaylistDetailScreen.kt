@@ -33,79 +33,115 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassChip
 import com.vinylla.tv.designsystem.GlassCover
+import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassTrackRow
+import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.glassAccentOf
-import com.vinylla.tv.feature.playlist.mock.PlaylistDetailData
-import com.vinylla.tv.feature.playlist.mock.PlaylistMock
-import com.vinylla.tv.player.model.Track
+import com.vinylla.tv.metadata.model.MusicMetadata
+import com.vinylla.tv.metadata.model.PlaylistDetail
+
+/** 歌单详情三态。 */
+sealed interface PlaylistUiState {
+    data object Loading : PlaylistUiState
+    data class Error(val message: String) : PlaylistUiState
+    data class Content(val detail: PlaylistDetail) : PlaylistUiState
+}
 
 /**
- * 歌单详情页：左侧封面与信息区（含「播放全部」），右侧曲目列表。
+ * 歌单详情页：左侧封面与信息区（含「播放全部」），右侧曲目列表，全部真实数据。
  *
- * 焦点：进入时落在「播放全部」；右移进入曲目列表，列表纵向移动并自动滚动跟随焦点；
- * 左移回到信息区。返回键由外层导航处理。
+ * 焦点链（确定性入口）：
+ * - 进页落在「播放全部」。
+ * - 左栏按 →：进右栏第一首曲目。
+ * - 右栏按 ←：回「播放全部」。
+ * - 返回键由外层统一处理。
  *
- * 导航入口只留回调，页面跳转与 Manifest/Activity 由联调接入。
- *
- * @param data 详情数据，默认用 feature 内 mock。
- * @param onPlayAllClick 点击播放全部。
- * @param onTrackClick 点击单曲，参数为该曲目与它在列表中的序号。
+ * @param onPlayAllClick 点击播放全部（外层把整张歌单塞进队列）。
+ * @param onTrackClick 点击单曲（外层走 playMetadata 真播）。
  */
 @Composable
 fun PlaylistDetailScreen(
+    state: PlaylistUiState,
+    onPlayAllClick: (List<MusicMetadata>) -> Unit,
+    onTrackClick: (MusicMetadata) -> Unit,
     modifier: Modifier = Modifier,
-    data: PlaylistDetailData = PlaylistMock.data,
-    onPlayAllClick: () -> Unit = {},
-    onTrackClick: (Track, Int) -> Unit = { _, _ -> },
+    entryFocus: FocusRequester? = null,
 ) {
-    val playAllFocus = remember { FocusRequester() }
-    // 右栏曲目列表的入口：左栏按 → 时把焦点直接交给第一行，不靠默认焦点搜索
-    //（LazyColumn 里的行不在初始焦点链上，D-pad 找不到落点）。
+    val playAllFocus = entryFocus ?: remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
-    val accent = glassAccentOf(data.playlist.id)
 
     DeviceScaleBox(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = GlassTokens.SafeMargin,
-                    end = GlassTokens.SafeMargin,
-                    top = GlassTokens.SpaceS,
-                    bottom = GlassTokens.SpaceXl,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
-        ) {
-            PlaylistInfoPanel(
-                data = data,
-                accent = accent,
-                playAllModifier = Modifier.focusRequester(playAllFocus),
-                onPlayAllClick = onPlayAllClick,
-                onMoveToTracks = { runCatching { firstTrackFocus.requestFocus() } },
-                modifier = Modifier.width(260.dp),
-            )
-            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        when (state) {
+            PlaylistUiState.Loading -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = "共 ${data.playlist.trackCount} 首 · 总时长 ${data.playlist.totalDuration}",
+                    text = "正在加载歌单…",
                     color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeCaption,
-                    modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
+                    style = GlassTokens.TypeBodyLarge,
                 )
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                    contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
+            }
+
+            is PlaylistUiState.Error -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassStateCard(
+                    title = "歌单加载失败",
+                    description = state.message,
+                    glyph = "!",
+                )
+            }
+
+            is PlaylistUiState.Content -> {
+                val detail = state.detail
+                val summary = detail.summary
+                val accent = glassAccentOf(summary.id)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = GlassTokens.SafeMargin,
+                            end = GlassTokens.SafeMargin,
+                            top = GlassTokens.SpaceS,
+                            bottom = GlassTokens.SpaceXl,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
                 ) {
-                    itemsIndexed(data.tracks, key = { _, track -> track.songmid }) { index, track ->
-                        GlassTrackRow(
-                            title = track.name,
-                            subtitle = "${track.singer} · ${track.albumName}",
-                            duration = track.interval.orEmpty(),
-                            index = index + 1,
-                            focusRequester = if (index == 0) firstTrackFocus else null,
-                            onClick = { onTrackClick(track, index) },
+                    PlaylistInfoPanel(
+                        summary = summary,
+                        accent = accent,
+                        playAllModifier = Modifier.focusRequester(playAllFocus),
+                        onPlayAllClick = { onPlayAllClick(detail.tracks) },
+                        onMoveToTracks = { runCatching { firstTrackFocus.requestFocus() } },
+                        modifier = Modifier.width(260.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Text(
+                            text = "共 ${summary.total} 首",
+                            color = GlassTokens.InkMuted,
+                            style = GlassTokens.TypeCaption,
+                            modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
                         )
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                            contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
+                        ) {
+                            itemsIndexed(detail.tracks, key = { _, track -> track.songmid }) { index, track ->
+                                GlassTrackRow(
+                                    title = track.name,
+                                    subtitle = "${track.singer} · ${track.albumName}",
+                                    duration = formatDuration(track.intervalSec),
+                                    index = index + 1,
+                                    focusRequester = if (index == 0) firstTrackFocus else null,
+                                    onClick = { onTrackClick(track) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -117,74 +153,56 @@ fun PlaylistDetailScreen(
 
 @Composable
 private fun PlaylistInfoPanel(
-    data: PlaylistDetailData,
+    summary: com.vinylla.tv.metadata.model.PlaylistSummary,
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>,
     playAllModifier: Modifier,
     onPlayAllClick: () -> Unit,
     onMoveToTracks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playlist = data.playlist
-
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
     ) {
-        // 封面：左上角「Vinylla 精选」标签，底部压小字标签与歌单名。
-        // 设计稿封面 360px
+        // 封面：左上角来源标签，底部压歌单名。
         Box(modifier = Modifier.size(180.dp)) {
             GlassCover(
-                url = playlist.coverUrl,
+                url = summary.img,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(GlassTokens.RadiusPanel),
                 accent = accent,
             )
             GlassChip(
-                label = "Vinylla 精选",
+                label = "酷我精选",
                 tone = GlassTokens.PrimaryStart,
                 modifier = Modifier.align(Alignment.TopStart).padding(GlassTokens.SpaceM),
             )
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart).padding(GlassTokens.SpaceL),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
-            ) {
-                Text(
-                    text = playlist.tag,
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeCaption,
-                )
-                Text(
-                    text = playlist.title.substringBefore(" · "),
-                    color = GlassTokens.Ink,
-                    style = GlassTokens.TypeTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
             Text(
-                text = playlist.title,
+                text = summary.name,
                 color = GlassTokens.Ink,
                 style = GlassTokens.TypeTitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = playlist.subtitle,
+                text = "${summary.author} · ${summary.total} 首",
                 color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeBody,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = playlist.description,
-                color = GlassTokens.InkMuted,
-                style = GlassTokens.TypeBody,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (summary.desc.isNotBlank()) {
+                Text(
+                    text = summary.desc,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeBody,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         // 焦点在左栏时按 →：把焦点交给右栏第一首曲目（确定性入口）。
@@ -206,7 +224,6 @@ private fun PlaylistInfoPanel(
                 onClick = onPlayAllClick,
                 leading = { Text(text = "▶", color = GlassTokens.OnPrimary, style = GlassTokens.TypeBody) },
             )
-            GlassButton(label = "收藏", onClick = onPlayAllClick)
         }
     }
 }

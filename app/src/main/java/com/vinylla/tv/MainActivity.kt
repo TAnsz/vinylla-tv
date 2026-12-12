@@ -40,15 +40,17 @@ import com.vinylla.tv.designsystem.VinyllaTopBar
 import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.rememberGlassQualityPolicy
 import com.vinylla.tv.feature.home.HomeScreen
-import com.vinylla.tv.feature.home.mock.MockPlaylist
+import com.vinylla.tv.feature.home.HomeUiState
 import com.vinylla.tv.feature.player.PlayerScreen
 import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
+import com.vinylla.tv.feature.playlist.PlaylistUiState
 import com.vinylla.tv.feature.search.SearchScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.kw.KwProvider
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaybackResolver
+import com.vinylla.tv.metadata.model.PlaylistSummary
 import com.vinylla.tv.metadata.model.toTrack
 import com.vinylla.tv.player.PlayerController
 import com.vinylla.tv.player.model.Track
@@ -94,9 +96,9 @@ private val tabs = listOf(
 )
 
 /**
- * 点歌接线（总管裁定的唯一入口口径）：
- * MusicMetadata → toTrack() → resolvePlayback(meta, quality) → PlayableMedia
- * → track.withMedia(url, headers, quality) → PlayerController.play → 跳播放页。
+ * 点歌接线（全应用唯一入口）：
+ * MusicMetadata → toTrack() → resolvePlayback(meta) → PlayableMedia
+ * → track.withMedia(url, headers, quality) → PlayerController.play。
  * 取址只有 resolvePlayback 一处，app 层不直连 SourceManager。
  */
 private fun playMetadata(
@@ -122,53 +124,86 @@ private fun playMetadata(
     }
 }
 
-private val searchProvider: MusicProvider = KwProvider()
-
-@Composable
-private fun AppRoot() {
-    var route by remember { mutableStateOf<Route>(Route.Tabs) }
-    var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
-
-    // 非首页面的返回键统一回 Tab 首页；Tab 首页内的返回由按键处理逐级退。
-    BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
-
-    when (val current = route) {
-        Route.Tabs -> TabsRoot(
-            selectedTab = selectedTab,
-            onTabSelected = { selectedTab = it },
-            onOpenPlayer = { route = Route.Player },
-            onOpenPlaylist = { route = Route.Playlist(it.id) },
+/** 把整张歌单塞进队列并从第一首开始播。 */
+private fun playAll(
+    context: Context,
+    metas: List<MusicMetadata>,
+    scope: CoroutineScope,
+    onReady: () -> Unit,
+) {
+    if (metas.isEmpty()) return
+    val first = metas.first()
+    scope.launch {
+        val resolved = PlaybackResolver.get(context).resolvePlayback(first)
+        val media = resolved.data
+        if (media == null) {
+            android.util.Log.w("PlaybackWiring", "播放全部取址失败: ${resolved.error}")
+            PlayerController.get(context).reportError(resolved.error.toString())
+            onReady()
+            return@launch
+        }
+        // 队列先放第一首（已取址），其余曲目在播放页点播时再逐首取址。
+        PlayerController.get(context).play(
+            first.toTrack().withMedia(url = media.url, headers = media.headers, quality = media.quality)
         )
-
-        Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
-
-        is Route.Playlist -> PlaylistDetailScreen(
-            onPlayAllClick = { route = Route.Player },
-            // mock 曲目没有真实播放地址，本轮只跳页；真实接线走搜索结果点歌。
-            onTrackClick = { _, _ -> route = Route.Player },
-        )
+        onReady()
     }
 }
 
+private val provider: MusicProvider = KwProvider()
+
 @Composable
-private fun TabsRoot(
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit,
-    onOpenPlayer: () -> Unit,
-    onOpenPlaylist: (MockPlaylist) -> Unit,
-) {
+private fun AppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val controller = remember { PlayerController.get(context) }
-    val playerState by controller.state.collectAsState()
+
+    var route by remember { mutableStateOf<Route>(Route.Tabs) }
+    var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
+
+    // 首页内容：推荐歌单 + 主视觉歌单里的曲目。
+    var homeState by remember { mutableStateOf<HomeUiState>(HomeUiState.Loading) }
+    // 歌单详情：当前打开的歌单 id + 状态。
+    var playlistId by remember { mutableStateOf("") }
+    var playlistState by remember { mutableStateOf<PlaylistUiState>(PlaylistUiState.Loading) }
 
     // 搜索页状态：query 回显 / 结果（Track）/ 对应 MusicMetadata / 加载态 / 失败原文。
-    // 结果与元数据并行保存，点歌时按 songmid+source 找回 meta 走 playMetadata。
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var searchMetaList by remember { mutableStateOf<List<MusicMetadata>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+
+    // 首页：拉推荐歌单，再拉主视觉歌单的曲目作「热门单曲」。
+    LaunchedEffect(Unit) {
+        val recommended = provider.recommendPlaylists(order = "hot", page = 1)
+        val playlists = recommended.data
+        if (playlists.isNullOrEmpty()) {
+            homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+            return@LaunchedEffect
+        }
+        val featured = playlists.first()
+        val detail = provider.playlistDetail(featured.id, page = 1)
+        homeState = HomeUiState.Content(
+            com.vinylla.tv.feature.home.HomeContent(
+                featured = featured,
+                playlists = playlists,
+                tracks = detail.data?.tracks.orEmpty().take(12),
+            )
+        )
+    }
+
+    // 歌单详情：id 变化时重新拉。
+    LaunchedEffect(playlistId) {
+        if (playlistId.isBlank()) return@LaunchedEffect
+        playlistState = PlaylistUiState.Loading
+        val res = provider.playlistDetail(playlistId, page = 1)
+        val detail = res.data
+        playlistState = if (detail == null) {
+            PlaylistUiState.Error(res.error?.toString() ?: "没有取到歌单内容")
+        } else {
+            PlaylistUiState.Content(detail)
+        }
+    }
 
     fun runSearch() {
         val q = searchQuery.trim()
@@ -176,7 +211,7 @@ private fun TabsRoot(
         searchLoading = true
         searchError = null
         scope.launch {
-            val res = searchProvider.search(q, 1)
+            val res = provider.search(q, 1)
             val metas = res.data?.list.orEmpty()
             searchResults = metas.map { it.toTrack() }
             searchMetaList = metas
@@ -192,8 +227,59 @@ private fun TabsRoot(
             android.util.Log.w("PlaybackWiring", "搜索结果未找到对应元数据: ${track.songmid}")
             return
         }
-        playMetadata(context, meta, scope) { onOpenPlayer() }
+        playMetadata(context, meta, scope) { route = Route.Player }
     }
+
+    // 返回键：非 Tab 容器（播放页）统一回 Tab 首页。
+    BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
+
+    when (route) {
+        Route.Tabs -> TabsRoot(
+            selectedTab = selectedTab,
+            homeState = homeState,
+            playlistState = playlistState,
+            searchQuery = searchQuery,
+            searchResults = searchResults,
+            searchLoading = searchLoading,
+            searchError = searchError,
+            onTabSelected = { selectedTab = it },
+            onOpenPlayer = { route = Route.Player },
+            onPlayTrack = { meta -> playMetadata(context, meta, scope) { route = Route.Player } },
+            onOpenPlaylist = { summary ->
+                playlistId = summary.id
+                selectedTab = TAB_PLAYLIST
+            },
+            onQueryChange = { searchQuery = it },
+            onSubmitSearch = { runSearch() },
+            onPlaySearchTrack = { playSearchTrack(it) },
+            onPlayAll = { metas -> playAll(context, metas, scope) { route = Route.Player } },
+        )
+
+        Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
+    }
+}
+
+@Composable
+private fun TabsRoot(
+    selectedTab: Int,
+    homeState: HomeUiState,
+    playlistState: PlaylistUiState,
+    searchQuery: String,
+    searchResults: List<Track>,
+    searchLoading: Boolean,
+    searchError: String?,
+    onTabSelected: (Int) -> Unit,
+    onOpenPlayer: () -> Unit,
+    onPlayTrack: (MusicMetadata) -> Unit,
+    onOpenPlaylist: (PlaylistSummary) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onPlaySearchTrack: (Track) -> Unit,
+    onPlayAll: (List<MusicMetadata>) -> Unit,
+) {
+    val context = LocalContext.current
+    val controller = remember { PlayerController.get(context) }
+    val playerState by controller.state.collectAsState()
 
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
     val tabFocusList = remember { List(tabs.size) { FocusRequester() } }
@@ -221,7 +307,7 @@ private fun TabsRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    // 返回键逐级退出：内容退到 Tab 行，Tab 行上交系统退出应用。
+                    // 返回键逐级退出：内容区 → Tab 行 → 退出应用。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back && !focusOnTabs) {
                         runCatching { tabFocusList[selectedTab].requestFocus() }
                         true
@@ -254,12 +340,11 @@ private fun TabsRoot(
             Box(modifier = Modifier.fillMaxSize()) {
                 when (selectedTab) {
                     TAB_HOME -> HomeScreen(
+                        state = homeState,
                         entryFocus = contentFocus,
-                        onSearchClick = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
-                        onFeaturedClick = { onOpenPlayer() },
-                        onPlaylistClick = { onOpenPlaylist(it) },
-                        onTrackClick = { onOpenPlayer() },
-                        onRecentClick = { onOpenPlayer() },
+                        onPlayTrack = onPlayTrack,
+                        onOpenPlaylist = onOpenPlaylist,
+                        onOpenSearch = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
                     )
 
                     TAB_SEARCH -> SearchScreen(
@@ -267,15 +352,17 @@ private fun TabsRoot(
                         results = searchResults,
                         isLoading = searchLoading,
                         errorMessage = searchError,
-                        onQueryChange = { searchQuery = it },
-                        onSubmit = { runSearch() },
-                        onPlay = { playSearchTrack(it) },
+                        onQueryChange = onQueryChange,
+                        onSubmit = onSubmitSearch,
+                        onPlay = onPlaySearchTrack,
                         onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                     )
 
                     TAB_PLAYLIST -> PlaylistDetailScreen(
-                        onPlayAllClick = onOpenPlayer,
-                        onTrackClick = { _, _ -> onOpenPlayer() },
+                        state = playlistState,
+                        entryFocus = contentFocus,
+                        onPlayAllClick = onPlayAll,
+                        onTrackClick = onPlayTrack,
                     )
 
                     TAB_SETTINGS -> SettingsScreen(
@@ -294,9 +381,8 @@ private fun TabsRoot(
     }
 }
 
-/** 轻量路由：Tabs 是首页容器；播放器、搜索与歌单详情为全屏页，返回回 Tab 首页。 */
+/** 轻量路由：Tabs 是首页容器；播放页为全屏页，返回回 Tab 首页。 */
 private sealed interface Route {
     data object Tabs : Route
     data object Player : Route
-    data class Playlist(val id: String) : Route
 }
