@@ -3,6 +3,7 @@ package com.vinylla.tv.metadata.kw
 import com.vinylla.tv.metadata.LyricText
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.SearchPage
+import com.vinylla.tv.metadata.ToplistSummary
 import com.vinylla.tv.metadata.model.LrcParser
 import com.vinylla.tv.metadata.model.LyricLine
 import com.vinylla.tv.metadata.model.MetadataError
@@ -192,6 +193,71 @@ class KwProvider : MusicProvider {
                 ProviderResult(null, MetadataError.ScriptError(-1, e.message ?: e.toString()))
             }
         }
+
+    /**
+     * 排行榜目录：照 lx `kw/leaderboard.js getBoardsData` 的 `qukudata` 树接口
+     * （lx 把这段注释掉了、改用静态表；这里用接口，能拿到每个榜的封面与更新信息）。
+     * 网络失败回退静态目录，保证排行榜 tab 不会整页空白。
+     */
+    override suspend fun toplists(): ProviderResult<List<ToplistSummary>> =
+        withContext(Dispatchers.IO) {
+            for (attempt in 1..MAX_ATTEMPTS) {
+                try {
+                    val body = fetch(BOARD_LIST_URL)
+                    if (body.isBlank()) continue
+                    val parsed = parseToplists(body)
+                    if (!parsed.isNullOrEmpty()) return@withContext ProviderResult(parsed, null)
+                } catch (e: SocketTimeoutException) {
+                    // 静态表兜底，继续下一次
+                } catch (e: IOException) {
+                    // 静态表兜底，继续下一次
+                } catch (e: Exception) {
+                    // 解析异常同样兜底
+                }
+            }
+            ProviderResult(STATIC_BOARDS, null)
+        }
+
+    /**
+     * 单个榜单的曲目：照 lx `kw/leaderboard.js` 注释里的 `kbangserver` 接口
+     * （`type=bang&id=<bangid>`，一页 100 条）。字段名与搜索接口不同，
+     * 时长用 `song_duration`（`duration` 字段不可信），音质由 `formats` 推断。
+     */
+    override suspend fun toplistSongs(id: String, page: Int): ProviderResult<List<MusicMetadata>> =
+        withContext(Dispatchers.IO) {
+            val bangid = normalizeBangId(id)
+                ?: return@withContext ProviderResult(null, MetadataError.Unsupported)
+            val url = buildBangUrl(bangid, page)
+            var error: MetadataError = MetadataError.NoResult
+            for (attempt in 1..MAX_ATTEMPTS) {
+                try {
+                    val body = fetch(url)
+                    if (body.isBlank()) continue
+                    val parsed = parseBangSongs(body)
+                    if (parsed != null) return@withContext ProviderResult(parsed, null)
+                } catch (e: SocketTimeoutException) {
+                    error = MetadataError.Timeout
+                } catch (e: IOException) {
+                    error = MetadataError.Network(e.message ?: e.toString())
+                } catch (e: Exception) {
+                    error = MetadataError.ScriptError(-1, e.message ?: e.toString())
+                }
+            }
+            ProviderResult(null, error)
+        }
+
+    /** `kw__93` / `93` 都收；非数字返回 null（→ Unsupported）。 */
+    private fun normalizeBangId(raw: String): String? {
+        val id = raw.trim().removePrefix(KW_BANG_PREFIX)
+        return id.takeWhile { it.isDigit() }.takeIf { it.isNotEmpty() }
+    }
+
+    private fun buildBangUrl(bangid: String, page: Int): String {
+        val pn = (page - 1).coerceAtLeast(0)
+        return BANG_URL +
+            "?from=pc&fmt=json&pn=$pn&rn=$BANG_RN&type=bang&data=content&id=$bangid" +
+            "&show_copyright_off=0&pcmp4=1&isbang=1"
+    }
 
     private fun buildSearchUrl(keyword: String, page: Int): String {
         val pn = (page - 1).coerceAtLeast(0)
@@ -517,6 +583,67 @@ class KwProvider : MusicProvider {
         return items
     }
 
+    /**
+     * 榜单树：`child[]` 里只有 `source == "1"` 是歌曲榜，`sourceid` 即 `bangid`；
+     * `pic` / `info`（如「更新于2024-08-15」）直接给 UI。
+     */
+    internal fun parseToplists(body: String): List<ToplistSummary>? {
+        val root = json.parseToJsonElement(body).jsonObject
+        val child = root["child"] as? JsonArray ?: return null
+        val items = ArrayList<ToplistSummary>(child.size)
+        for (element in child) {
+            val obj = element as? JsonObject ?: continue
+            if (obj.stringOrNull("source") != "1") continue
+            val sourceId = obj.stringOrNull("sourceid")?.takeIf { it.isNotBlank() } ?: continue
+            items += ToplistSummary(
+                id = "$KW_BANG_PREFIX$sourceId",
+                name = KwUtil.decodeName(obj.stringOrNull("name") ?: ""),
+                cover = obj.stringOrNull("pic")?.takeIf { it.isNotBlank() },
+                updateInfo = obj.stringOrNull("info")?.takeIf { it.isNotBlank() },
+            )
+        }
+        return items
+    }
+
+    /**
+     * 榜单曲目：`musiclist[]` 是扁平字段，音质只有 `formats`（`MP3128|MP3H|ALFLAC|...`），
+     * 没有每档字节数，`MusicType.size` 留空（只用于筛音质档，不用于显示大小）。
+     */
+    internal fun parseBangSongs(body: String): List<MusicMetadata>? {
+        val root = json.parseToJsonElement(body).jsonObject
+        val list = root["musiclist"] as? JsonArray ?: return null
+        val items = ArrayList<MusicMetadata>(list.size)
+        for (element in list) {
+            val obj = element as? JsonObject ?: continue
+            val songmid = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: continue
+            items += MusicMetadata(
+                source = ID,
+                songmid = songmid,
+                name = KwUtil.decodeName(obj.stringOrNull("name") ?: ""),
+                singer = KwUtil.formatSinger(KwUtil.decodeName(obj.stringOrNull("artist") ?: "")),
+                albumName = KwUtil.decodeName(obj.stringOrNull("album") ?: ""),
+                albumId = obj.stringOrNull("albumid")?.takeIf { it.isNotBlank() },
+                intervalSec = obj.stringOrNull("song_duration")?.toLongOrNull()?.takeIf { it > 0 },
+                img = "",
+                types = parseBangTypes(obj.stringOrNull("formats") ?: ""),
+                typeUrl = emptyMap(),
+                headers = HEADERS,
+            )
+        }
+        return items
+    }
+
+    private fun parseBangTypes(formats: String): List<MusicType> {
+        if (formats.isBlank()) return emptyList()
+        val available = HashSet<String>(4)
+        for (token in formats.split("|")) {
+            val type = BANG_FORMAT_TO_TYPE[token.trim()] ?: continue
+            available += type
+        }
+        // 固定低→高档顺序，不跟 `formats` 的字段顺序走（接口顺序不稳定）。
+        return BANG_TYPE_ORDER.filter { it in available }.map { MusicType(it, "") }
+    }
+
     companion object {
         const val ID: String = "kw"
 
@@ -534,6 +661,56 @@ class KwProvider : MusicProvider {
         private const val RECOMMEND_URL =
             "http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList" +
                 "?loginUid=0&loginSid=0&appUid=76039576"
+
+        /** 榜单目录前缀：`kw__<bangid>`，与 [normalizeBangId] 对称。 */
+        private const val KW_BANG_PREFIX = "kw__"
+
+        /** 榜单目录：lx `kw/leaderboard.js:100` 的树接口（拿封面与更新信息）。 */
+        private const val BOARD_LIST_URL =
+            "http://qukudata.kuwo.cn/q.k?op=query&cont=tree&node=2&pn=0&rn=1000&fmt=json&level=2"
+
+        /** 榜单曲目：lx `kw/leaderboard.js:91` 注释里的 kbangserver 接口。 */
+        private const val BANG_URL = "http://kbangserver.kuwo.cn/ksong.s"
+
+        /** 榜单每页条数，与 lx `leaderboard.js limit: 100` 一致。 */
+        private const val BANG_RN = 100
+
+        /** `formats` → lx 音质档；AAC/OGG/WMA 等档 lx 元数据层不用，跳过。 */
+        private val BANG_FORMAT_TO_TYPE: Map<String, String> = mapOf(
+            "MP3128" to "128k",
+            "MP3H" to "320k",
+            "ALFLAC" to "flac",
+        )
+
+        /** 榜单音质档的输出顺序（低 → 高），与搜索接口的 `parseTypes` 口径一致。 */
+        private val BANG_TYPE_ORDER: List<String> = listOf("128k", "320k", "flac", "flac24bit")
+
+        /** 榜单目录兜底（lx `kw/leaderboard.js boardList` 的常用条目），网络挂了也不空页。 */
+        private val STATIC_BOARDS: List<ToplistSummary> = listOf(
+            board("93", "飙升榜"),
+            board("17", "新歌榜"),
+            board("16", "热歌榜"),
+            board("158", "抖音热歌榜"),
+            board("284", "热评榜"),
+            board("290", "ACG新歌榜"),
+            board("255", "KTV点唱榜"),
+            board("242", "电音榜"),
+            board("187", "流行趋势榜"),
+            board("26", "经典怀旧榜"),
+            board("104", "华语榜"),
+            board("182", "粤语榜"),
+            board("22", "欧美榜"),
+            board("184", "韩语榜"),
+            board("183", "日语榜"),
+            board("64", "影视金曲榜"),
+            board("176", "DJ嗨歌榜"),
+            board("278", "古风音乐榜"),
+            board("279", "冬日暖心榜"),
+            board("12", "Billboard榜"),
+        )
+
+        private fun board(bangid: String, name: String) =
+            ToplistSummary(id = "$KW_BANG_PREFIX$bangid", name = name)
 
         /** 封面：照 lx `kw/pic.js`（返回 URL 文本，不是 JSON）。 */
         private const val PIC_URL =

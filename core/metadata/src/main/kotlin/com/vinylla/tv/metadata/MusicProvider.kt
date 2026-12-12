@@ -10,6 +10,19 @@ data class SearchPage(val list: List<MusicMetadata>, val total: Int, val allPage
 
 data class LyricText(val lyric: String, val tlyric: String? = null)
 
+/**
+ * 排行榜条目。
+ *
+ * [id] 带平台前缀（`kw__93` / `tx__26`），原样交给 [MusicProvider.toplistSongs]；
+ * [cover] / [updateInfo] 是展示用的可空字段（部分榜单接口不返回，UI 走兜底样式）。
+ */
+data class ToplistSummary(
+    val id: String,
+    val name: String,
+    val cover: String? = null,
+    val updateInfo: String? = null,
+)
+
 interface MusicProvider {
     val id: String
     val displayName: String
@@ -38,6 +51,14 @@ interface MusicProvider {
         id: String,
         page: Int = 1,
     ): ProviderResult<PlaylistDetail> = ProviderResult(null, MetadataError.Unsupported)
+
+    /** 排行榜目录。默认不支持，实现的平台覆写。 */
+    suspend fun toplists(): ProviderResult<List<ToplistSummary>> =
+        ProviderResult(null, MetadataError.Unsupported)
+
+    /** 单个排行榜的曲目（[id] 来自 [ToplistSummary.id]）。默认不支持。 */
+    suspend fun toplistSongs(id: String, page: Int = 1): ProviderResult<List<MusicMetadata>> =
+        ProviderResult(null, MetadataError.Unsupported)
 
     suspend fun lyric(item: MusicMetadata): ProviderResult<LyricText>
 
