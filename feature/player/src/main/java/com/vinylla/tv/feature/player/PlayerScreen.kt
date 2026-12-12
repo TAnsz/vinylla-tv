@@ -95,8 +95,6 @@ fun PlayerScreen(
     val overlayFocus = remember { FocusRequester() }
 
     var overlay by remember { mutableStateOf(PlayerOverlay.None) }
-    var quality by remember { mutableStateOf(DEFAULT_QUALITY) }
-
     val playerState by controller.state.collectAsState()
     val track = playerState.track
     val queue = controller.queue
@@ -184,10 +182,14 @@ fun PlayerScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
-                        GlassChip(label = quality, tone = GlassTokens.SecondaryStart)
-                        track?.types?.firstOrNull()?.type?.let { type ->
-                            GlassChip(label = type)
-                        }
+                        // 显示音源实际给的档位，而不是界面上的偏好值——
+                        // 取址已按曲目可用档位挑过，这里如实回显。
+                        val actual = playerState.track?.typeUrl?.keys?.firstOrNull()
+                            ?: track?.types?.firstOrNull()?.type
+                        GlassChip(
+                            label = actual?.let { qualityLabel(it) } ?: "标准",
+                            tone = GlassTokens.SecondaryStart,
+                        )
                     }
                 }
 
@@ -332,20 +334,18 @@ fun PlayerScreen(
                 }
             }
 
-            // 音质切换弹层：居中。
+            // 音质弹层：展示这首曲子真实可用的档位，取址已按可用档位自动挑选。
             if (overlay == PlayerOverlay.Quality) {
                 GlassOverlay(
                     visible = true,
                     onDismiss = { closeOverlay(qualityFocus) },
                 ) {
                     QualityDialog(
-                        options = QUALITY_OPTIONS,
-                        selected = quality,
+                        options = track?.types?.map { qualityLabel(it.type) }.orEmpty(),
+                        selected = playerState.track?.typeUrl?.keys?.firstOrNull()
+                            ?.let { qualityLabel(it) },
                         focusRequester = overlayFocus,
-                        onSelect = {
-                            quality = it
-                            closeOverlay(qualityFocus)
-                        },
+                        onSelect = { closeOverlay(qualityFocus) },
                     )
                 }
             }
@@ -359,10 +359,14 @@ private enum class PlayerOverlay { None, Queue, Quality }
 /** 底部控制坞高度：进度条 + 控制条。 */
 private val PLAYER_DOCK_HEIGHT = 84.dp
 
-private const val DEFAULT_QUALITY = "无损 FLAC"
-
-/** 音质档位：真实切换要等音源层提供按音质取址的入口。 */
-private val QUALITY_OPTIONS = listOf("标准 128k", "高码率 320k", "无损 FLAC", "Hi-Res 24bit")
+/** 音质档位的中文标签。 */
+private fun qualityLabel(type: String): String = when (type) {
+    "flac24bit" -> "Hi-Res"
+    "flac" -> "无损"
+    "320k" -> "320k"
+    "128k" -> "标准"
+    else -> type
+}
 
 /** 歌词占位：歌词解析与逐行滚动在二期接 core:metadata 的 lyric()。 */
 private val LYRICS_PLACEHOLDER = listOf(
@@ -546,11 +550,11 @@ private fun QueueDrawer(
     }
 }
 
-/** 音质切换弹层：标准 / 320k / 无损 / Hi-Res。 */
+/** 音质弹层：列出这首曲子真实可用的档位，高亮当前生效的一档。 */
 @Composable
 private fun QualityDialog(
     options: List<String>,
-    selected: String,
+    selected: String?,
     focusRequester: FocusRequester,
     onSelect: (String) -> Unit,
 ) {
@@ -565,7 +569,11 @@ private fun QualityDialog(
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
             Text(text = "音质", color = GlassTokens.Ink, style = GlassTokens.TypeHeadline)
             Text(
-                text = "优先使用母带或无损音轨输出至电视或功放",
+                text = if (options.isEmpty()) {
+                    "音源未提供可选音质，按标准音质播放"
+                } else {
+                    "按曲目可用档位自动选择，已优先取最高音质"
+                },
                 color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeCaption,
             )

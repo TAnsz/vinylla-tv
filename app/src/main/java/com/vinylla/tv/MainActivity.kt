@@ -3,7 +3,6 @@ package com.vinylla.tv
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,9 +260,6 @@ private fun AppRoot() {
         }
         playMetadata(context, meta, scope) { route = Route.Player }
     }
-
-    // 返回键：非 Tab 容器（播放页）统一回 Tab 首页。
-    BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
 
     when (route) {
         Route.Tabs -> TabsRoot(

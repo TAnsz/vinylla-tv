@@ -14,7 +14,15 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 private const val ACTION_MUSIC_URL = "musicUrl"
-private const val DEFAULT_QUALITY = "320k"
+/** 元数据没给任何档位时的兜底：标准音质，最可能被音源支持。 */
+private const val DEFAULT_QUALITY = "128k"
+
+/** 音质优先级：从高到低，只在曲目真实提供的档位里挑。 */
+private val QUALITY_PREFERENCE = listOf("flac24bit", "flac", "320k", "128k")
+
+/** 首选档取址失败后的降级顺序，逐档重试到脚本真能给出地址。 */
+private val FALLBACK_QUALITIES = listOf("flac24bit", "flac", "320k", "128k")
+
 private const val NO_SOURCE_CODE = -1
 private const val NO_SOURCE_MSG = "无可用音源"
 private const val ALL_DISABLED_MSG = "已导入的音源全部处于停用状态，请到设置 → 音源管理里启用"
@@ -54,12 +62,44 @@ class PlaybackResolver(private val manager: SourceManager) {
                 source = meta.source,
                 action = ACTION_MUSIC_URL,
                 info = meta.toLxMusicInfo(),
-                quality = quality ?: DEFAULT_QUALITY,
+                quality = quality ?: pickQuality(meta),
             ),
         )
 
         result.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
+
+        // 首选音质取址失败时，降级重试：音源对不认识的档位常直接返回失败，
+        // 逐档往下试到脚本真能给出地址为止（最差用标准 128k）。
+        if (quality == null) {
+            for (fallback in FALLBACK_QUALITIES) {
+                if (fallback == pickQuality(meta)) continue
+                val retry = manager.requestMusicUrl(
+                    sourceId = sourceId,
+                    request = MusicUrlRequest(
+                        sourceId = sourceId,
+                        source = meta.source,
+                        action = ACTION_MUSIC_URL,
+                        info = meta.toLxMusicInfo(),
+                        quality = fallback,
+                    ),
+                )
+                retry.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
+            }
+        }
         return ProviderResult(data = null, error = result.toMetadataError())
+    }
+
+    /**
+     * 首选音质：按曲目实际提供的档位挑，不凭空要一个音源给不了的档。
+     *
+     * 元数据 `types` 来自酷我 `N_MINFO`，是这首曲子真实可用的档位。
+     * 原实现固定要 `320k`，很多曲目没有 320k，音源直接返回失败。
+     */
+    private fun pickQuality(meta: MusicMetadata): String {
+        val available = meta.types.map { it.type }
+        return QUALITY_PREFERENCE.firstOrNull { it in available }
+            ?: available.firstOrNull()
+            ?: DEFAULT_QUALITY
     }
 
     companion object {
