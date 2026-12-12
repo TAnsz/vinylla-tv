@@ -81,11 +81,13 @@ class QueueIndexTest {
     @Test
     fun moveItemFollowsTrack() {
         val items = mutableListOf(track("A"), track("B"), track("C"))
-        val current = 1 // B
-        val moved = items.removeAt(0) // A 移到队尾
+        val currentIndex = 1 // B
+        // 与 PlayerController.moveItem 同序：先抓住当前曲目，再重排，最后按曲目找新下标。
+        val currentTrack = items[currentIndex]
+        val moved = items.removeAt(0) // A 移到队尾 → [B, C, A]
         items.add(moved)
-        val newCurrentIndex = items.indexOf(items[current])
-        assertEquals(2, newCurrentIndex, "B 被 A 挤到下标 2")
+        val newCurrentIndex = items.indexOf(currentTrack)
+        assertEquals(0, newCurrentIndex, "A 移到队尾后，B 从下标 1 跟随到下标 0")
         assertEquals("B", items[newCurrentIndex].songmid)
     }
 
