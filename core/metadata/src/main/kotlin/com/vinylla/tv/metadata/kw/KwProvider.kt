@@ -362,7 +362,8 @@ class KwProvider : MusicProvider {
             val id = obj.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: continue
             val digest = obj.stringOrNull("digest")?.takeIf { it.isNotBlank() } ?: "8"
             items += PlaylistSummary(
-                id = "digest-$digest__$id",
+                // ${digest} 明确边界：`$digest__` 会被解析成名为 digest__ 的变量。
+                id = "digest-${digest}__$id",
                 name = KwUtil.decodeName(obj.stringOrNull("name") ?: ""),
                 author = KwUtil.decodeName(obj.stringOrNull("uname") ?: ""),
                 img = obj.stringOrNull("img") ?: "",
