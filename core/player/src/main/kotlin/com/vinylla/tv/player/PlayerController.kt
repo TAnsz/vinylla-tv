@@ -328,8 +328,8 @@ class PlayerController private constructor(
                     )
                 }
                 Player.STATE_ENDED -> {
-                    _state.update { it.copy(state = PlaybackState.Stopped, isPlaying = false) }
-                    if (currentIndex + 1 < queue.size) skipNext() else _state.update { it.copy(isPlaying = false) }
+                    // 还有下一首就自动切；最后一首播完停住（契约 B：停住语义）。
+                    if (currentIndex + 1 < queue.size) skipNext() else stop()
                 }
                 Player.STATE_IDLE -> _state.update { it.copy(state = PlaybackState.Idle) }
             }

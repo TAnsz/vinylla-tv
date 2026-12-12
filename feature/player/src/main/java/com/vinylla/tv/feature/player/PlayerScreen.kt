@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import android.util.Log
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassChip
@@ -60,9 +61,20 @@ import com.vinylla.tv.designsystem.focusIndicator
 import com.vinylla.tv.designsystem.focusScale
 import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.glassAccentOf
+import com.vinylla.tv.metadata.lyric.LyricResolver
+import com.vinylla.tv.metadata.model.LyricLine
 import com.vinylla.tv.player.PlayerController
-import com.vinylla.tv.player.model.Track
 import kotlin.math.abs
+
+/**
+ * 当前歌词行下标（契约 C）：最后一个 timeMs <= pos 的行。
+ * pos <= 0 给 0（还没开始播就高亮首行）；空表给 -1。
+ */
+internal fun activeLyricIndex(lines: List<LyricLine>, pos: Long): Int {
+    if (lines.isEmpty()) return -1
+    if (pos <= 0) return 0
+    return lines.indexOfLast { it.timeMs <= pos }
+}
 
 /**
  * 播放页。
@@ -93,12 +105,31 @@ fun PlayerScreen(
     val qualityFocus = remember { FocusRequester() }
     val queueFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
+    val context0 = LocalContext.current
 
     var overlay by remember { mutableStateOf(PlayerOverlay.None) }
     val playerState by controller.state.collectAsState()
     val track = playerState.track
-    val queue = controller.queue
-    val currentIndex = queue.indexOfFirst { it.lxId == track?.lxId }.coerceAtLeast(0)
+
+    // 歌词：换曲时按 source/songmid 取一次（LyricResolver 内部有内存缓存，失败回空表）。
+    val lyricSongmid = track?.songmid
+    val lyricLines = remember(lyricSongmid) { mutableStateOf(emptyList<LyricLine>()) }
+    LaunchedEffect(lyricSongmid, track?.source) {
+        lyricLines.value = if (lyricSongmid.isNullOrBlank() || track == null) {
+            emptyList()
+        } else {
+            val lines = LyricResolver.get(context0).resolve(
+                source = track.source,
+                songmid = lyricSongmid,
+                name = track.name,
+                singer = track.singer,
+            )
+            if (lines.isNotEmpty()) Log.i("VinyllaLyric", "歌词行数=${lines.size} songmid=$lyricSongmid")
+            lines
+        }
+    }
+    val lyricTexts = lyricLines.value.map { it.text }
+    val activeIndex = activeLyricIndex(lyricLines.value, playerState.positionMs)
 
     // 关闭弹层并把焦点还给触发按钮（设计稿：弹层关闭后焦点回到触发按钮）。
     val closeOverlay: (FocusRequester) -> Unit = { trigger ->
@@ -194,17 +225,9 @@ fun PlayerScreen(
                 }
 
                 // 右：歌词区。
-                // 歌词数据合流后接线（音源分支 feat/core-metadata-kw-search）：
-                // TODO(合流后接线)：LyricResolver.get(context).resolve(source, songmid, name, singer)
-                //   参数均取 controller.currentTrack()（即 playerState.track，类型 Track）：
-                //   source = track.source（平台标识，如 kw / tx）；songmid = track.songmid；
-                //   name = track.name；singer = track.singer。
-                // 返回 List<LyricLine>（每行 timeMs + text），逐行传入下方 lines；
-                // activeIndex 按播放进度算：pos = state.positionMs（playerState.positionMs），
-                // indexOfLast { it.timeMs <= pos }.takeIf { pos > 0 } ?: 0，空表传 -1。
                 LyricsPanel(
-                    lines = emptyList(),
-                    activeIndex = -1,
+                    lines = lyricTexts,
+                    activeIndex = activeIndex,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -333,10 +356,9 @@ fun PlayerScreen(
                     alignEnd = true,
                 ) {
                     QueueDrawer(
-                        tracks = queue,
-                        currentIndex = currentIndex,
-                        onTrackClick = { controller.playAt(it) },
+                        controller = controller,
                         focusRequester = overlayFocus,
+                        onDismiss = { closeOverlay(queueFocus) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -497,17 +519,24 @@ private fun PlayerControl(
 
 /**
  * 播放队列抽屉：当前曲高亮 + 波形；↑↓ 选歌、确定跳播。
- * 数据来自 [PlayerController.queue]，跳播走 playAt。
+ * 数据来自 [PlayerController.queueState]，跳播走 playAt；
+ * 删除/排序/插播/清空/停住走 B 段队列 API。
+ * 按键：Delete 删选中行；←/→ 移动选中行排序；Menu 把选中行插播到当前曲之后。
  */
 @Composable
 private fun QueueDrawer(
-    tracks: List<Track>,
-    currentIndex: Int,
-    onTrackClick: (Int) -> Unit,
+    controller: PlayerController,
     focusRequester: FocusRequester,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    val snapshot by controller.queueState.collectAsState()
+    val tracks = snapshot.items
+    val currentIndex = snapshot.currentIndex
+    // 抽屉内选中的行（最后一次获得焦点的行）：删除/排序/插播都作用于它。
+    var selectedIndex by remember { mutableStateOf(currentIndex.coerceAtLeast(0)) }
 
     GlassSurface(
         modifier = modifier,
@@ -515,7 +544,40 @@ private fun QueueDrawer(
         tier = GlassTier.L3,
         contentPadding = GlassTokens.SpaceL,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || tracks.isEmpty()) return@onPreviewKeyEvent false
+                    val target = selectedIndex.coerceIn(0, tracks.size - 1)
+                    when (event.key) {
+                        Key.Delete, Key.NumPadDelete -> {
+                            controller.removeAt(target)
+                            true
+                        }
+                        Key.DirectionLeft -> {
+                            controller.moveItem(target, (target - 1).coerceAtLeast(0))
+                            selectedIndex = (target - 1).coerceAtLeast(0)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            controller.moveItem(target, (target + 1).coerceAtMost(tracks.size - 1))
+                            selectedIndex = (target + 1).coerceAtMost(tracks.size - 1)
+                            true
+                        }
+                        Key.Menu -> {
+                            // 插播：把选中行从原位置取出、插到当前曲之后。
+                            val track = tracks.getOrNull(target)
+                            if (track != null && target != currentIndex) {
+                                controller.removeAt(target)
+                                controller.playNext(track)
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                },
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = GlassTokens.SpaceL),
                 verticalAlignment = Alignment.CenterVertically,
@@ -569,9 +631,28 @@ private fun QueueDrawer(
                             duration = track.interval.orEmpty(),
                             playing = index == currentIndex,
                             focusRequester = if (index == 0) focusRequester else null,
-                            onClick = { onTrackClick(index) },
+                            onFocused = { selectedIndex = index },
+                            onClick = { controller.playAt(index) },
                         )
                     }
+                }
+                // 底部操作条：清空 / 停住 / 关闭。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = GlassTokens.SpaceM),
+                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                ) {
+                    GlassButton(label = "清空", onClick = { controller.clearQueue() })
+                    GlassButton(label = "停住", onClick = { controller.stop() })
+                    GlassButton(
+                        label = "加入队列",
+                        onClick = {
+                            // 把当前播放的这首再追加一份到队尾（无其它入口，按契约只在抽屉里做）。
+                            controller.currentTrack()?.let { controller.enqueue(listOf(it)) }
+                        },
+                    )
+                    GlassButton(label = "关闭", onClick = onDismiss)
                 }
             }
         }
