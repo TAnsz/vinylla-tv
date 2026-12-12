@@ -33,7 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.focus.focusable
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
@@ -111,6 +111,7 @@ fun SearchScreen(
         val openPhoneImport = {
             phoneImportOpen = true
             importServer.start()
+            Unit
         }
         val closePhoneImport = {
             phoneImportOpen = false
@@ -360,8 +361,8 @@ private fun PhoneInputOverlay(
                 // 这里没有 onClick，需要显式 focusable 才能接住返回键。
                 .focusable()
                 .semantics { contentDescription = "手机输入弹层，按返回键关闭" },
-            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPanel)),
-            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            shape = RoundedCornerShape(GlassTokens.RadiusPanel),
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
             ),

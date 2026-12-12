@@ -30,7 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.KeyDirectionDown
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -201,7 +201,7 @@ private fun SearchReadout(
             // 只读输入框获得焦点后方向键会被当光标移动吃掉，↓ 在这里拦下来交给调用方
             // （跳到结果第一行）；其余方向键保持默认行为。
             .onPreviewKeyEvent { event ->
-                if (event.key == KeyDirectionDown && event.type == KeyEventType.KeyDown) {
+                if (event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown) {
                     onDown?.invoke()
                     onDown != null
                 } else {
