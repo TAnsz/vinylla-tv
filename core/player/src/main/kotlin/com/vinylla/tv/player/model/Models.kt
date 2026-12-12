@@ -99,6 +99,18 @@ data class LyricInfo(
     val lxlyric: String? = null,
 )
 
+/**
+ * 播放队列快照：Compose 侧队列 UI 的唯一数据源。
+ * [currentIndex] < 0 表示队列为空或已无当前曲；[current] / [next] 越界一律 null。
+ */
+data class QueueSnapshot(
+    val items: List<Track> = emptyList(),
+    val currentIndex: Int = -1,
+) {
+    val current: Track? get() = items.getOrNull(currentIndex)
+    val next: Track? get() = items.getOrNull(currentIndex + 1)
+}
+
 /** 播放器状态：由控制器经 StateFlow 暴露，feature 层只读。 */
 data class PlayerState(
     val state: PlaybackState = PlaybackState.Idle,

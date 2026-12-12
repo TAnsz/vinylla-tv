@@ -18,6 +18,7 @@ import com.vinylla.tv.player.model.ErrorKind
 import com.vinylla.tv.player.model.PlaybackState
 import com.vinylla.tv.player.model.PlayerError
 import com.vinylla.tv.player.model.PlayerState
+import com.vinylla.tv.player.model.QueueSnapshot
 import com.vinylla.tv.player.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,11 +48,20 @@ class PlayerController private constructor(
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
-    /** 当前队列（feature 层 setQueue 后持有，用于上一首/下一首与通知栏）。 */
-    var queue: List<Track> = emptyList()
+    /**
+     * 队列快照（含 currentIndex）：Compose 队列 UI 的唯一数据源。
+     * 任何改动队列的地方都必须经 [publishQueue] 同步这里，不许两处各自维护。
+     */
+    private val _queueState = MutableStateFlow(QueueSnapshot())
+    val queueState: StateFlow<QueueSnapshot> = _queueState.asStateFlow()
+
+    /** 当前队列视图：恒等于 [queueState] 的 items（feature 层用于上一首/下一首与通知栏）。 */
+    val queue: List<Track> get() = _queueState.value.items
+
+    /** 当前曲下标：-1 表示无当前曲。与 [queueState] 同步维护，外部只读。 */
+    var currentIndex: Int = -1
         private set
 
-    private var currentIndex = -1
     private var retriedCurrent = false
     private var ducked = false
     private var pollerJob: Job? = null
@@ -83,17 +93,120 @@ class PlayerController private constructor(
     // ---- 对外接口 ----
 
     fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
-        queue = tracks
-        playAt(startIndex)
+        publishQueue(tracks, startIndex)
+        if (startIndex >= 0 && startIndex < tracks.size) {
+            retriedCurrent = false
+            loadCurrent()
+        }
     }
 
     fun play(track: Track) = setQueue(listOf(track), 0)
 
     fun playAt(index: Int) {
         if (index < 0 || index >= queue.size) return
-        currentIndex = index
+        publishQueue(queue, index)
         retriedCurrent = false
         loadCurrent()
+    }
+
+    /**
+     * 追加到队尾（契约 B2）：原队列为空 → 等价 [play] 第一首，返回 true；
+     * 否则只追加、不动当前播放与 currentIndex，返回 false。
+     */
+    fun enqueue(tracks: List<Track>): Boolean {
+        if (tracks.isEmpty()) return false
+        if (queue.isEmpty()) {
+            play(tracks.first())
+            return true
+        }
+        publishQueue(queue + tracks, currentIndex)
+        return false
+    }
+
+    /**
+     * 插播下一首（契约 B2）：插到 currentIndex + 1，不动当前播放，返回 false；
+     * currentIndex < 0（无当前曲）时等价 [play]，返回 true。
+     */
+    fun playNext(track: Track): Boolean {
+        if (currentIndex < 0) {
+            play(track)
+            return true
+        }
+        val items = queue.toMutableList()
+        items.add((currentIndex + 1).coerceAtMost(items.size), track)
+        publishQueue(items, currentIndex)
+        return false
+    }
+
+    /**
+     * 删单曲（契约 B2）：越界返回 false。
+     * - 删当前曲：走 [stop] 语义停住（不自动切曲）；删的是最后一首则 currentIndex = 新 size - 1，
+     *   否则保持同值（即原来的下一首）；队列空则 currentIndex = -1 且 state 回 Idle。
+     * - 删的不是当前曲且 index < currentIndex：currentIndex--，正在播的曲目不变。
+     */
+    fun removeAt(index: Int): Boolean {
+        val items = queue.toMutableList()
+        if (index < 0 || index >= items.size) return false
+        items.removeAt(index)
+        val wasCurrent = index == currentIndex
+        if (items.isEmpty()) {
+            publishQueue(items, -1)
+            _state.update { it.copy(state = PlaybackState.Idle, track = null) }
+            player.stop()
+            return true
+        }
+        val newCurrentIndex = remapRemoveIndex(items, index, currentIndex)
+        publishQueue(items, newCurrentIndex)
+        if (wasCurrent) {
+            // 停住当前播放，但保留队列与 currentIndex（stop 语义，不 loadCurrent）
+            player.stop()
+            _state.update {
+                it.copy(
+                    state = PlaybackState.Stopped,
+                    isPlaying = false,
+                    positionMs = 0,
+                )
+            }
+        }
+        return true
+    }
+
+    /** 清空队列：currentIndex = -1、player.stop()、state = Idle（契约 B2）。 */
+    fun clearQueue() {
+        publishQueue(emptyList(), -1)
+        player.stop()
+        _state.update { it.copy(state = PlaybackState.Idle, track = null) }
+    }
+
+    /**
+     * 纯重排（契约 B2）：越界或 from == to 返回 false。
+     * 正在播放的曲目在新列表中的下标成为新 currentIndex（按曲目跟随，不按索引漂移），
+     * 不打断播放、不重新取址。
+     */
+    fun moveItem(from: Int, to: Int): Boolean {
+        val items = queue.toMutableList()
+        if (from < 0 || from >= items.size || to < 0 || to >= items.size || from == to) return false
+        val currentTrack = items.getOrNull(currentIndex)
+        val moved = items.removeAt(from)
+        items.add(to.coerceIn(0, items.size), moved)
+        val newCurrentIndex = if (currentTrack == null) currentIndex else items.indexOf(currentTrack)
+        publishQueue(items, newCurrentIndex)
+        return true
+    }
+
+    /** 下一首（只看不跳）：= [queueState] 的 next（契约 B2）。 */
+    fun peekNext(): Track? = queueState.value.next
+
+    /** 停住（契约 B2）：player.stop()，保留队列与 currentIndex，state = Stopped。 */
+    fun stop() {
+        player.stop()
+        _state.update {
+            it.copy(
+                state = PlaybackState.Stopped,
+                isPlaying = false,
+                positionMs = 0,
+            )
+        }
     }
 
     fun togglePlay() {
@@ -149,6 +262,15 @@ class PlayerController private constructor(
     }
 
     // ---- 内部 ----
+
+    /**
+     * 队列与 currentIndex 的唯一写入口：两者永远一起更新，杜绝两处各自维护。
+     * [index] 越界时收敛到 [-1, size-1]；空队列一律 -1。
+     */
+    private fun publishQueue(items: List<Track>, index: Int) {
+        val clamped = if (items.isEmpty()) -1 else index.coerceIn(-1, items.size - 1)
+        _queueState.value = QueueSnapshot(items, clamped)
+    }
 
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
@@ -330,6 +452,23 @@ class PlayerController private constructor(
     companion object {
         private const val TAG = "PlayerController"
         private const val DEFAULT_UA = "VinyllaTV/0.1 (Android TV)"
+
+        /**
+         * 纯索引变换（可单测，无 Android 依赖）：[items] 是删掉下标 [index] 之后的列表，
+         * 求原当前曲（原下标 [currentIndex]）删除后的新下标。
+         * - 删的不是当前曲且在当前曲之前 → currentIndex - 1（曲目跟随）；
+         * - 删的是当前曲 → 契约 B2：保持同值，越界收敛到新列表末尾；
+         * - 空列表 → -1。
+         */
+        internal fun remapRemoveIndex(items: List<Track>, index: Int, currentIndex: Int): Int {
+            if (items.isEmpty()) return -1
+            val wasCurrent = index == currentIndex
+            return when {
+                wasCurrent -> currentIndex.coerceAtMost(items.size - 1)
+                index < currentIndex -> currentIndex - 1
+                else -> currentIndex
+            }
+        }
 
         @Volatile
         private var instance: PlayerController? = null
