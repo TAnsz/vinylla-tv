@@ -70,6 +70,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # build cache 曾被污染（feature:player:compileDebugKotlin 复用旧产物
+          # 导致测试误报），缓存问题查清前禁用读缓存；home/依赖缓存照常保留。
+          cache-read-only: true
 
       - name: Run unit tests
         run: |
