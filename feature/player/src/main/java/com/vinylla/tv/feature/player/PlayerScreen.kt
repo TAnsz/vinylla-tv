@@ -310,7 +310,10 @@ fun PlayerScreen(
                             focusRequester = playPauseFocus,
                             left = prevFocus,
                             right = nextFocus,
-                            onClick = { controller.togglePlay() },
+                            onClick = {
+                                Log.d("PLAYDBG", "PlayerScreen onClick togglePlay: currentIndex=${controller.currentIndex} queueSize=${controller.queue.size} state=${playerState.state} isPlaying=${playerState.isPlaying} track=${playerState.track?.name}")
+                                controller.togglePlay()
+                            },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(

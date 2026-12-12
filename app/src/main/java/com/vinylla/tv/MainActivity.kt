@@ -112,6 +112,7 @@ private fun playMetadata(
         val resolved = PlaybackResolver.get(context).resolvePlayback(meta)
         val media = resolved.data
         if (media != null) {
+            android.util.Log.d("PLAYDBG", "MainActivity.playMetadata resolvePlayback 成功, track=${track.name}, url=${media.url}")
             PlayerController.get(context).play(
                 track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
             )
@@ -143,6 +144,7 @@ private fun playAll(
             return@launch
         }
         // 队列先放第一首（已取址），其余曲目在播放页点播时再逐首取址。
+        android.util.Log.d("PLAYDBG", "MainActivity.playAll resolvePlayback 成功, first=${first.name}, url=${media.url}")
         PlayerController.get(context).play(
             first.toTrack().withMedia(url = media.url, headers = media.headers, quality = media.quality)
         )
