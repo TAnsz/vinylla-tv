@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -68,14 +70,14 @@ import kotlin.math.abs
 
 /**
  * 当前歌词行下标（契约 C）：最后一个 timeMs <= pos 的行。
- * pos <= 0 给 0（还没开始播就高亮首行）；空表给 -1。
+ * pos <= 0 给 0（还没开始播就高亮首行）；空表给 -1；超出末行收敛到末行。
  */
 internal fun activeLyricIndex(lines: List<LyricLine>, pos: Long): Int {
     if (lines.isEmpty()) return -1
-    val idx = lines.indexOfFirst { it.timeMs >= pos }
-    // 当前行 = 首个时间戳尚未越过的行（两行之间提前切下一行）；
-    // pos 超出末行收敛到最后一行，pos<=0 时 idx 即首行。
-    return if (idx == -1) lines.size - 1 else idx
+    if (pos <= 0) return 0
+    // 当前行 = 最后一个已到时间戳的行（两行之间显示前一行，不提前切）；
+    // pos 早于首行（无已到行）时高亮首行。
+    return lines.indexOfLast { it.timeMs <= pos }.takeIf { it >= 0 } ?: 0
 }
 
 /**
@@ -310,7 +312,9 @@ fun PlayerScreen(
                             focusRequester = playPauseFocus,
                             left = prevFocus,
                             right = nextFocus,
-                            onClick = { controller.togglePlay() },
+                            onClick = {
+                                controller.togglePlay()
+                            },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
@@ -401,8 +405,9 @@ private fun qualityLabel(type: String): String = when (type) {
 }
 
 /**
- * 歌词区：当前行升为主色 + 加粗并垫白玻璃底，上下行逐级降透明度。
- * 不可聚焦，纯展示。lines 为空时显示空态。
+ * 歌词区：当前行升为主色 + 加粗并垫底色，上下行逐级降透明度。
+ * 自动滚动：activeIndex 变化时把当前行滚到视觉中间；首末行靠上下等高
+ * contentPadding 也能居中。不可聚焦，纯展示。lines 为空时显示空态。
  */
 @Composable
 private fun LyricsPanel(
@@ -416,21 +421,36 @@ private fun LyricsPanel(
         tier = GlassTier.L2,
         contentPadding = GlassTokens.SpaceL,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (lines.isEmpty()) {
-                // 歌词数据未接入（合流后由 LyricResolver 提供），先显示空态。
+        if (lines.isEmpty()) {
+            // 歌词数据未接入（合流后由 LyricResolver 提供），先显示空态。
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = "暂无歌词",
                     color = GlassTokens.InkMuted,
                     style = GlassTokens.TypeTitle,
                 )
-                return@Column
             }
-            lines.forEachIndexed { index, line ->
+        } else {
+            val listState = rememberLazyListState()
+        // 高亮行变化（含换曲回到 0）时滚到视觉中间；首末行因上下等高
+        // contentPadding 也能居中。
+        LaunchedEffect(activeIndex) {
+            if (activeIndex >= 0) {
+                listState.animateScrollToItem(index = activeIndex)
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+            // 上下留与面板等高的 padding，保证首行/末行也能滚到视觉中间。
+            contentPadding = PaddingValues(vertical = 120.dp),
+        ) {
+            itemsIndexed(lines) { index, line ->
                 val active = index == activeIndex
                 // 透明度逐级下降：相邻 0.55、次相邻 0.4、更远 0.3。
                 val alpha = when (abs(index - activeIndex)) {
@@ -450,18 +470,18 @@ private fun LyricsPanel(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(vertical = GlassTokens.SpaceS)
                         .then(
                             if (active) {
                                 Modifier
                                     .clip(RoundedCornerShape(GlassTokens.RadiusPill))
-                                    .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL3))
+                                    .background(GlassTokens.SurfaceL3)
                                     .padding(horizontal = GlassTokens.SpaceXl, vertical = GlassTokens.SpaceM)
                             } else {
                                 Modifier
                             },
                         ),
                 )
+            }
             }
         }
     }
@@ -503,9 +523,7 @@ private fun PlayerControl(
                     Modifier.background(PrimaryGradient)
                 } else {
                     Modifier.background(
-                        GlassTokens.GlassWhite.copy(
-                            alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
-                        ),
+                        if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                     )
                 },
             ),

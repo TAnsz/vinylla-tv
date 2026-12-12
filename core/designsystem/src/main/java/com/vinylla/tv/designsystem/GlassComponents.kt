@@ -118,14 +118,12 @@ fun GlassTabPill(
             .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
             .clip(shape)
             .background(
-                GlassTokens.GlassWhite.copy(
-                    alpha = if (selected || focused) GlassTokens.FillL3 else GlassTokens.FillL1,
-                ),
+                if (selected || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1,
             )
             .border(
                 border = BorderStroke(
                     width = if (selected) 1.dp else GlassTokens.StrokeWidth,
-                    color = if (selected) GlassTokens.PrimaryStart else GlassTokens.StrokeL2,
+                    color = if (selected) GlassTokens.PrimaryStart else GlassTokens.StrokeColor,
                 ),
                 shape = shape,
             ),
@@ -208,11 +206,9 @@ fun GlassButton(
                 } else {
                     Modifier
                         .background(
-                            GlassTokens.GlassWhite.copy(
-                                alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2,
-                            ),
+                            if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                         )
-                        .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeL2), shape)
+                        .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -246,8 +242,8 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
             // 设计稿 56×32px
             .size(width = 28.dp, height = 16.dp)
             .clip(CircleShape)
-            .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL1))
-            .border(BorderStroke(1.dp, GlassTokens.StrokeL2), CircleShape),
+            .background(GlassTokens.SurfaceL1)
+            .border(BorderStroke(1.dp, GlassTokens.StrokeColor), CircleShape),
     ) {
         Box(
             modifier = Modifier
@@ -261,7 +257,7 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
                 .offset(x = 12.dp * progress)
                 .size(13.dp)
                 .clip(CircleShape)
-                .background(GlassTokens.GlassWhite),
+                .background(GlassTokens.SurfaceL2),
         )
     }
 }
@@ -281,10 +277,10 @@ fun GlassChip(
                 if (tone != null) {
                     tone.copy(alpha = 0.16f)
                 } else {
-                    GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2)
+                    GlassTokens.SurfaceL2
                 },
             )
-            .border(BorderStroke(1.dp, GlassTokens.StrokeL2), shape)
+            .border(BorderStroke(1.dp, GlassTokens.StrokeColor), shape)
             .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
     ) {
         Text(
@@ -366,8 +362,8 @@ fun GlassMiniPlayer(
             }
             .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
             .clip(shape)
-            .background(GlassTokens.GlassWhite.copy(alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2))
-            .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeL2), shape)
+            .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)
+            .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)
             .padding(horizontal = GlassTokens.SpaceM),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
@@ -410,8 +406,8 @@ fun GlassRemoteHint(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(shape)
-            .background(GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL1))
-            .border(BorderStroke(1.dp, GlassTokens.StrokeL1), shape)
+            .background(GlassTokens.SurfaceL1)
+            .border(BorderStroke(1.dp, GlassTokens.StrokeColor), shape)
             .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceM),
     ) {
         Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)

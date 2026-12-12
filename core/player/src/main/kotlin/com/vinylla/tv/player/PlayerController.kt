@@ -58,9 +58,8 @@ class PlayerController private constructor(
     /** 当前队列视图：恒等于 [queueState] 的 items（feature 层用于上一首/下一首与通知栏）。 */
     val queue: List<Track> get() = _queueState.value.items
 
-    /** 当前曲下标：-1 表示无当前曲。与 [queueState] 同步维护，外部只读。 */
-    var currentIndex: Int = -1
-        private set
+    /** 当前曲下标：-1 表示无当前曲。唯一数据源是 [queueState]，外部只读。 */
+    val currentIndex: Int get() = _queueState.value.currentIndex
 
     private var retriedCurrent = false
     private var ducked = false

@@ -37,7 +37,7 @@ class ActiveLyricIndexTest {
     fun `常规进度取最后一个不越界的行`() {
         assertEquals(0, activeLyricIndex(lines, 999), "还没到第一行时间")
         assertEquals(0, activeLyricIndex(lines, 1_000), "恰好等于首行时间")
-        assertEquals(1, activeLyricIndex(lines, 4_999))
+        assertEquals(0, activeLyricIndex(lines, 4_999), "两行之间显示前一行，不提前切")
         assertEquals(1, activeLyricIndex(lines, 5_000), "恰好等于第二行时间")
         assertEquals(2, activeLyricIndex(lines, 99_000), "超出末行时间仍收敛到末行")
     }
