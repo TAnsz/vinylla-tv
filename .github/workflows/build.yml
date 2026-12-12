@@ -71,6 +71,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :core:metadata:testDebugUnitTest :core:player:testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
