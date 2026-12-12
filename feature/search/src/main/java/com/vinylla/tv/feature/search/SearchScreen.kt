@@ -2,6 +2,7 @@
 
 package com.vinylla.tv.feature.search
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,29 +13,52 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import androidx.compose.runtime.collectAsState
+import com.vinylla.tv.source.import.ImportServerInfo
+import com.vinylla.tv.source.import.ImportServerState
+import com.vinylla.tv.source.import.LocalImportServer
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassListRow
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.player.model.Track
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import android.graphics.Bitmap
 
 /**
  * 搜索页：输入框 + 结果列表。
@@ -65,6 +89,38 @@ fun SearchScreen(
         // 结果列表的确定性入口：输入框按下 ↓ 时把焦点交给第一条结果。
         // BasicTextField 获得焦点时会吃掉方向键（移动光标），不拦截的话焦点永远下不去。
         val firstResultFocus = remember { FocusRequester() }
+        val inputFocus = remember { FocusRequester() }
+
+        // 手机扫码输入：页面自建导入服务，/input 页面回传搜索词写入搜索框。
+        val context = LocalContext.current
+        val sourceManager = remember { com.vinylla.tv.source.SourceManager.get(context) }
+        val importServer = remember { LocalImportServer(context, sourceManager) }
+        val serverState by importServer.state.collectAsState()
+        var phoneImportOpen by remember { mutableStateOf(false) }
+
+        // 手机提交搜索词 → 填入搜索框（不自动触发搜索，用户确认键自己发）。
+        LaunchedEffect(importServer) {
+            importServer.phoneInput.collect { text -> onQueryChange(text) }
+        }
+
+        // 离开搜索页兜底停服务（幂等）。
+        DisposableEffect(Unit) {
+            onDispose { importServer.stop() }
+        }
+
+        val openPhoneImport = {
+            phoneImportOpen = true
+            importServer.start()
+            Unit
+        }
+        val closePhoneImport = {
+            phoneImportOpen = false
+        }
+
+        // 进入页面时焦点落在搜索输入框，失败不静默吞（落不到就留在首行可聚焦处）。
+        LaunchedEffect(inputFocus) {
+            runCatching { inputFocus.requestFocus() }
+        }
 
         Column(
             modifier = Modifier
@@ -77,6 +133,14 @@ fun SearchScreen(
                 onQueryChange = onQueryChange,
                 onSubmit = onSubmit,
                 onBack = onBack,
+                inputFocus = inputFocus,
+                onInputDown = {
+                    // 只有结果列表真的在显示时才把焦点交出去，避免空态按 ↓ 焦点凭空消失。
+                    if (results.isNotEmpty() && !isLoading && errorMessage == null) {
+                        runCatching { firstResultFocus.requestFocus() }
+                    }
+                },
+                onOpenPhoneImport = openPhoneImport,
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
             when {
@@ -87,9 +151,20 @@ fun SearchScreen(
                 else -> TrackResultList(
                     results = results,
                     focusRequester = firstResultFocus,
+                    inputFocus = inputFocus,
                     onPlay = onPlay,
                 )
             }
+        }
+
+        if (phoneImportOpen) {
+            val info = (serverState as? ImportServerState.Running)?.info
+            val errorText = (serverState as? ImportServerState.Failed)?.message
+            PhoneInputOverlay(
+                info = info,
+                errorText = errorText,
+                onDismiss = closePhoneImport,
+            )
         }
     }
 }
@@ -100,6 +175,9 @@ private fun SearchHeader(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
+    inputFocus: FocusRequester,
+    onInputDown: () -> Unit,
+    onOpenPhoneImport: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -117,18 +195,36 @@ private fun SearchHeader(
                 onTextChange = onQueryChange,
                 onSubmit = onSubmit,
                 onDismiss = onBack,
+                inputFocus = inputFocus,
+                onFieldDown = onInputDown,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.tv.material3.Surface(
+                onClick = onOpenPhoneImport,
+                shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
+                colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+                    containerColor = GlassTokens.SurfaceL2,
+                    contentColor = GlassTokens.Ink,
+                    focusedContainerColor = GlassTokens.SurfaceL3,
+                ),
+            ) {
+                Text(
+                    text = "手机输入",
+                    style = GlassTokens.TypeBodyLarge,
+                    modifier = Modifier.padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
+                )
+            }
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
+            androidx.tv.material3.Surface(
                 onClick = onBack,
                 shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
                 colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                    containerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
+                    containerColor = GlassTokens.SurfaceL2,
                     contentColor = GlassTokens.Ink,
-                    focusedContainerColor = GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL3),
+                    focusedContainerColor = GlassTokens.SurfaceL3,
                 ),
             ) {
                 Text(
@@ -151,6 +247,7 @@ private fun SearchHeader(
 private fun TrackResultList(
     results: List<Track>,
     focusRequester: FocusRequester,
+    inputFocus: FocusRequester,
     onPlay: (Track) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -161,39 +258,148 @@ private fun TrackResultList(
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
         androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxSize().focusRestorer(),
+            modifier = Modifier
+                .fillMaxSize()
+                // 结果区按返回键回输入框，不直接退出页面；输入框获得焦点后返回键才走外层导航。
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        runCatching { inputFocus.requestFocus() }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .focusRestorer(),
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
             contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
         ) {
             items(results.size) { index ->
                 val track = results[index]
-                GlassListRow(
-                    title = track.name,
-                    subtitle = listOf(track.singer, track.albumName).filter { it.isNotBlank() }.joinToString(" · "),
-                    focusStyle = FocusStyle.INSET,
-                    focusRequester = if (index == 0) focusRequester else null,
-                    onClick = { onPlay(track) },
-                    leading = {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(
-                                    GlassTokens.GlassWhite.copy(alpha = GlassTokens.FillL2),
-                                    CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "${index + 1}", color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
-                        }
-                    },
-                    trailing = {
-                        Text(
-                            text = track.interval ?: "",
-                            color = GlassTokens.InkMuted,
-                            style = GlassTokens.TypeCaption,
+                // 第一行 ↑ 回输入框；其余行走列表默认的上下移动。
+                val rowModifier = if (index == 0) {
+                    Modifier.focusProperties { up = inputFocus }
+                } else {
+                    Modifier
+                }
+                Box(modifier = rowModifier) {
+                    GlassListRow(
+                        title = track.name,
+                        subtitle = listOf(track.singer, track.albumName).filter { it.isNotBlank() }.joinToString(" · "),
+                        focusStyle = FocusStyle.INSET,
+                        focusRequester = if (index == 0) focusRequester else null,
+                        onClick = { onPlay(track) },
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .background(
+                                        GlassTokens.SurfaceL2,
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = "${index + 1}", color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
+                            }
+                        },
+                        trailing = {
+                            Text(
+                                text = track.interval ?: "",
+                                color = GlassTokens.InkMuted,
+                                style = GlassTokens.TypeCaption,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 把链接编码成黑白二维码（ZXing core，仅编码）。 */
+private fun qrBitmap(content: String, size: Int = 480): Bitmap {
+    val hints = mapOf(EncodeHintType.MARGIN to 1)
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+    val pixels = IntArray(size * size)
+    for (y in 0 until size) {
+        for (x in 0 until size) {
+            pixels[y * size + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+    }
+    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * 手机扫码输入弹层：显示 /input 网页地址的二维码与提示。
+ * 启动失败时显示原因原文；返回键 = 关闭弹层（服务由页面 DisposableEffect 兜底停）。
+ */
+@Composable
+private fun PhoneInputOverlay(
+    info: ImportServerInfo?,
+    errorText: String?,
+    onDismiss: () -> Unit,
+) {
+    val overlayFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { overlayFocus.requestFocus() } }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC0B1120)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.tv.material3.Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .focusRequester(overlayFocus)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                // 这里没有 onClick，需要显式 focusable 才能接住返回键。
+                .focusable()
+                .semantics { contentDescription = "手机输入弹层，按返回键关闭" },
+            shape = RoundedCornerShape(GlassTokens.RadiusPanel),
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = GlassTokens.SurfaceL2,
+                contentColor = GlassTokens.Ink,
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(GlassTokens.SpaceL),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                Text(text = "手机扫码输入", style = GlassTokens.TypeBodyLarge, color = GlassTokens.Ink)
+                if (info != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
+                        Image(
+                            bitmap = remember(info.url) {
+                                qrBitmap(info.url.trimEnd('/') + "/input")
+                            }.asImageBitmap(),
+                            contentDescription = "手机扫码打开输入页",
+                            modifier = Modifier.heightIn(max = 240.dp),
                         )
-                    },
-                )
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
+                            Text(text = "手机连同一 Wi-Fi，扫码打开输入页：", style = GlassTokens.TypeBody, color = GlassTokens.Ink)
+                            Text(text = info.url.trimEnd('/') + "/input", style = GlassTokens.TypeCaption, color = GlassTokens.InkMuted)
+                            Text(
+                                text = "在手机网页里输入搜索词，点「发送到电视」，词会填进电视搜索框；再按遥控器确认键开始搜索。",
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.InkMuted,
+                            )
+                        }
+                    }
+                } else if (errorText != null) {
+                    Text(
+                        text = errorText + "（设置页的导入服务可能已占用端口，可先去设置页关闭再试）",
+                        style = GlassTokens.TypeBody,
+                        color = GlassTokens.Ink,
+                    )
+                } else {
+                    Text(text = "正在启动服务…", style = GlassTokens.TypeBody, color = GlassTokens.Ink)
+                }
             }
         }
     }

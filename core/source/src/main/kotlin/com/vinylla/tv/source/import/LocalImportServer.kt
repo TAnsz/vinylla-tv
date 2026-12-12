@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.vinylla.tv.source.SourceManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.runBlocking
 import java.io.BufferedInputStream
 import java.io.File
@@ -17,7 +19,6 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
-import java.security.SecureRandom
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -28,8 +29,8 @@ import kotlin.concurrent.thread
  * 局域网音源导入服务：电视端起一个极小的 HTTP 服务，手机浏览器打开页面即可上传
  * 音源脚本，走 [SourceManager.importFile] 同一个导入主流程。
  *
- * 只用于同一局域网内一次性导入，不做加固：除 token + 4 位配对码之外不设别的防护，
- * 导入成功后由调用方（界面）调 [stop] 彻底停下服务。
+ * 只用于同一局域网内一次性导入，按用户拍板不设校验（固定端口、无验证码、
+ * 局域网内直接访问），导入成功后由调用方（界面）调 [stop] 彻底停下服务。
  *
  * 页面无外链资源（电视/手机可能都不通外网），样式全部内联。
  */
@@ -41,26 +42,27 @@ class LocalImportServer(context: Context, manager: SourceManager) {
     private val _state = MutableStateFlow<ImportServerState>(ImportServerState.Idle)
     val state: StateFlow<ImportServerState> = _state.asStateFlow()
 
+    /** 手机输入页提交的搜索词，收集后写入搜索框。 */
+    private val _phoneInput = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val phoneInput: SharedFlow<String> = _phoneInput
+
     private val lock = Any()
-    private val random = SecureRandom()
 
     @Volatile private var running = false
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var acceptThread: Thread? = null
-    @Volatile private var token: String? = null
-    @Volatile private var pairCode: String? = null
     @Volatile private var pool: ExecutorService? = null
 
     /**
      * 起服务（幂等）：已运行直接返回当前信息。失败返回 null，原因写进 [state]。
-     * 成功后 url 里已带 token，手机上打开即可用，不需要手动抄 token。
+     * 成功后 url 直接可用，二维码/手抄都可以。
      */
     fun start(): ImportServerInfo? = synchronized(lock) {
         if (running) return@synchronized (_state.value as? ImportServerState.Running)?.info
         val socket = try {
             ServerSocket().apply {
                 reuseAddress = true
-                bind(InetSocketAddress("0.0.0.0", 0))
+                bind(InetSocketAddress("0.0.0.0", PORT))
             }
         } catch (e: Exception) {
             val msg = "启动失败：" + (e.message ?: e.javaClass.simpleName)
@@ -79,21 +81,17 @@ class LocalImportServer(context: Context, manager: SourceManager) {
             _state.value = ImportServerState.Failed(msg)
             return@synchronized null
         }
-        val newToken = randomHex(16)
-        val newCode = String.format(Locale.US, "%04d", random.nextInt(10000))
-        val url = "http://$ip:${socket.localPort}/?t=$newToken"
+        val url = "http://$ip:${socket.localPort}/"
         val executor = Executors.newFixedThreadPool(2)
-        token = newToken
-        pairCode = newCode
         serverSocket = socket
         pool = executor
         running = true
         acceptThread = thread(name = "vinylla-import-accept", isDaemon = true) {
             acceptLoop(socket, executor)
         }
-        val info = ImportServerInfo(url, newCode)
+        val info = ImportServerInfo(url, "")
         _state.value = ImportServerState.Running(info)
-        Log.i(TAG, "start 成功 port=${socket.localPort} code=$newCode url=$url")
+        Log.i(TAG, "start 成功 port=${socket.localPort} url=$url")
         info
     }
 
@@ -114,8 +112,6 @@ class LocalImportServer(context: Context, manager: SourceManager) {
             serverSocket = null
             acceptThread = null
             pool = null
-            token = null
-            pairCode = null
             _state.value = ImportServerState.Stopped
             Log.i(TAG, "stop")
         }
@@ -184,12 +180,10 @@ class LocalImportServer(context: Context, manager: SourceManager) {
             val query = parseQuery(target.substringAfter('?', ""))
             when {
                 (method == "GET" && (path == "/" || path == "/index.html")) -> {
-                    if (query["t"] != token) {
-                        respond(output, 403, resultPage("无法访问", "链接无效，请在电视上的导入页重新打开新链接。"))
-                    } else {
-                        respond(output, 200, formPage())
-                    }
+                    respond(output, 200, formPage())
                 }
+
+                method == "GET" && path == "/input" -> handleInput(output, query)
 
                 method == "POST" && path == "/upload" -> handleUpload(head, input, output, query)
                 else -> respond(output, 404, resultPage("没有这个页面", "请回到导入页重新打开链接。"))
@@ -224,12 +218,6 @@ class LocalImportServer(context: Context, manager: SourceManager) {
             return
         }
         val parts = parseMultipart(body, boundary)
-        val formToken = parts.firstOrNull { it.name == "token" }?.text()?.ifEmpty { null } ?: query["t"]
-        val formCode = parts.firstOrNull { it.name == "code" }?.text()?.ifEmpty { null } ?: query["code"]
-        if (formToken != token || formCode == null || formCode != pairCode) {
-            respond(output, 403, resultPage("无法访问", "4 位码或链接无效，请在电视上确认后重试。"))
-            return
-        }
         val filePart = parts.firstOrNull { it.name == "file" }
         if (filePart == null || filePart.content.isEmpty()) {
             respond(output, 200, resultPage("上传失败", "没有收到脚本文件，请选择 .js 文件后再上传。"))
@@ -385,16 +373,40 @@ class LocalImportServer(context: Context, manager: SourceManager) {
         }
     }
 
+    /** 搜索输入页：手机上打字，提交后回传到电视的搜索框。 */
+    private fun handleInput(output: OutputStream, query: Map<String, String>) {
+        val text = (query["text"] ?: "").trim()
+        if (text.isNotEmpty()) {
+            val sent = _phoneInput.tryEmit(text)
+            if (!sent) Log.w(TAG, "手机输入回传丢失：缓冲已满")
+        }
+        respond(output, 200, inputPage(text))
+    }
+
+    private fun inputPage(sentText: String): String {
+        val sent = sentText.isNotEmpty()
+        return page(
+            "搜索词传到电视",
+            """
+            <h1>搜索词传到电视</h1>
+            <p class="hint">在下面输入搜索词，提交后会填到电视的搜索框并自动搜索。</p>
+            <form method="get" action="/input">
+              <label for="text">搜索词</label>
+              <input id="text" name="text" type="text" autocomplete="off" required>
+              <button type="submit">发送到电视</button>
+            </form>
+            ${if (sent) """<p class="ok">已发送到电视：${escape(sentText)}</p>""" else ""}
+            <p class="hint">可以连续发送，手机不用刷新页面。</p>
+            """.trimIndent(),
+        )
+    }
+
     private fun formPage(): String = page(
         "导入音源脚本",
         """
         <h1>导入音源脚本</h1>
         <p class="hint">在手机上选择音源脚本（.js）上传到电视，导入后即可启用。脚本不会上传到任何服务器，只存电视本地。</p>
         <form method="post" action="/upload" enctype="multipart/form-data">
-          <input type="hidden" name="token" value="$token">
-          <label for="code">电视上显示的 4 位码</label>
-          <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
-                 required autocomplete="off" placeholder="0000">
           <label for="file">音源脚本文件</label>
           <input id="file" name="file" type="file" accept=".js,application/javascript,text/javascript" required>
           <button type="submit">上传并导入</button>
@@ -454,17 +466,6 @@ class LocalImportServer(context: Context, manager: SourceManager) {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
 
-    private fun randomHex(byteCount: Int): String {
-        val bytes = ByteArray(byteCount)
-        random.nextBytes(bytes)
-        val builder = StringBuilder(byteCount * 2)
-        for (b in bytes) {
-            val v = b.toInt() and 0xFF
-            builder.append(HEX[v ushr 4]).append(HEX[v and 0x0F])
-        }
-        return builder.toString()
-    }
-
     private fun parseQuery(raw: String): Map<String, String> {
         if (raw.isEmpty()) return emptyMap()
         val result = LinkedHashMap<String, String>()
@@ -518,17 +519,18 @@ class LocalImportServer(context: Context, manager: SourceManager) {
 
     private companion object {
         private const val TAG = "LocalImportServer"
+        // 固定端口（用户拍板不随机顺延）：避开常见服务端口
+        private const val PORT = 46530
         private const val MAX_SCRIPT_BYTES = 2 * 1024 * 1024
         private const val MAX_BODY_BYTES = MAX_SCRIPT_BYTES + 64 * 1024
         private const val MAX_HEAD_BYTES = 8 * 1024
         private const val IO_TIMEOUT_MS = 30_000
-        private val HEX = "0123456789abcdef".toCharArray()
         private val CRLF2 = "\r\n\r\n".toByteArray(Charsets.UTF_8)
         private val PARAM_REGEX = Regex("([\\w-]+)=\"([^\"]*)\"")
     }
 }
 
-/** 起服务成功后交给界面显示的信息：手机打开的地址 + 电视上显示的 4 位配对码。 */
+/** 起服务成功后交给界面显示的信息：手机打开的地址（code 仅为兼容旧签名保留，恒为空串）。 */
 data class ImportServerInfo(val url: String, val code: String)
 
 /** 导入服务状态，界面据此显示地址页/已停止/失败原因。 */

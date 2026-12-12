@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -22,12 +21,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /**
- * 焦点反馈形态。亮色玻璃下三者的共同点是「玻璃亮起来」：
- * 3px 主色光环 + 24px 柔光 + 高光扫过 + 放大 1.04，区别只在光环落点。
+ * 焦点反馈形态。三者都是同一种标准焦点框：3px 主色实色描边 + 放大 1.04，
+ * 区别只在描边落点。GLOW 与 BORDER 等效（保留枚举兼容旧调用点）。
  *
- * - [FocusStyle.BORDER]：光环贴着玻璃外沿，最通用。
- * - [FocusStyle.INSET]：光环向内收 4dp，不占布局、不压相邻卡片（列表行默认）。
- * - [FocusStyle.GLOW]：外沿光环 + 更强柔光，用在主按钮、播放键这类需要「发光」的控件上。
+ * - [FocusStyle.BORDER]：描边贴着外沿，最通用。
+ * - [FocusStyle.INSET]：描边向内收 4dp，不占布局、不压相邻卡片（列表行默认）。
+ * - [FocusStyle.GLOW]：与 BORDER 等效，保留以兼容旧调用点。
  */
 enum class FocusStyle {
     BORDER,
@@ -39,14 +38,12 @@ enum class FocusStyle {
 val GlassMotionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * 焦点指示器：角向渐变光环 + 柔光。
+ * 焦点指示器：3px 主色实色描边，TV 标准焦点框。
  *
- * - 获得焦点：光环与柔光 0 → 满强度，[GlassTokens.MotionMillis] 150ms ease-out。
+ * - 获得焦点：描边 0 → 满强度，[GlassTokens.MotionMillis] 150ms ease-out。
  * - 失去焦点：同样 150ms 回落，不会闪断。
- * - 光环用角向渐变（主色 → 次色 → 强调色 → 主色），像光在玻璃里流动。
- * - 柔光由多层半透明描边叠出，不依赖模糊，所以最低档玻璃上也一定看得见焦点。
  *
- * 尺寸变化交给 [focusScale]，这里只画光。
+ * 尺寸变化交给 [focusScale]，这里只画描边。
  */
 @Composable
 fun Modifier.focusIndicator(
@@ -63,40 +60,17 @@ fun Modifier.focusIndicator(
         label = "focusIndicator",
     )
     val ringPx = with(density) { GlassTokens.FocusRingWidth.toPx() }
-    val glowPx = with(density) { GlassTokens.FocusGlowRadius.toPx() }
     val insetPx = with(density) { GlassTokens.SpaceXs.toPx() }
 
     return this.drawWithContent {
         drawContent()
         if (progress <= 0f) return@drawWithContent
 
-        val glowScale = if (style == FocusStyle.GLOW) 1.6f else 1f
-
-        // 柔光：三层递减的半透明主色描边叠出 24px 晕，不做缩放。
-        val glowPath = shape.toPath(size, layoutDirection, density)
-        drawPath(
-            path = glowPath,
-            color = GlassTokens.PrimaryStart.copy(alpha = 0.06f * progress),
-            style = Stroke(width = glowPx * glowScale),
-        )
-        drawPath(
-            path = glowPath,
-            color = GlassTokens.PrimaryStart.copy(alpha = 0.12f * progress),
-            style = Stroke(width = glowPx * glowScale * 0.55f),
-        )
-        drawPath(
-            path = glowPath,
-            color = GlassTokens.PrimaryStart.copy(alpha = 0.22f * progress),
-            style = Stroke(width = glowPx * glowScale * 0.25f),
-        )
-
-        // 光环：角向渐变描边。
-        val ringBrush = Brush.sweepGradient(
-            colors = GlassTokens.FocusRingColors.map { it.copy(alpha = progress) },
-        )
+        val path = shape.toPath(size, layoutDirection, density)
+        val ringColor = GlassTokens.FocusRingColors.first().copy(alpha = progress)
         when (style) {
             FocusStyle.BORDER, FocusStyle.GLOW -> {
-                drawPath(path = glowPath, brush = ringBrush, style = Stroke(width = ringPx))
+                drawPath(path = path, color = ringColor, style = Stroke(width = ringPx))
             }
 
             FocusStyle.INSET -> {
@@ -107,7 +81,7 @@ fun Modifier.focusIndicator(
                 if (innerSize.width <= 0f || innerSize.height <= 0f) return@drawWithContent
                 val innerPath = shape.toPath(innerSize, layoutDirection, density)
                 translate(left = insetPx, top = insetPx) {
-                    drawPath(path = innerPath, brush = ringBrush, style = Stroke(width = ringPx))
+                    drawPath(path = innerPath, color = ringColor, style = Stroke(width = ringPx))
                 }
             }
         }
