@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -201,7 +202,12 @@ fun SettingsScreen(
         }
 
         if (sources.isEmpty()) {
-            GlassListPlaceholder(text = "还没有已安装的音源，按「从本地导入脚本」添加")
+            // 占位不能吃满整屏：GlassListPlaceholder 默认 fillMaxSize()，在 Column 里会把
+            // 下面的导入按钮行挤出屏幕。这里只给一个固定高度，按钮始终留在可见区内。
+            GlassListPlaceholder(
+                text = "还没有已安装的音源，按下方按钮添加",
+                modifier = Modifier.fillMaxWidth().height(120.dp),
+            )
         } else {
             Column(
                 modifier = Modifier
