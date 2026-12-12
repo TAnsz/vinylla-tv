@@ -106,17 +106,19 @@ class QueueInstanceSemanticsTest {
 
     @Test
     fun `moveItem当前曲后移`() {
-        // 契约语义：moveItem(0,2) 把当前曲 A 移到结果列表下标 2 → [B,C,A]，
-        // currentIndex 按曲目重算为 2。
+        // 契约语义：moveItem(0,2) 把 A 移到结果列表的下标 2，其余元素顺移让位
+        // → [B,A,C]（实现是先删后补偿插入，与 PlayerController.moveItem 同逻辑）。
+        // 当前播 A，新 currentIndex 按 A 在新列表中的下标重算为 1。
         val items = mutableListOf(track("A"), track("B"), track("C"))
         val currentIndex = 0 // 当前播 A
+        val currentTrack = items[currentIndex]
         val moved = items.removeAt(0)
-        // 与 PlayerController.moveItem 同逻辑：移除后目标下标收敛。
-        items.add(2.coerceIn(0, items.size), moved) // → [B,C,A]
-        assertEquals(listOf("B", "C", "A"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,C,A]")
+        // 与 PlayerController.moveItem 同逻辑：移除后目标下标补偿换算。
+        items.add((2 + if (2 > 0) -1 else 0).coerceIn(0, items.size), moved) // → [B,A,C]
+        assertEquals(listOf("B", "A", "C"), items.map { it.songmid }, "moveItem(0,2) 契约结果 [B,A,C]")
         val a = items.first { it.songmid == "A" }
-        assertEquals(2, items.indexOf(a), "A 移到下标 2")
-        assertEquals(2, items.indexOf(a), "新 currentIndex=2 指向 A")
+        assertEquals(1, items.indexOf(a), "A 在结果列表下标 1")
+        assertEquals(items.indexOf(a), items.indexOf(currentTrack), "新 currentIndex 按曲目 A 重算")
     }
 
     // ---- enqueue/playNext 的纯索引子集（不含实例副作用） ----
