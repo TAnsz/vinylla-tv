@@ -1,6 +1,6 @@
 package com.vinylla.tv.platform
 
-import com.vinylla.tv.metadata.MusicMetadata
+import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.MusicProvider
 import com.vinylla.tv.metadata.ToplistSummary
 import com.vinylla.tv.metadata.model.ProviderResult
