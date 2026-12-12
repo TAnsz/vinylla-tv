@@ -194,9 +194,17 @@ fun PlayerScreen(
                 }
 
                 // 右：歌词区。
+                // 歌词数据合流后接线（音源分支 feat/core-metadata-kw-search）：
+                // TODO(合流后接线)：LyricResolver.get(context).resolve(source, songmid, name, singer)
+                //   参数均取 controller.currentTrack()（即 playerState.track，类型 Track）：
+                //   source = track.source（平台标识，如 kw / tx）；songmid = track.songmid；
+                //   name = track.name；singer = track.singer。
+                // 返回 List<LyricLine>（每行 timeMs + text），逐行传入下方 lines；
+                // activeIndex 按播放进度算：pos = state.positionMs（playerState.positionMs），
+                // indexOfLast { it.timeMs <= pos }.takeIf { pos > 0 } ?: 0，空表传 -1。
                 LyricsPanel(
-                    lines = LYRICS_PLACEHOLDER,
-                    activeIndex = LYRICS_PLACEHOLDER.indices.firstOrNull() ?: 0,
+                    lines = emptyList(),
+                    activeIndex = -1,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -368,15 +376,9 @@ private fun qualityLabel(type: String): String = when (type) {
     else -> type
 }
 
-/** 歌词占位：歌词解析与逐行滚动在二期接 core:metadata 的 lyric()。 */
-private val LYRICS_PLACEHOLDER = listOf(
-    "歌词区占位",
-    "接 core:metadata 的 lyric() 后逐行高亮",
-)
-
 /**
  * 歌词区：当前行升为主色 + 加粗并垫白玻璃底，上下行逐级降透明度。
- * 不可聚焦，纯展示。
+ * 不可聚焦，纯展示。lines 为空时显示空态。
  */
 @Composable
 private fun LyricsPanel(
@@ -395,6 +397,15 @@ private fun LyricsPanel(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (lines.isEmpty()) {
+                // 歌词数据未接入（合流后由 LyricResolver 提供），先显示空态。
+                Text(
+                    text = "暂无歌词",
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeTitle,
+                )
+                return@Column
+            }
             lines.forEachIndexed { index, line ->
                 val active = index == activeIndex
                 // 透明度逐级下降：相邻 0.55、次相邻 0.4、更远 0.3。
@@ -535,6 +546,23 @@ private fun QueueDrawer(
                     verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
                 ) {
                     itemsIndexed(tracks, key = { _, track -> track.lxId }) { index, track ->
+                        if (index == currentIndex) {
+                            // 正在播放的这一首：行前缀标出状态。
+                            Text(
+                                text = "正在播放",
+                                color = GlassTokens.PrimaryStart,
+                                style = GlassTokens.TypeCaption,
+                                modifier = Modifier.padding(start = GlassTokens.SpaceS),
+                            )
+                        } else if (index == currentIndex + 1) {
+                            // 紧跟当前曲的下一首：同样用行前缀标出。
+                            Text(
+                                text = "下一首",
+                                color = GlassTokens.InkMuted,
+                                style = GlassTokens.TypeCaption,
+                                modifier = Modifier.padding(start = GlassTokens.SpaceS),
+                            )
+                        }
                         GlassTrackRow(
                             title = track.name,
                             subtitle = track.singer,
