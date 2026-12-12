@@ -20,11 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -116,7 +113,7 @@ fun PlaylistDetailScreen(
                         accent = accent,
                         playAllModifier = Modifier.focusRequester(playAllFocus),
                         onPlayAllClick = { onPlayAllClick(detail.tracks) },
-                        onMoveToTracks = { runCatching { firstTrackFocus.requestFocus() } },
+                        tracksFocusRequester = firstTrackFocus,
                         modifier = Modifier.width(260.dp),
                     )
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -127,7 +124,8 @@ fun PlaylistDetailScreen(
                             modifier = Modifier.padding(bottom = GlassTokens.SpaceM),
                         )
                         LazyColumn(
-                            modifier = Modifier.weight(1f),
+                            // focusRestorer：焦点离开列表时记住位置，再回来时恢复。
+                            modifier = Modifier.weight(1f).focusRestorer(),
                             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                             contentPadding = PaddingValues(bottom = GlassTokens.SpaceL),
                         ) {
@@ -157,7 +155,7 @@ private fun PlaylistInfoPanel(
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>,
     playAllModifier: Modifier,
     onPlayAllClick: () -> Unit,
-    onMoveToTracks: () -> Unit,
+    tracksFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -205,17 +203,11 @@ private fun PlaylistInfoPanel(
             }
         }
 
-        // 焦点在左栏时按 →：把焦点交给右栏第一首曲目（确定性入口）。
+        // 右邻居声明为右栏首行：让 Compose 焦点系统自己算导航，
+        // 不再用 onPreviewKeyEvent 吞方向键。
         Row(
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-            modifier = Modifier.onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
-                    onMoveToTracks()
-                    true
-                } else {
-                    false
-                }
-            },
+            modifier = Modifier.focusProperties { right = tracksFocusRequester },
         ) {
             GlassButton(
                 label = "播放全部",

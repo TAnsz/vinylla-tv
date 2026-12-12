@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -42,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,8 +111,10 @@ fun GlassTabPill(
             .defaultMinSize(minWidth = 60.dp)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target，
+            // 导致方向键导航异常（对齐 JetStream 的 Button(focusable(enabled = false))）。
             .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
             .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
             .clip(shape)
             .background(
@@ -157,8 +160,9 @@ fun GlassButton(
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .focusScale(focused)
         .onFocusChanged { focused = it.isFocused }
-        .focusable()
+        // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
         .clickable(enabled = enabled, onClick = onClick)
+        .semantics { contentDescription = label }
 
     if (kind == GlassButtonKind.Text) {
         Box(
@@ -355,8 +359,11 @@ fun GlassMiniPlayer(
             .height(36.dp)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
             .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
+            }
             .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
             .clip(shape)
             .background(GlassTokens.GlassWhite.copy(alpha = if (focused) GlassTokens.FillL3 else GlassTokens.FillL2))

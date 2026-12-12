@@ -46,6 +46,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import androidx.compose.foundation.Image
@@ -293,7 +295,6 @@ private fun MessageBanner(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.DirectionCenter) {
                     onDismiss()
@@ -378,7 +379,6 @@ private fun SourceRow(
             .onFocusChanged { focused = it.isFocused }
             .bringIntoViewRequester(bringIntoView)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -475,8 +475,9 @@ private fun GlassActionButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick),
+            // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = text },
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
@@ -505,8 +506,8 @@ private fun ImportButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = "从本地导入脚本" },
         focused = focused,
         focusStyle = FocusStyle.BORDER,
         contentPadding = GlassTokens.SpaceM,
@@ -562,7 +563,9 @@ private fun PhoneImportOverlay(
                         false
                     }
                 }
-                .focusable(),
+                // 这里没有 clickable，需要显式 focusable 才能接住返回键。
+                .focusable()
+                .semantics { contentDescription = "手机导入音源弹层，按返回键关闭" },
             focused = true,
             focusStyle = FocusStyle.BORDER,
             contentPadding = GlassTokens.SpaceL,

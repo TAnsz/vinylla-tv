@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
@@ -38,6 +39,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -258,37 +261,36 @@ fun PlayerScreen(
                     ) {
                         PlayerControl(
                             glyph = "⏮",
+                            label = "上一首",
                             focusRequester = prevFocus,
-                            onLeft = { },
-                            onRight = { playPauseFocus.requestFocus() },
+                            left = null,
+                            right = playPauseFocus,
                             onClick = { controller.skipPrevious() },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
                             glyph = if (playerState.isPlaying) "❚❚" else "▶",
+                            label = if (playerState.isPlaying) "暂停" else "播放",
                             primary = true,
                             focusRequester = playPauseFocus,
-                            onLeft = { prevFocus.requestFocus() },
-                            onRight = { nextFocus.requestFocus() },
+                            left = prevFocus,
+                            right = nextFocus,
                             onClick = { controller.togglePlay() },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
                             glyph = "⏭",
+                            label = "下一首",
                             focusRequester = nextFocus,
-                            onLeft = { playPauseFocus.requestFocus() },
-                            onRight = { qualityFocus.requestFocus() },
+                            left = playPauseFocus,
+                            right = qualityFocus,
                             onClick = { controller.skipNext() },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceXl))
                         Box(
-                            modifier = Modifier.onPreviewKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionLeft -> { nextFocus.requestFocus(); true }
-                                    Key.DirectionRight -> { queueFocus.requestFocus(); true }
-                                    else -> false
-                                }
+                            modifier = Modifier.focusProperties {
+                                left = nextFocus
+                                right = queueFocus
                             },
                         ) {
                             GlassButton(
@@ -299,12 +301,8 @@ fun PlayerScreen(
                         }
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                         Box(
-                            modifier = Modifier.onPreviewKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionLeft -> { qualityFocus.requestFocus(); true }
-                                    else -> false
-                                }
+                            modifier = Modifier.focusProperties {
+                                left = qualityFocus
                             },
                         ) {
                             GlassButton(
@@ -434,9 +432,10 @@ private fun LyricsPanel(
 @Composable
 private fun PlayerControl(
     glyph: String,
+    label: String,
     focusRequester: FocusRequester,
-    onLeft: () -> Unit,
-    onRight: () -> Unit,
+    left: FocusRequester?,
+    right: FocusRequester?,
     onClick: () -> Unit,
     primary: Boolean = false,
 ) {
@@ -449,15 +448,17 @@ private fun PlayerControl(
             .focusRequester(focusRequester)
             .focusScale(focused)
             .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.DirectionLeft -> { onLeft(); true }
-                    Key.DirectionRight -> { onRight(); true }
-                    else -> false
+            // 用 focusProperties 声明左右邻居，让 Compose 焦点系统自己算导航，
+            // 不再用 onPreviewKeyEvent 吞方向键（后者绕过框架）。
+            .focusProperties {
+                if (left != null) this.left = left
+                if (right != null) this.right = right
+            }
                 }
             }
             .clickable(onClick = onClick)
+            // 图标是纯字符（⏮ / ▶ / ⏭），读屏需要可读描述。
+            .semantics { contentDescription = label }
             .focusIndicator(focused = focused, shape = CircleShape, style = FocusStyle.GLOW)
             .clip(CircleShape)
             .then(

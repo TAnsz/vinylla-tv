@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -131,6 +132,9 @@ fun HomeScreen(
                     item(key = "playlists") {
                         HomeSection(title = "推荐歌单") {
                             LazyRow(
+                                // focusRestorer：焦点离开这行时记住最后聚焦的卡片，
+                                // 再次进入时回到它（设计稿：返回后焦点回到进入时的卡片）。
+                                modifier = Modifier.focusRestorer(),
                                 contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                             ) {
@@ -156,6 +160,7 @@ fun HomeScreen(
                         item(key = "tracks") {
                             HomeSection(title = "热门单曲") {
                                 LazyRow(
+                                    modifier = Modifier.focusRestorer(),
                                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                                 ) {

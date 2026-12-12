@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -259,7 +260,7 @@ private fun TrackResultList(
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
         androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().focusRestorer(),
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
             contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
         ) {

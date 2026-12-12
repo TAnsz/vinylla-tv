@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -106,7 +108,8 @@ fun GlassListRow(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable { onClick() },
+            .clickable { onClick() }
+            .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         tier = tier,
         focused = focused,
@@ -234,7 +237,8 @@ fun GlassMediaCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable { onClick() },
+            .clickable { onClick() }
+            .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         focused = focused,
         focusStyle = focusStyle,
