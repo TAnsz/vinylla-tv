@@ -1,12 +1,15 @@
 package com.vinylla.tv.metadata.model
 
 import android.content.Context
+import android.util.Log
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.model.MusicUrlRequest
 import com.vinylla.tv.source.model.MusicUrlResult
 import com.vinylla.tv.source.model.PlayableMedia
+import com.vinylla.tv.source.model.SourceInfo
 import com.vinylla.tv.source.model.failureReason
 import com.vinylla.tv.source.model.toPlayableMedia
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -27,15 +30,18 @@ private const val NO_SOURCE_CODE = -1
 private const val NO_SOURCE_MSG = "无可用音源"
 private const val ALL_DISABLED_MSG = "已导入的音源全部处于停用状态，请到设置 → 音源管理里启用"
 private const val ENGINE_MISSING_MSG = "音源未加载"
+/** 与 `MainActivity` 的取址失败日志同 TAG，便于一次性捞出整条取址链路。 */
+private const val TAG = "PlaybackWiring"
 
 /**
  * 元数据 → 可播媒体：全链路唯一的取址入口。
  *
- * 只做三件事：挑一个已启用的音源、把 [MusicMetadata] 拼成 lx 旧格式 musicInfo、把
- * [MusicUrlResult] 映射成 [ProviderResult]。成功/失败判定全部复用 `core/source` 已有的
- * `toPlayableMedia()` / `failureReason()`，本类不再自带第二套判定。
+ * 只做三件事：按顺序挑已启用的音源（第一层换源，取址期）、把 [MusicMetadata] 拼成 lx 旧格式
+ * musicInfo、把 [MusicUrlResult] 映射成 [ProviderResult]。成功/失败判定全部复用 `core/source`
+ * 已有的 `toPlayableMedia()` / `failureReason()`，本类不再自带第二套判定。
  *
- * 多音源优先级与用户手选音源本期不做：固定取 `sources` 里第一个 `enabled` 的音源。
+ * 换源只做取址期这一层：按 `sources` 列表顺序遍历所有 `enabled` 音源，第一个给出可播地址的即采用；
+ * 单源失败只记一行日志继续下一个，全失败才整体失败并汇总各源原因。用户手选音源、优先级排序本期不做。
  */
 class PlaybackResolver(private val manager: SourceManager) {
 
@@ -44,8 +50,9 @@ class PlaybackResolver(private val manager: SourceManager) {
         quality: String? = null,
     ): ProviderResult<PlayableMedia> {
         val all = manager.sources.value
-        val sourceId = all.firstOrNull { it.enabled }?.id
-            ?: return ProviderResult(
+        val enabled = all.filter { it.enabled }
+        if (enabled.isEmpty()) {
+            return ProviderResult(
                 data = null,
                 // 区分「一个音源都没导入」和「导入了但全被停用」：
                 // 后者用户只需去设置页打开开关，原来的统一文案会让人以为没导入。
@@ -54,39 +61,88 @@ class PlaybackResolver(private val manager: SourceManager) {
                     if (all.isEmpty()) NO_SOURCE_MSG else ALL_DISABLED_MSG,
                 ),
             )
+        }
 
-        val result = manager.requestMusicUrl(
-            sourceId = sourceId,
-            request = MusicUrlRequest(
-                sourceId = sourceId,
-                source = meta.source,
-                action = ACTION_MUSIC_URL,
-                info = meta.toLxMusicInfo(),
-                quality = quality ?: pickQuality(meta),
-            ),
-        )
-
-        result.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
-
-        // 首选音质取址失败时，降级重试：音源对不认识的档位常直接返回失败，
-        // 逐档往下试到脚本真能给出地址为止（最差用标准 128k）。
-        if (quality == null) {
-            for (fallback in FALLBACK_QUALITIES) {
-                if (fallback == pickQuality(meta)) continue
-                val retry = manager.requestMusicUrl(
-                    sourceId = sourceId,
-                    request = MusicUrlRequest(
-                        sourceId = sourceId,
-                        source = meta.source,
-                        action = ACTION_MUSIC_URL,
-                        info = meta.toLxMusicInfo(),
-                        quality = fallback,
+        // 第一层换源：按 sources 顺序把所有 enabled 音源逐个试过去，第一个拿到可播地址的就采用。
+        // 单个源抛异常 / 返回 ScriptError / code 不为 200 / 地址为空，都只记一行日志继续下一个，
+        // 整条链不因某个源出问题而中断。
+        val failures = mutableListOf<String>()
+        var engineMissingOnly = true
+        enabled.forEachIndexed { index, source ->
+            val attempt = try {
+                resolveFrom(source, meta, quality)
+            } catch (cancel: CancellationException) {
+                // 协程被取消不算音源失败，照常向上抛，否则会把取消吞成一次普通取址失败。
+                throw cancel
+            } catch (t: Throwable) {
+                ProviderResult(
+                    data = null,
+                    error = MetadataError.ScriptError(
+                        NO_SOURCE_CODE,
+                        t.message ?: t::class.java.simpleName,
                     ),
                 )
-                retry.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
+            }
+
+            val media = attempt.data
+            if (media != null) {
+                // PlayableMedia 没有 sourceId 字段，成功源只在这里留痕，不为日志改数据类。
+                Log.i(TAG, "取址成功：第 ${index + 1}/${enabled.size} 个音源「${source.name}」(${source.id})")
+                return ProviderResult(data = media)
+            }
+
+            val error = attempt.error ?: MetadataError.NoResult
+            val reason = error.describe()
+            Log.w(TAG, "取址失败：第 ${index + 1}/${enabled.size} 个音源「${source.name}」(${source.id})：$reason")
+            failures += "${source.name}: $reason"
+            if (!error.isEngineMissing()) {
+                engineMissingOnly = false
             }
         }
-        return ProviderResult(data = null, error = result.toMetadataError())
+
+        // 所有源都只是「引擎没加载」时沿用原文案（只有一个源时与换源前逐字相同），
+        // 其余情况逐源列出原因，电视上看一眼就知道谁挂了。
+        val message = if (engineMissingOnly) ENGINE_MISSING_MSG else failures.joinToString("；")
+        return ProviderResult(data = null, error = MetadataError.ScriptError(NO_SOURCE_CODE, message))
+    }
+
+    /**
+     * 单个音源的一次取址：首选音质 + 该源内部原有的降级重试。
+     *
+     * 不抛异常（除了协程取消）：`data` 非空即命中，`error` 是首个档位的失败原因，
+     * 与换源前的整体返回值保持一致。
+     */
+    private suspend fun resolveFrom(
+        source: SourceInfo,
+        meta: MusicMetadata,
+        quality: String?,
+    ): ProviderResult<PlayableMedia> {
+        val preferred = quality ?: pickQuality(meta)
+        // 用户手选了音质就不再降级，尊重选择；否则按 FALLBACK_QUALITIES 逐档往下试：
+        // 音源对不认识的档位常直接返回失败，试到脚本真能给出地址为止（最差用标准 128k）。
+        val tries = if (quality == null) {
+            listOf(preferred) + FALLBACK_QUALITIES.filter { it != preferred }
+        } else {
+            listOf(preferred)
+        }
+
+        val info = meta.toLxMusicInfo()
+        var firstError: MetadataError? = null
+        for (attemptQuality in tries) {
+            val result = manager.requestMusicUrl(
+                sourceId = source.id,
+                request = MusicUrlRequest(
+                    sourceId = source.id,
+                    source = meta.source,
+                    action = ACTION_MUSIC_URL,
+                    info = info,
+                    quality = attemptQuality,
+                ),
+            )
+            result.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
+            if (firstError == null) firstError = result.toMetadataError()
+        }
+        return ProviderResult(data = null, error = firstError ?: MetadataError.NoResult)
     }
 
     /**
@@ -120,6 +176,19 @@ private fun MusicUrlResult.toMetadataError(): MetadataError =
     } else {
         MetadataError.ScriptError(code, failureReason())
     }
+
+/** `SourceManager` 取不到引擎时的原样透出错误，用于保住「音源未加载」这条老文案。 */
+private fun MetadataError.isEngineMissing(): Boolean =
+    this is MetadataError.ScriptError && code == NO_SOURCE_CODE && msg == ENGINE_MISSING_MSG
+
+/** [MetadataError] → 一行可读原因，用于逐源日志和全失败汇总。 */
+private fun MetadataError.describe(): String = when (this) {
+    is MetadataError.ScriptError -> msg.ifBlank { "脚本错误 code=$code" }
+    MetadataError.Timeout -> "超时"
+    MetadataError.NoResult -> "无结果"
+    is MetadataError.Network -> msg
+    MetadataError.Unsupported -> "不支持"
+}
 
 /**
  * [MusicMetadata] → lx 旧格式 musicInfo（JSON 串），键名照 lx `src/utils/index.ts:82-123`。
