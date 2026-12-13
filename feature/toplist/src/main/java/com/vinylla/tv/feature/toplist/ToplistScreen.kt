@@ -149,7 +149,7 @@ private fun ToplistListPage(
                 GlassStateCard(
                     title = "榜单加载失败",
                     description = state.message,
-                    glyph = "!",
+                    glyphIcon = com.vinylla.tv.designsystem.VinyllaIcons.ErrorOutline,
                 )
             }
 
@@ -254,13 +254,15 @@ private fun ToplistGridCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = toplist.updateInfo ?: "",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!toplist.updateInfo.isNullOrBlank()) {
+                    Text(
+                        text = toplist.updateInfo,
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -306,7 +308,7 @@ private fun ToplistDetailPage(
             GlassStateCard(
                 title = "榜单曲目加载失败",
                 description = state.message,
-                glyph = "!",
+                glyphIcon = com.vinylla.tv.designsystem.VinyllaIcons.ErrorOutline,
             )
         }
 

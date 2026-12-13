@@ -118,7 +118,7 @@ fun LibraryScreen(
                 GlassStateCard(
                     title = "播放列表加载失败",
                     description = state.message,
-                    glyph = "!",
+                    glyphIcon = com.vinylla.tv.designsystem.VinyllaIcons.ErrorOutline,
                 )
             }
 
@@ -360,7 +360,9 @@ private fun PlaylistDetailColumn(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            // 按钮中心线与「标题首行」对齐（标题两行高，CenterVertically 会让按钮下沉）：
+            // 用 Top 对齐 + 给按钮留一行高度的内边距，基线更稳。
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -379,8 +381,14 @@ private fun PlaylistDetailColumn(
             }
             // 重命名 / 删除 chip：收藏与临时播放列表不显示。
             if (!detail.playlist.isFavorites && !detail.playlist.isTemp) {
-                GlassButton(label = "重命名", focusRequester = rowActionFocus, onClick = { onRename(detail.playlist) })
-                GlassButton(label = "删除", onClick = { onDelete(detail.playlist) })
+                Row(
+                    modifier = Modifier.padding(top = GlassTokens.SpaceS),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                ) {
+                    GlassButton(label = "重命名", focusRequester = rowActionFocus, onClick = { onRename(detail.playlist) })
+                    GlassButton(label = "删除", onClick = { onDelete(detail.playlist) })
+                }
             }
         }
         // 播放全部：直接挂外部锚点（左栏按 → 的落点就是这个按钮）。

@@ -415,15 +415,18 @@ fun GlassRemoteHint(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * 空 / 错误状态卡：插画图标 + 标题 + 说明 + 1–2 颗按钮。
+ * 空 / 错误状态卡：图标 + 标题 + 说明 + 1–2 颗按钮。
  * 状态文案由调用方给，组件不判断状态。
+ * 12-13 反色/图标化修正：圆形底色改 SurfaceL3 浅底 + primary 图标（原 primary 渐变底上
+ * 深色 glyph 文字反色不稳、且「♪」「!」文字当图标）；[glyphIcon] 为 null 时退回
+ * 图标位不渲染，不再显示字符。
  */
 @Composable
 fun GlassStateCard(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
-    glyph: String = "♪",
+    glyphIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     actions: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     Column(
@@ -431,11 +434,18 @@ fun GlassStateCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
     ) {
-        Box(
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(PrimaryGradient),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text = glyph, color = GlassTokens.OnPrimary, style = GlassTokens.TypeSection)
+        if (glyphIcon != null) {
+            Box(
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(GlassTokens.SurfaceL3),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = glyphIcon,
+                    contentDescription = null,
+                    tint = GlassTokens.PrimaryStart,
+                    modifier = Modifier.size(GlassTokens.IconLg),
+                )
+            }
         }
         Text(
             text = title,

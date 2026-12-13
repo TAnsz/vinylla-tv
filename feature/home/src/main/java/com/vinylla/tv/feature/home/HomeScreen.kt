@@ -105,7 +105,7 @@ fun HomeScreen(
                 GlassStateCard(
                     title = "首页加载失败",
                     description = state.message,
-                    glyph = "!",
+                    glyphIcon = com.vinylla.tv.designsystem.VinyllaIcons.ErrorOutline,
                 )
             }
 

@@ -89,7 +89,7 @@ fun PlaylistDetailScreen(
                 GlassStateCard(
                     title = "歌单加载失败",
                     description = state.message,
-                    glyph = "!",
+                    glyphIcon = com.vinylla.tv.designsystem.VinyllaIcons.ErrorOutline,
                 )
             }
 
@@ -218,7 +218,15 @@ private fun PlaylistInfoPanel(
                 kind = GlassButtonKind.Primary,
                 modifier = playAllModifier,
                 onClick = onPlayAllClick,
-                leading = { Text(text = "▶", color = GlassTokens.OnPrimary, style = GlassTokens.TypeBody) },
+                // 图标统一走 VinyllaIcons（规程 §4：不许「▶」文字当图标）。
+                leading = {
+                    androidx.compose.material3.Icon(
+                        imageVector = com.vinylla.tv.designsystem.VinyllaIcons.Play,
+                        contentDescription = null,
+                        tint = GlassTokens.OnPrimary,
+                        modifier = Modifier.size(GlassTokens.IconMd),
+                    )
+                },
             )
         }
     }
