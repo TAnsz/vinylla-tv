@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class KwToplistTest {
 
@@ -50,6 +51,8 @@ class KwToplistTest {
         assertEquals("110100626", song.albumId)
         assertEquals(218L, song.intervalSec)
         assertEquals(listOf("128k", "320k", "flac"), song.types.map { it.type })
+        // kbangserver 的 formats 只有档位没有字节数，size 必须留空（界面别渲染空串）。
+        assertTrue(song.types.all { it.size.isEmpty() })
         assertEquals("kw", song.source)
     }
 

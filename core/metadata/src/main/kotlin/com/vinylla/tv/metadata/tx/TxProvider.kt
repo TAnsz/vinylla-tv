@@ -44,6 +44,9 @@ class TxProvider(
     private val http: TxHttp = OkHttpTxHttp(),
 ) : MusicProvider {
 
+    /** songmid → 数字 songID，QRC 歌词接口只认数字 id；进程内缓存避免每首重复查。 */
+    private val songIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override val id: String get() = ID
 
     override val displayName: String get() = "QQ音乐"
@@ -315,8 +318,111 @@ class TxProvider(
     override suspend fun lyric(item: MusicMetadata): ProviderResult<LyricText> {
         val songmid = item.songmid.trim()
         if (songmid.isEmpty()) return ProviderResult(null, MetadataError.NoResult)
-        return load({ http.get(buildLyricUrl(songmid), LYRIC_HEADERS) }, ::parseLyric)
+        // 优先 QRC（有逐字 + 更准的行时间轴），拿不到再回退旧的明文 LRC 接口。
+        fetchQrcLyric(songmid)?.let { return ProviderResult(it, null) }
+        return fetchPlainLrc(songmid)
     }
+
+    /**
+     * QRC 路线：songmid → 数字 songID（`get_song_detail_yqq`）→ `GetPlayLyricInfo(qrc=1)`
+     * → 自研 3DES 变体解密 → inflate → QRC 解析。
+     * 任一步失败返回 null，由调用方回退明文 LRC；不让 QRC 失败影响歌词可用性。
+     */
+    private suspend fun fetchQrcLyric(songmid: String): LyricText? {
+        return try {
+            val songId = resolveSongId(songmid) ?: return null
+            val body = http.post(MUSICU_URL, buildQrcBody(songId))
+            val root = json.parseToJsonElement(body).jsonObject
+            if (root.intOrNull("code") != 0) return null
+            val req = root.objectOrNull("req") ?: return null
+            if (req.intOrNull("code") != 0) return null
+            val data = req.objectOrNull("data") ?: return null
+            val hex = data.stringOrNull("lyric")?.takeIf { it.isNotBlank() } ?: return null
+            val plain = QrcDecoder.decode(hex)
+            if (plain.isBlank()) return null
+            val parsed = QrcLyrics.parse(plain)
+            if (parsed.lyric.isBlank()) return null
+            val trans = data.stringOrNull("trans")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { QrcDecoder.decode(it) }
+                ?.let { QrcLyrics.parse(it).lyric }
+                ?.takeIf { it.isNotBlank() }
+            LyricText(
+                lyric = parsed.lyric,
+                tlyric = trans,
+                lxlyric = parsed.lxlyric.takeIf { it.isNotBlank() },
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun resolveSongId(songmid: String): String? {
+        songIdCache[songmid]?.let { return it }
+        return try {
+            val body = http.post(MUSICU_URL, buildSongDetailBody(songmid))
+            val root = json.parseToJsonElement(body).jsonObject
+            if (root.intOrNull("code") != 0) return null
+            val req = root.objectOrNull("req") ?: return null
+            if (req.intOrNull("code") != 0) return null
+            val id = req.objectOrNull("data")
+                ?.objectOrNull("track_info")
+                ?.stringOrNull("id")
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            songIdCache[songmid] = id
+            id
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun buildSongDetailBody(songmid: String): String = buildJsonObject {
+        putJsonObject("comm") {
+            put("ct", "19")
+            put("cv", "1859")
+            put("uin", "0")
+        }
+        putJsonObject("req") {
+            put("module", "music.pf_song_detail_svr")
+            put("method", "get_song_detail_yqq")
+            putJsonObject("param") {
+                put("song_type", 0)
+                put("song_mid", songmid)
+            }
+        }
+    }.toString()
+
+    private fun buildQrcBody(songId: String): String = buildJsonObject {
+        putJsonObject("comm") {
+            put("ct", "19")
+            put("cv", "1859")
+            put("uin", "0")
+        }
+        putJsonObject("req") {
+            put("method", "GetPlayLyricInfo")
+            put("module", "music.musichallSong.PlayLyricInfo")
+            putJsonObject("param") {
+                put("format", "json")
+                put("crypt", 1)
+                put("ct", 19)
+                put("cv", 1873)
+                put("interval", 0)
+                put("lrc_t", 0)
+                put("qrc", 1)
+                put("qrc_t", 0)
+                put("roma", 1)
+                put("roma_t", 0)
+                put("songID", songId.toLongOrNull() ?: 0L)
+                put("trans", 1)
+                put("trans_t", 0)
+                put("type", -1)
+            }
+        }
+    }.toString()
+
+    private suspend fun fetchPlainLrc(songmid: String): ProviderResult<LyricText> =
+        load({ http.get(buildLyricUrl(songmid), LYRIC_HEADERS) }, ::parseLyric)
 
     private fun buildLyricUrl(songmid: String): String =
         LYRIC_URL +

@@ -88,6 +88,8 @@ fun LibraryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
+    focusTrackKey: String? = null,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
@@ -120,6 +122,9 @@ fun LibraryScreen(
 
             is LibraryUiState.Content -> {
                 val content = state
+                // 显式焦点链的锚点：左栏 → 右栏（播放全部），右栏 → 左栏（记住原行）。
+                val leftColumnFocus = remember { FocusRequester() }
+                val playAllAnchor = remember { FocusRequester() }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -151,16 +156,18 @@ fun LibraryScreen(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
                     ) {
-                        // 左栏：列表 + 新建按钮。
+                        // 左栏：列表 + 新建按钮。每行 → 进右栏「播放全部」；← 回 rail（外层容器）。
                         PlaylistListColumn(
                             playlists = content.playlists,
                             selectedId = content.selectedId,
                             entryFocus = firstRowFocus,
                             onSelect = onSelectPlaylist,
                             onCreateClick = { showCreateDialog = true },
+                            onMoveRight = { runCatching { playAllAnchor.requestFocus() } },
+                            playAllAnchor = playAllAnchor,
                             modifier = Modifier.width(280.dp),
                         )
-                        // 右栏：详情。
+                        // 右栏：详情。首行 ← 回左栏；播放全部挂锚点。
                         PlaylistDetailColumn(
                             detail = content.detail,
                             onPlayAll = onPlayAll,
@@ -171,6 +178,9 @@ fun LibraryScreen(
                             onDelete = { deleteTarget = it },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             firstTrackFocus = remember { FocusRequester() },
+                            playAllAnchor = playAllAnchor,
+                            onMoveLeft = { runCatching { leftColumnFocus.requestFocus() } },
+                            focusTrackKey = focusTrackKey,
                         )
                     }
                 }
@@ -229,7 +239,10 @@ private fun PlaylistListColumn(
     entryFocus: FocusRequester,
     onSelect: (String) -> Unit,
     onCreateClick: () -> Unit,
+    onMoveRight: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 右栏「播放全部」的锚点：左栏行按 → 的落点。 */
+    playAllAnchor: FocusRequester,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
         LazyColumn(
@@ -238,6 +251,8 @@ private fun PlaylistListColumn(
         ) {
             itemsIndexed(playlists, key = { _, p -> p.id }) { index, playlist ->
                 val selected = playlist.id == selectedId
+                // 左栏行按 → 进右栏「播放全部」（显式焦点链，不靠默认空间导航）。
+                Box(modifier = Modifier.focusProperties { right = playAllAnchor }) {
                 GlassListRow(
                     title = playlist.name,
                     subtitle = "${playlist.trackCount} 首 · ${formatUpdatedAt(playlist.updatedAt)}",
@@ -246,22 +261,40 @@ private fun PlaylistListColumn(
                     onClick = { onSelect(playlist.id) },
                     leading = {
                         Text(
-                            text = if (playlist.isFavorites) "♥" else "♫",
+                            text = when {
+                                playlist.isFavorites -> "♥"
+                                playlist.isTemp -> "▶"
+                                else -> "♫"
+                            },
                             color = if (playlist.isFavorites) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
                             style = GlassTokens.TypeTitle,
                         )
                     },
                     trailing = {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(GlassTokens.PrimaryStart),
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+                        ) {
+                            if (playlist.isTemp) {
+                                // 临时播放列表的「播放中」位标记。
+                                Text(
+                                    text = "播放中",
+                                    color = GlassTokens.PrimaryStart,
+                                    style = GlassTokens.TypeCaption,
+                                )
+                            }
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(GlassTokens.PrimaryStart),
+                                )
+                            }
                         }
                     },
                 )
+                }
             }
         }
         GlassButton(
@@ -284,6 +317,12 @@ private fun PlaylistDetailColumn(
     onDelete: (UserPlaylistUi) -> Unit,
     modifier: Modifier = Modifier,
     firstTrackFocus: FocusRequester,
+    /** 「播放全部」的外部锚点：左栏按 → 时焦点落到这里。 */
+    playAllAnchor: FocusRequester,
+    /** 右栏按 ← 回左栏的回调。 */
+    onMoveLeft: () -> Unit,
+    /** 要恢复焦点的曲目 key（`source|songmid`），null 走默认首行。 */
+    focusTrackKey: String? = null,
 ) {
     val playAllFocus = remember { FocusRequester() }
 
@@ -292,7 +331,19 @@ private fun PlaylistDetailColumn(
         return
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+    Column(
+        modifier = modifier
+            // 右栏按 ← 回左栏（显式焦点链）。
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                    onMoveLeft()
+                    true
+                } else {
+                    false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -312,18 +363,27 @@ private fun PlaylistDetailColumn(
                     style = GlassTokens.TypeCaption,
                 )
             }
-            // 重命名 / 删除 chip：收藏列表不显示。
-            if (!detail.playlist.isFavorites) {
+            // 重命名 / 删除 chip：收藏与临时播放列表不显示。
+            if (!detail.playlist.isFavorites && !detail.playlist.isTemp) {
                 GlassButton(label = "重命名", onClick = { onRename(detail.playlist) })
                 GlassButton(label = "删除", onClick = { onDelete(detail.playlist) })
             }
         }
+        // 播放全部：直接挂外部锚点（左栏按 → 的落点就是这个按钮）。
         GlassButton(
             label = "播放全部",
             kind = GlassButtonKind.Primary,
-            focusRequester = playAllFocus,
+            focusRequester = playAllAnchor,
             onClick = { onPlayAll(detail.playlist.id) },
         )
+        // 焦点恢复：focusTrackKey 匹配到的曲目行拿初始焦点（从播放页返回落回刚才那首）。
+        val focusRowIndex = detail.tracks.indexOfFirst { "${it.source}|${it.songmid}" == focusTrackKey }
+        val matchedRowFocus = remember { FocusRequester() }
+        LaunchedEffect(focusTrackKey, detail.playlist.id) {
+            if (focusRowIndex >= 0) {
+                runCatching { matchedRowFocus.requestFocus() }
+            }
+        }
         if (detail.tracks.isEmpty()) {
             GlassListPlaceholder(
                 text = "这个列表还没有曲目",
@@ -339,7 +399,7 @@ private fun PlaylistDetailColumn(
             ) {
                 itemsIndexed(detail.tracks, key = { _, t -> "${t.source}:${t.songmid}" }) { index, track ->
                     val rowModifier = if (index == 0) {
-                        Modifier.focusProperties { left = playAllFocus }
+                        Modifier.focusProperties { left = playAllAnchor }
                     } else {
                         Modifier
                     }
@@ -350,7 +410,11 @@ private fun PlaylistDetailColumn(
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · "),
                             focusStyle = FocusStyle.INSET,
-                            focusRequester = if (index == 0) firstTrackFocus else null,
+                            focusRequester = when (index) {
+                                focusRowIndex -> matchedRowFocus
+                                0 -> firstTrackFocus
+                                else -> null
+                            },
                             onClick = { onTrackClick(track) },
                             leading = {
                                 Text(

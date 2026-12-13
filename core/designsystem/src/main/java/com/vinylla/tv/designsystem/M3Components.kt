@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,9 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +67,7 @@ fun M3MediaCard(
     )
 }
 
-/** 16:9 横图卡片：歌单推荐用，左图右文。 */
+/** 16:9 横图卡片：tv-material3 Surface 实现，封面在上文字在下，同 shape 贯穿无方角。 */
 @Composable
 fun M3WideCard(
     title: String,
@@ -70,27 +77,32 @@ fun M3WideCard(
     subtitle: String? = null,
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> =
         GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
-    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
 
-    GlassSurface(
+    androidx.tv.material3.Surface(
+        onClick = onClick,
         modifier = modifier
             .width(200.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusScale(focused)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .clickable { onClick() }
-            .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
-        shape = shape,
-        focused = focused,
-        focusStyle = FocusStyle.BORDER,
-        contentPadding = 0.dp,
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
+            focusedContainerColor = GlassTokens.SurfaceL3,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Column {
             GlassCover(
@@ -105,7 +117,6 @@ fun M3WideCard(
             ) {
                 Text(
                     text = title,
-                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
                     style = GlassTokens.TypeCardTitle,
                     maxLines = 1,
                 )
@@ -129,57 +140,51 @@ fun M3NavItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
-    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusPill)
 
-    Box(
+    androidx.tv.material3.Surface(
+        onClick = onClick,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .height(44.dp)
-            .focusScale(focused)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
-            .clip(shape)
-            .background(
-                when {
-                    focused -> GlassTokens.SurfaceL3
-                    selected -> GlassTokens.PrimaryStart
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                },
-            )
-            .clickable { onClick() }
-            .padding(horizontal = GlassTokens.SpaceL),
-        contentAlignment = Alignment.CenterStart,
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
+            focusedContainerColor = if (selected) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
+            focusedContentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
         ) {
             // icon 位：小圆点标识（正式 icon 下轮补 Material Icons 依赖后换）。
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .clip(RoundedCornerShape(100)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
-                            RoundedCornerShape(100),
-                        ),
-                )
-            }
+                    .background(
+                        if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
+                        RoundedCornerShape(100),
+                    ),
+            )
             Text(
                 text = label,
-                color = if (selected && !focused) GlassTokens.OnPrimary else GlassTokens.Ink,
                 style = GlassTokens.TypeBodyLarge,
                 maxLines = 1,
             )
@@ -204,5 +209,115 @@ fun M3Wordmark(
         )
         Spacer(modifier = Modifier.weight(1f))
         trailing?.invoke()
+    }
+}
+
+/**
+ * 图标按钮：48dp 可聚焦区、24dp 图标，tv-material3 Surface 实现。
+ * [primary]=true 时 primary 实心圆 + 白图标（播放/暂停主键）；[active]=true 时图标 primary 染色。
+ */
+@Composable
+fun M3IconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    active: Boolean = false,
+    focusRequester: FocusRequester? = null,
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
+
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .size(48.dp)
+            .onFocusChanged { },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = if (primary) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = when {
+                primary -> GlassTokens.OnPrimary
+                active -> GlassTokens.PrimaryStart
+                else -> GlassTokens.Ink
+            },
+            focusedContainerColor = if (primary) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
+            focusedContentColor = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 左侧 M3 Navigation Rail（TV 版）：宽 100dp 整列到底，竖排导航项。
+ *
+ * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
+ * - 图标位沿用占位小圆点（material-icons-extended 未引入）。
+ * - D-pad：rail 内 ↑↓ 移动；[onMoveToContent] 在内容区按 ← 时回 rail；
+ *   rail 最后一项按 ↓ 吞掉（不出去）。
+ * - 顶部 wordmark 槽 [header] 画在 rail 顶端（设计稿：vinyl♬）。
+ */
+@Composable
+fun M3NavigationRail(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    itemFocusRequesters: List<FocusRequester>? = null,
+    onItemFocused: (Boolean) -> Unit = {},
+    onMoveToContent: () -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier
+            .width(100.dp)
+            .fillMaxHeight()
+            .background(GlassTokens.SurfaceL1)
+            .onFocusChanged { onItemFocused(it.hasFocus) }
+            .padding(horizontal = GlassTokens.SpaceM),
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
+        header?.invoke()
+        Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
+        items.forEachIndexed { index, label ->
+            M3NavItem(
+                label = label,
+                selected = index == selectedIndex,
+                onClick = { onSelected(index) },
+                focusRequester = itemFocusRequesters?.getOrNull(index),
+                onFocused = { },
+                modifier = Modifier
+                    .height(44.dp)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            // 内容区在右侧：rail 上按 → 进内容区入口。
+                            Key.DirectionRight -> {
+                                onMoveToContent()
+                                true
+                            }
+
+                            else -> false
+                        }
+                    },
+            )
+        }
     }
 }

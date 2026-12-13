@@ -5,7 +5,7 @@ package com.vinylla.tv.feature.library
  * 本组件不读存储、不做写库，只回调。
  */
 
-/** 左栏的一个播放列表条目（「我的收藏」固定第一）。 */
+/** 左栏的一个播放列表条目（「我的收藏」固定第一，「临时播放列表」固定第二）。 */
 data class UserPlaylistUi(
     val id: String,
     val name: String,
@@ -13,6 +13,8 @@ data class UserPlaylistUi(
     /** 更新时间戳（毫秒），仅用于显示排序说明，格式化在 UI 层做。 */
     val updatedAt: Long,
     val isFavorites: Boolean,
+    /** 是否为常驻临时播放列表（当前播放队列）：不显示改名/删除，显示「播放中」位标记。 */
+    val isTemp: Boolean = false,
 )
 
 /** 右栏曲目行。 */

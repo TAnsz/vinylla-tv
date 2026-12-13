@@ -128,7 +128,59 @@ class LibraryStoreTest {
         s.rename(a.id, "a2")
         val order = s.playlists().map { it.id }
         assertEquals(LibraryStore.FAVORITES_ID, order.first())
-        assertEquals(a.id, order[1])
-        assertEquals(b.id, order[2])
+        assertEquals(LibraryStore.TEMP_ID, order[1])
+        assertEquals(a.id, order[2])
+        assertEquals(b.id, order[3])
+    }
+
+    // ---- 临时播放列表（常驻，lx「试听列表」语义） ----
+
+    @Test
+    fun `首次初始化自动建temp`() {
+        val s = newStore()
+        val temp = s.temp()
+        assertEquals(LibraryStore.TEMP_ID, temp.id)
+        assertTrue(temp.tracks.isEmpty())
+    }
+
+    @Test
+    fun `temp不可删不可改名`() {
+        val s = newStore()
+        assertFalse(s.delete(LibraryStore.TEMP_ID))
+        assertFalse(s.rename(LibraryStore.TEMP_ID, "xx"))
+        assertEquals(LibraryStore.TEMP_NAME, s.temp().name)
+    }
+
+    @Test
+    fun `replaceTemp整体替换且顺序保持`() {
+        val s = newStore()
+        s.replaceTemp(listOf(track("A"), track("B"), track("C")))
+        assertEquals(listOf("A", "B", "C"), s.temp().tracks.map { it.songmid })
+        s.replaceTemp(listOf(track("X")))
+        assertEquals(listOf("X"), s.temp().tracks.map { it.songmid })
+    }
+
+    @Test
+    fun `addToTemp复用已存在不重复不跳位`() {
+        val s = newStore()
+        s.replaceTemp(listOf(track("A"), track("B")))
+        assertFalse(s.addToTemp(track("A")), "已存在返回 false")
+        assertEquals(listOf("A", "B"), s.temp().tracks.map { it.songmid }, "顺序不变")
+        assertTrue(s.addToTemp(track("C")))
+        assertEquals(listOf("A", "B", "C"), s.temp().tracks.map { it.songmid })
+    }
+
+    @Test
+    fun `存量用户升级自动补temp`() {
+        val dir = Files.createTempDirectory("vinylla-library-legacy").toFile()
+        // 旧版文件只有收藏 + 一个自建列表，没有 temp
+        java.io.File(dir, "library.json").writeText(
+            """[{"id":"favorites","name":"我的收藏","createdAt":1,"updatedAt":1,"tracks":[]},
+               {"id":"p1","name":"旧列表","createdAt":2,"updatedAt":2,"tracks":[]}]""",
+        )
+        val s = LibraryStore(dir, unused = true).also { it.logSink = { _, _ -> } }
+        val order = s.playlists().map { it.id }
+        assertTrue(LibraryStore.TEMP_ID in order, "升级后自动补 temp")
+        assertEquals(3, order.size)
     }
 }

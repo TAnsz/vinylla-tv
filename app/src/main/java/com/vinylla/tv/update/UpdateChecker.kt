@@ -6,14 +6,16 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * 更新检查与下载（app 层，OkHttp 不在此模块限制内用 HttpURLConnection，照 Aerial 的 fetch 模式）。
+ * 更新检查与下载。
  *
- * 更新源：
- * - 版本信息：GitHub API releases/latest（UA 必带，超时 8s/10s，失败重试一次）
- * - APK 下载：GitHub release asset 直链，失败回退 jsdelivr fastly 线路（绝不 raw.githubusercontent.com）
+ * 源链（真机验证后定的兜底顺序，写死并逐源打日志）：
+ * 1. GitHub API releases/latest（首选，能给完整 release 元数据含 digest）
+ * 2. 纯文本版本文件 fastly.jsdelivr.net/gh/TAnsz/vinylla-tv@master/version.txt
+ *    （GitHub API 在电视上常不可达；version.txt 一行 versionName，发布时同步改，
+ *    `^\d+(\.\d+)*$` 校验防 CDN 返回 HTML 被当版本号）
+ * APK 下载源链：GitHub release asset 直链 → ghproxy 镜像 → jsdelivr fastly（均不用 raw.githubusercontent.com）
  *
- * 下载：filesDir/updates/app-debug.apk（release 为 app-release.apk，按 artifact 名），
- * 临时 .part 文件写完 rename；校验：优先 digest sha256，其次 size；失败删残留可重试。
+ * 每次失败日志格式：`异常类名+状态码+URL 主机名`（不打 query），TAG=UpdateWire 供电视抓取。
  */
 class UpdateChecker(private val context: android.content.Context) {
 
@@ -29,27 +31,59 @@ class UpdateChecker(private val context: android.content.Context) {
     /** 检查更新（后台调用）。manual=true 不受节流限制且失败给原因。 */
     suspend fun check(manual: Boolean): UpdateState {
         state = UpdateState.Checking(manual)
-        val json = fetchWithRetry("$API_URL/releases/latest", retries = 1) ?: run {
-            val s = UpdateState.Failed("检查失败：GitHub 不可达（已重试一次）", manual)
-            state = s
-            return s
+
+        // 源 1：GitHub API（重试一次）
+        val json = fetchTextWithRetry("$API_URL/releases/latest", retries = 1)
+        if (json != null) {
+            val info = UpdateParser.parse(json)
+            if (info != null) {
+                prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply()
+                val next: UpdateState = if (UpdateParser.isNewer(info.tagName, localVersion())) {
+                    UpdateState.Available(info).also { android.util.Log.i(WIRE, "GitHub API: 新版 ${it.info.tagName}") }
+                } else {
+                    UpdateState.UpToDate(manual).also { android.util.Log.i(WIRE, "GitHub API: 已是最新 (remote=${info.tagName})") }
+                }
+                state = next
+                return next
+            }
+            android.util.Log.w(WIRE, "GitHub API: 200 但解析失败（无 .apk asset 或字段缺失）")
         }
-        val info = UpdateParser.parse(json) ?: run {
-            val s = if (manual) UpdateState.Failed("远端 release 没有 .apk 附件或字段缺失", manual) else UpdateState.Idle
-            state = s
-            return s
+
+        // 源 2：纯文本 version.txt（fastly jsdelivr，一行 versionName）
+        val versionText = fetchText(VERSION_TXT_URL, timeouts = Pair(8_000, 10_000))
+        if (versionText != null && VERSION_REGEX.matches(versionText.trim())) {
+            val remote = versionText.trim()
+            prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply()
+            val newer = UpdateParser.isNewer("v$remote", localVersion())
+            android.util.Log.i(WIRE, "version.txt: remote=$remote local=${localVersion()} newer=$newer")
+            val next: UpdateState = if (newer) {
+                // 文本源没有 asset 元数据：apk 名按发布约定 tag 化推导，digest/size 走 size 兜底
+                val tag = "v$remote"
+                UpdateState.Available(
+                    UpdateParser.UpdateInfo(
+                        tagName = tag,
+                        versionName = remote,
+                        releaseNotes = null,
+                        apkName = "app-debug.apk",
+                        apkUrl = "https://github.com/TAnsz/vinylla-tv/releases/latest/download/app-debug.apk",
+                        apkSize = null,
+                        apkDigest = null,
+                    ),
+                )
+            } else {
+                UpdateState.UpToDate(manual)
+            }
+            state = next
+            return next
         }
-        prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply()
-        val next: UpdateState = if (UpdateParser.isNewer(info.tagName, localVersion())) {
-            UpdateState.Available(info)
-        } else {
-            UpdateState.UpToDate(manual)
-        }
-        state = next
-        return next
+        android.util.Log.w(WIRE, "version.txt: 不可达或格式不符")
+
+        val s = UpdateState.Failed("检查失败：GitHub API 与 version.txt 兜底源都不可达", manual)
+        state = s
+        return s
     }
 
-    /** 下载 APK 到 filesDir/updates/。manual 进度经 [onProgress] 回调；失败删残留。 */
+    /** 下载 APK 到 filesDir/updates/。进度经 [onProgress]；失败删残留。 */
     suspend fun download(
         info: UpdateParser.UpdateInfo,
         onProgress: (Float) -> Unit = {},
@@ -57,26 +91,28 @@ class UpdateChecker(private val context: android.content.Context) {
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         val file = File(dir, info.apkName ?: "vinylla-tv.apk")
         val part = File(dir, file.name + ".part")
-        val sources = buildList {
-            info.apkUrl?.let { add(it) }
-            // jsdelivr fastly 备用：镜像 release asset（tag 换算）
-            if (info.apkName != null) {
-                add("https://cdn.jsdelivr.net/gh/TAnsz/vinylla-tv@${info.tagName}/$RELEASE_ASSET_DIR/${info.apkName}")
-            }
-        }
+        val asset = info.apkName ?: "app-debug.apk"
+        val sources = listOfNotNull(
+            info.apkUrl,
+            "https://ghproxy.net/https://github.com/TAnsz/vinylla-tv/releases/download/${info.tagName}/$asset",
+            "https://github.com/TAnsz/vinylla-tv/releases/latest/download/$asset",
+        )
         for (url in sources) {
             try {
+                android.util.Log.i(WIRE, "下载尝试: ${hostOf(url)}")
                 fetch(url, part, onProgress)
                 if (verify(info, part)) {
                     if (!part.renameTo(file)) {
                         part.copyTo(file, overwrite = true)
                         part.delete()
                     }
+                    android.util.Log.i(WIRE, "下载成功: ${hostOf(url)} ${file.length()} bytes")
                     state = UpdateState.ReadyToInstall(info, file.length())
                     return file
                 }
+                android.util.Log.w(WIRE, "下载完成但校验不过: ${hostOf(url)}")
             } catch (e: Exception) {
-                android.util.Log.w(TAG, "下载失败 $url: ${e.message}")
+                android.util.Log.w(WIRE, "下载失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
             }
             part.delete()
         }
@@ -142,7 +178,24 @@ class UpdateChecker(private val context: android.content.Context) {
         }
     }
 
-    private suspend fun fetchWithRetry(url: String, retries: Int): String? {
+    /** 带 UA 的 GET；失败返回 null，日志格式 `异常类名+状态码+主机名`（不打 query）。 */
+    private fun fetchText(url: String, timeouts: Pair<Int, Int>): String? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = timeouts.first
+        c.readTimeout = timeouts.second
+        c.setRequestProperty("User-Agent", "vinylla-tv")
+        try {
+            if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+            c.inputStream.use { it.readBytes().decodeToString() }
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        android.util.Log.w(TAG, "fetch 失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
+        null
+    }
+
+    private suspend fun fetchTextWithRetry(url: String, retries: Int): String? {
         repeat(retries + 1) { attempt ->
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
@@ -156,7 +209,7 @@ class UpdateChecker(private val context: android.content.Context) {
                     c.disconnect()
                 }
             } catch (e: Exception) {
-                android.util.Log.w(TAG, "版本检查第 ${attempt + 1} 次失败: ${e.message}")
+                android.util.Log.w(TAG, "版本检查第 ${attempt + 1} 次失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
             }
         }
         return null
@@ -164,11 +217,17 @@ class UpdateChecker(private val context: android.content.Context) {
 
     private fun localVersion(): String = "v" + com.vinylla.tv.BuildConfig.VERSION_NAME
 
+    private fun hostOf(url: String): String = runCatching { URL(url).host }.getOrDefault(url.substringBefore('/').take(40))
+
     companion object {
         private const val TAG = "UpdateChecker"
+        const val WIRE = "UpdateWire"
         private const val PREFS = "update_prefs"
         private const val DIR = "updates"
         private const val API_URL = "https://api.github.com/repos/TAnsz/vinylla-tv"
-        private const val RELEASE_ASSET_DIR = ""
+        private const val VERSION_TXT_URL = "https://fastly.jsdelivr.net/gh/TAnsz/vinylla-tv@master/version.txt"
+
+        /** version.txt 一行 versionName 的格式校验（防 CDN 返回 HTML）。 */
+        val VERSION_REGEX = Regex("""^\d+(\.\d+)*$""")
     }
 }
