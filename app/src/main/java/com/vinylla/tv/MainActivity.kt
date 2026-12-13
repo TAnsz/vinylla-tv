@@ -759,8 +759,7 @@ private fun AppRoot() {
                 // 打开「加入播放列表」选择弹层：由下方 ChoosePlaylistDialog 承接。
                 addToListTarget = track
             },
-        )
-    }
+        )    }
 
     // 「加入播放列表」选择弹层：播放页抽屉与播放列表页共用。
     addToListTarget?.let { target ->
@@ -838,7 +837,9 @@ private fun TabsRoot(
     onInstallUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
-    val controller = remember { PlayerController.get(context) }
+    val controller = remember {
+        PlayerController.get(context).also { it.attachModePrefs(context) }
+    }
     val playerState by controller.state.collectAsState()
 
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。

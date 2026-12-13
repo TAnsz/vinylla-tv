@@ -61,13 +61,24 @@ class PlayerController private constructor(
     /**
      * 播放模式（列表循环/单曲循环/顺序/随机）。切换不打断当前播放、不重新取址；
      * 「播完自动下一首」的行为按模式走（见 onPlaybackStateChanged 的 STATE_ENDED 分支）。
+     * 持久化：setMode 时写 PlaybackModePrefs，下次启动 [attachModePrefs] 恢复。
      */
     private val _mode = MutableStateFlow(PlaybackModePrefs.DEFAULT)
     val mode: StateFlow<PlaybackMode> = _mode.asStateFlow()
 
-    /** 切模式；当前曲继续播。 */
+    private var modePrefs: PlaybackModePrefs? = null
+
+    /** 接偏好存储：启动恢复上次模式。app 层在拿到 Context 后调一次。 */
+    fun attachModePrefs(context: Context) {
+        val prefs = PlaybackModePrefs(context)
+        modePrefs = prefs
+        _mode.value = prefs.get()
+    }
+
+    /** 切模式；当前曲继续播；同时持久化。 */
     fun setMode(mode: PlaybackMode) {
         _mode.value = mode
+        modePrefs?.set(mode)
     }
 
     /** 当前队列视图：恒等于 [queueState] 的 items（feature 层用于上一首/下一首与通知栏）。 */
