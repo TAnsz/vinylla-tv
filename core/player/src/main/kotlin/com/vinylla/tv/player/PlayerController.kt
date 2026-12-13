@@ -91,6 +91,33 @@ class PlayerController private constructor(
     private var ducked = false
     private var pollerJob: Job? = null
 
+    /**
+     * ExoPlayer 线程收敛（一处解决，调用方不用各自打补丁）：
+     * 所有会碰 `player.*` 的入口都经 [runOnPlayerThread]——已在主线程直接执行，
+     * 否则 post 到主线程。重复调用（已在主线程时）不重复 post。
+     * 广播协程（DefaultDispatcher）从任意线程调 play()/setQueue() 都安全。
+     */
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private inline fun <T> runOnPlayerThread(crossinline block: () -> T): T {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return block()
+        }
+        // 非主线程：post 到主线程执行，同步等结果（播放操作是轻量状态调用，等待无风险）。
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: T? = null
+        mainHandler.post {
+            try {
+                result = block()
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await()
+        @Suppress("UNCHECKED_CAST")
+        return result as T
+    }
+
     /** 音频文件缓存目录（filesDir/audio-cache），惰性初始化一次。 */
     private val audioCacheDir: File by lazy {
         File(context.applicationContext.filesDir, AudioCache.CACHE_DIR_NAME).apply { mkdirs() }
@@ -122,7 +149,7 @@ class PlayerController private constructor(
 
     // ---- 对外接口 ----
 
-    fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
+    fun setQueue(tracks: List<Track>, startIndex: Int = 0) = runOnPlayerThread {
         publishQueue(tracks, startIndex)
         if (startIndex >= 0 && startIndex < tracks.size) {
             retriedCurrent = false
@@ -132,8 +159,8 @@ class PlayerController private constructor(
 
     fun play(track: Track) = setQueue(listOf(track), 0)
 
-    fun playAt(index: Int) {
-        if (index < 0 || index >= queue.size) return
+    fun playAt(index: Int) = runOnPlayerThread {
+        if (index < 0 || index >= queue.size) return@runOnPlayerThread
         publishQueue(queue, index)
         retriedCurrent = false
         loadCurrent()
@@ -174,16 +201,16 @@ class PlayerController private constructor(
      *   否则保持同值（即原来的下一首）；队列空则 currentIndex = -1 且 state 回 Idle。
      * - 删的不是当前曲且 index < currentIndex：currentIndex--，正在播的曲目不变。
      */
-    fun removeAt(index: Int): Boolean {
+    fun removeAt(index: Int): Boolean = runOnPlayerThread {
         val items = queue.toMutableList()
-        if (index < 0 || index >= items.size) return false
+        if (index < 0 || index >= items.size) return@runOnPlayerThread false
         items.removeAt(index)
         val wasCurrent = index == currentIndex
         if (items.isEmpty()) {
             publishQueue(items, -1)
             _state.update { it.copy(state = PlaybackState.Idle, track = null) }
             player.stop()
-            return true
+            return@runOnPlayerThread true
         }
         val newCurrentIndex = remapRemoveIndex(items, index, currentIndex)
         publishQueue(items, newCurrentIndex)
@@ -198,11 +225,11 @@ class PlayerController private constructor(
                 )
             }
         }
-        return true
+        true
     }
 
     /** 清空队列：currentIndex = -1、player.stop()、state = Idle（契约 B2）。 */
-    fun clearQueue() {
+    fun clearQueue() = runOnPlayerThread {
         publishQueue(emptyList(), -1)
         player.stop()
         _state.update { it.copy(state = PlaybackState.Idle, track = null) }
@@ -231,7 +258,7 @@ class PlayerController private constructor(
     fun peekNext(): Track? = queueState.value.next
 
     /** 停住（契约 B2）：player.stop()，保留队列与 currentIndex，state = Stopped。 */
-    fun stop() {
+    fun stop() = runOnPlayerThread {
         player.stop()
         _state.update {
             it.copy(
@@ -242,13 +269,13 @@ class PlayerController private constructor(
         }
     }
 
-    fun togglePlay() {
+    fun togglePlay() = runOnPlayerThread {
         if (player.isPlaying) player.pause() else player.play()
     }
 
     fun playPause() = togglePlay()
-    fun pause() = player.pause()
-    fun play() = player.play()
+    fun pause() = runOnPlayerThread { player.pause() }
+    fun play() = runOnPlayerThread { player.play() }
 
     /** 供 app 层上报播放链路失败：message 原文直接进 state.error（不改写不翻译），下次成功起播由 loadCurrent() 清空。 */
     fun reportError(message: String) {
@@ -261,7 +288,7 @@ class PlayerController private constructor(
         }
     }
 
-    fun seekTo(positionMs: Long) {
+    fun seekTo(positionMs: Long) = runOnPlayerThread {
         player.seekTo(positionMs.coerceAtLeast(0))
     }
 
@@ -273,7 +300,7 @@ class PlayerController private constructor(
      * 对齐 lx-music-mobile src/core/player/player.ts 的 findIndex-1 向前索引语义，
      * 3 秒规则是本 App 的补充，基准时刻写死为 currentPosition，不引入别的语义。
      */
-    fun skipPrevious() {
+    fun skipPrevious() = runOnPlayerThread {
         if (player.currentPosition > 3_000) seekTo(0) else playAt(currentIndex - 1)
     }
 
