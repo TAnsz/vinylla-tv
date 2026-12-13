@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,53 +56,25 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.focusIndicatorOuter
 
 /**
- * 电视自绘 QWERTY 键盘。替代系统 IME：电视上没有输入法，
- * 遥控器方向键 + OK 直接在本组件内完成全部输入。
+ * 电视键盘的输入状态：只读光标 + 字符插入 / 退格 / 清空。
  *
- * 布局：LazyVerticalGrid 固定 10 列 × 4 行，键格 48dp。
- *  行1：1 2 3 4 5 6 7 8 9 0
- *  行2：Q W E R T Y U I O P
- *  行3：A S D F G H J K L 空格
- *  行4：Z X C V B N M 退格 清空 搜索（清空独立成键：电视上长按不可靠）
- *
- * 焦点边界（[keyboardFocusTarget] 是唯一判定处，单测覆盖）：
- *  行1 任意键 ↑ 回上方搜索读数框；行4 任意键 ↓ 交给结果列表；
- *  首列 ← 吞掉、末列 → 吞掉——四个方向都不越出键盘。
- *
- * 输入：OK 在光标处插字、光标随之后移（TextFieldValue + selection）；
- * 退格删光标前一个字符；输入过程不发任何网络请求，只有搜索键回调 [onSubmit]。
- *
- * 中文走手机扫码网页输入（键盘只支持英文 / 数字）。
- *
- * @param onFieldDown 读数框 ↓ 的自定义落点（如 library 的「确认」按钮）；不传则落到键盘首格。
- * @param onFieldUp   读数框 ↑：调用方把焦点交给顶部播放条（未接线时焦点不外逃）。
- * @param resultsFocus 键盘末行 ↓ 的落点（结果列表第一条）。
+ * 拆成独立的状态持有者，是因为搜索页要把「搜索框」放在页顶（占 60% 宽）、
+ * 「键盘网格」放在左栏（占 55%），两块不在同一个 Column 里，但共用同一份文本。
  */
-@Composable
-fun TvKeyboard(
-    initial: String = "",
-    onTextChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onDismiss: () -> Unit,
-    inputFocus: FocusRequester = remember { FocusRequester() },
-    onFieldDown: (() -> Unit)? = null,
-    onFieldUp: (() -> Unit)? = null,
-    resultsFocus: FocusRequester? = null,
-    modifier: Modifier = Modifier,
+internal class TvKeyboardState(
+    initial: String,
+    private val onTextChange: (String) -> Unit,
 ) {
-    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
-    val fieldFocus = inputFocus
-    // 读数框 ↓ 的落点：键盘首格。只读输入框会把方向键当光标移动吃掉，
-    // 所以这里显式送焦点，保证「搜索框 ↔ 键盘」这一段一定走得通。
-    val firstKeyFocus = remember { FocusRequester() }
+    var value by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+        private set
 
-    // 外部清空（如调用方重置 query）时同步回本地光标态。
-    LaunchedEffect(initial) {
-        if (initial != value.text) {
-            value = TextFieldValue(initial, TextRange(initial.length))
+    /** 外部文本变化（如手机扫码回填、清空）时同步光标位置。 */
+    fun syncFromExternal(text: String) {
+        if (text != value.text) {
+            value = TextFieldValue(text, TextRange(text.length))
         }
     }
 
@@ -134,63 +105,216 @@ fun TvKeyboard(
         value = TextFieldValue("", TextRange(0))
         onTextChange("")
     }
+}
+
+/** 记住输入状态并跟随外部文本变化。 */
+@Composable
+internal fun rememberTvKeyboardState(
+    initial: String,
+    onTextChange: (String) -> Unit,
+): TvKeyboardState {
+    val state = remember { TvKeyboardState(initial, onTextChange) }
+    LaunchedEffect(initial) { state.syncFromExternal(initial) }
+    return state
+}
+
+/**
+ * 搜索框（solid 药丸）：高度 48dp，底 [SearchTokens.Container]，放大镜图标 24dp，
+ * 占位文案「搜索歌曲、歌手、专辑」18sp；焦点态 2dp 主色环外偏 2dp。
+ *
+ * 只读（readOnly）：电视上没有输入法，文本只能由下方键盘写入。
+ * 方向键：↓ 交给调用方（进键盘首格），↑ 交给调用方（去播放条）。
+ */
+@Composable
+internal fun TvSearchField(
+    state: TvKeyboardState,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    onDown: (() -> Unit)? = null,
+    onUp: (() -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(SearchTokens.SearchFieldHeight / 2)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(SearchTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
+    ) {
+        BasicTextField(
+            value = state.value,
+            onValueChange = { /* 输入一律由键盘按键驱动，这里不接收系统 IME 写入 */ },
+            readOnly = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SearchTokens.SearchFieldHeight)
+                .focusRequester(focusRequester)
+                .onFocusChanged { focused = it.isFocused }
+                // 只读输入框会把方向键当光标移动吃掉，↓ / ↑ 在这里拦下来交给调用方。
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) {
+                        false
+                    } else {
+                        when (event.key) {
+                            Key.DirectionDown -> {
+                                onDown?.invoke()
+                                onDown != null
+                            }
+
+                            Key.DirectionUp -> {
+                                onUp?.invoke()
+                                onUp != null
+                            }
+
+                            else -> false
+                        }
+                    }
+                },
+            textStyle = SearchTokens.TypeRowTitle.copy(color = SearchTokens.Ink),
+            cursorBrush = SolidColor(SearchTokens.Primary),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.None,
+                autoCorrect = false,
+            ),
+            singleLine = true,
+            decorationBox = { inner ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SearchTokens.SearchFieldHeight)
+                        .clip(shape)
+                        .background(if (focused) SearchTokens.ContainerHigh else SearchTokens.Container)
+                        .padding(horizontal = SearchTokens.SpaceLg),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 图标本体 24dp、垂直居中（图标偏上/偏左的老问题在这里定死）。
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = if (focused) SearchTokens.Primary else SearchTokens.InkMuted,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(modifier = Modifier.width(SearchTokens.Gutter))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.value.text.isEmpty()) {
+                            Text(
+                                text = "搜索歌曲、歌手、专辑",
+                                color = SearchTokens.InkMuted,
+                                style = SearchTokens.TypeRowTitle,
+                                maxLines = 1,
+                            )
+                        }
+                        inner()
+                    }
+                }
+            },
+        )
+    }
+}
+
+/**
+ * 按键网格：固定 10 列 × 4 行、键高 48dp、间距 8dp。
+ *
+ * 焦点边界（[keyboardFocusTarget] 是唯一判定处，单测覆盖）：
+ *  首行 ↑ 回搜索框；末行 ↓ 交给结果列表；首列 ← / 末列 → 吞掉——四个方向都不越出键盘。
+ *
+ * @param resultsFocus 键盘末行 ↓ 的落点（结果列表第一条）。
+ * @param firstKeyFocus 键盘首格的 requester（搜索框 ↓ 的落点由调用方持有并传进来）。
+ */
+@Composable
+internal fun TvKeyboardGrid(
+    state: TvKeyboardState,
+    fieldFocus: FocusRequester,
+    resultsFocus: FocusRequester?,
+    firstKeyFocus: FocusRequester,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = remember { keyRows() }
+    val flat = remember(rows) { rows.flatten() }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(KEY_COLUMNS),
+        modifier = modifier
+            .fillMaxWidth()
+            // 4 行固定，恰好放得下；禁掉滚动避免方向键误触。
+            .height(
+                (SearchTokens.KeyHeight + SearchTokens.FocusSlot * 2 + SearchTokens.KeyGap) * KEY_ROWS -
+                    SearchTokens.KeyGap,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
+        verticalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
+        userScrollEnabled = false,
+    ) {
+        items(flat.size) { index ->
+            val key = flat[index]
+            KeyCell(
+                key = key,
+                row = index / KEY_COLUMNS,
+                column = index % KEY_COLUMNS,
+                fieldFocus = fieldFocus,
+                resultsFocus = resultsFocus,
+                focusRequester = if (index == 0) firstKeyFocus else null,
+                onClick = {
+                    when (key) {
+                        is TvKey.Char -> state.insert(key.text)
+                        TvKey.Space -> state.insert(" ")
+                        TvKey.Backspace -> state.backspace()
+                        TvKey.Clear -> state.clear()
+                        TvKey.Submit -> onSubmit()
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 独立键盘（搜索框 + 键盘网格）——给弹层里的命名输入用（library 的「新建/重命名」）。
+ * 搜索页自己的布局是「搜索框在页顶、键盘在左栏」，所以走 [TvSearchField] + [TvKeyboardGrid]。
+ *
+ * @param onFieldDown 搜索框 ↓ 的自定义落点（如「确认」按钮）；不传则落到键盘首格。
+ */
+@Composable
+fun TvKeyboard(
+    initial: String = "",
+    onTextChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+    inputFocus: FocusRequester = remember { FocusRequester() },
+    onFieldDown: (() -> Unit)? = null,
+    onFieldUp: (() -> Unit)? = null,
+    resultsFocus: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+) {
+    val state = rememberTvKeyboardState(initial, onTextChange)
+    val firstKeyFocus = remember { FocusRequester() }
 
     Column(modifier = modifier) {
-        SearchReadout(
-            value = value,
-            focusRequester = fieldFocus,
+        TvSearchField(
+            state = state,
+            focusRequester = inputFocus,
             onDown = onFieldDown ?: {
-                // 兜底落点：键盘首格（requestFocus 在节点未上屏时会抛，这里吞掉不外溢）。
                 runCatching { firstKeyFocus.requestFocus() }
                 Unit
             },
             onUp = onFieldUp,
-            modifier = Modifier.fillMaxWidth(),
         )
-
-        val rows = remember { keyRows() }
-        val flat = remember(rows) { rows.flatten() }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(KEY_COLUMNS),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = SearchTokens.ColumnGap)
-                // 4 行内容固定，恰好放得下，禁掉滚动避免方向键误触。
-                // 每格含左右/上下各 2dp 的焦点环槽位，所以格子总高 = 键高 + 4dp。
-                .height(
-                    (SearchTokens.KeyHeight + SearchTokens.FocusRingWidth * 2) * KEY_ROWS +
-                        SearchTokens.KeyGap * (KEY_ROWS - 1),
-                ),
-            horizontalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
-            verticalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
-            userScrollEnabled = false,
-        ) {
-            items(flat.size) { index ->
-                val key = flat[index]
-                KeyCell(
-                    key = key,
-                    row = index / KEY_COLUMNS,
-                    column = index % KEY_COLUMNS,
-                    fieldFocus = fieldFocus,
-                    resultsFocus = resultsFocus,
-                    focusRequester = if (index == 0) firstKeyFocus else null,
-                    onClick = {
-                        when (key) {
-                            is TvKey.Char -> insert(key.text)
-                            TvKey.Space -> insert(" ")
-                            TvKey.Backspace -> backspace()
-                            TvKey.Clear -> clear()
-                            TvKey.Submit -> onSubmit()
-                        }
-                    },
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(SearchTokens.RowGap))
+        Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+        TvKeyboardGrid(
+            state = state,
+            fieldFocus = inputFocus,
+            resultsFocus = resultsFocus,
+            firstKeyFocus = firstKeyFocus,
+            onSubmit = onSubmit,
+            modifier = Modifier,
+        )
+        Spacer(modifier = Modifier.height(SearchTokens.SpaceXs))
         Text(
             text = "支持英文 / 数字；中文请用手机扫码在网页端输入",
-            color = GlassTokens.InkMuted,
+            color = SearchTokens.InkMuted,
             style = SearchTokens.TypeMeta,
             maxLines = 2,
         )
@@ -221,7 +345,7 @@ internal fun keyRows(): List<List<TvKey>> = listOf(
     listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").map { TvKey.Char(it) },
     "QWERTYUIOP".map { TvKey.Char(it.toString()) },
     "ASDFGHJKL".map { TvKey.Char(it.toString()) } + TvKey.Space,
-    "ZXCVBNM".map { TvKey.Char(it.toString() ) } + TvKey.Backspace + TvKey.Clear + TvKey.Submit,
+    "ZXCVBNM".map { TvKey.Char(it.toString()) } + TvKey.Backspace + TvKey.Clear + TvKey.Submit,
 )
 
 /**
@@ -257,85 +381,10 @@ internal fun FocusProperties.applyKeyboardBoundary(
     }
 }
 
-/** 只读读数框：关死系统 IME（readOnly），只负责显示文本和光标，输入全部走下方键盘。 */
-@Composable
-private fun SearchReadout(
-    value: TextFieldValue,
-    focusRequester: FocusRequester,
-    onDown: (() -> Unit)?,
-    onUp: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(SearchTokens.Radius)
-    BasicTextField(
-        value = value,
-        onValueChange = { /* 输入一律由 TvKeyboard 按键驱动，这里不接收系统 IME 写入 */ },
-        readOnly = true,
-        modifier = modifier
-            .height(48.dp)
-            // 只读输入框获得焦点后方向键会被当光标移动吃掉，↓ / ↑ 在这里拦下来交给调用方
-            // （↓ 进结果列表，↑ 回播放条）；其余方向键保持默认行为。
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) {
-                    false
-                } else {
-                    when (event.key) {
-                        Key.DirectionDown -> {
-                            onDown?.invoke()
-                            onDown != null
-                        }
-
-                        Key.DirectionUp -> {
-                            onUp?.invoke()
-                            onUp != null
-                        }
-
-                        else -> false
-                    }
-                }
-            }
-            .focusRequester(focusRequester),
-        textStyle = SearchTokens.TypeRowTitle.copy(color = GlassTokens.Ink),
-        cursorBrush = SolidColor(GlassTokens.PrimaryStart),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Ascii,
-            imeAction = ImeAction.None,
-            autoCorrect = false,
-        ),
-        singleLine = true,
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(shape)
-                    .background(GlassTokens.SurfaceL2)
-                    .padding(horizontal = SearchTokens.ColumnGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = GlassTokens.PrimaryStart,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(SearchTokens.ColumnGap))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (value.text.isEmpty()) {
-                        Text(
-                            text = "搜索歌曲 / 歌手 / 专辑",
-                            color = GlassTokens.InkMuted,
-                            style = SearchTokens.TypeRowTitle,
-                            maxLines = 1,
-                        )
-                    }
-                    inner()
-                }
-            }
-        },
-    )
-}
-
+/**
+ * 单个键：底 [SearchTokens.Container]、圆角 12dp、键面文字 16sp / 图标 20dp 居中；
+ * 焦点态底色转 [SearchTokens.ContainerHigh] + 2dp 主色环（外偏 2dp），不填满主色。
+ */
 @Composable
 private fun KeyCell(
     key: TvKey,
@@ -347,15 +396,15 @@ private fun KeyCell(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     val icon = key.icon
 
     // 外层留 4dp 槽位：焦点环外偏 2dp + 描边 2dp，不被网格或父容器裁掉。
     Box(
         modifier = Modifier
-            .height(SearchTokens.KeyHeight + SearchTokens.FocusRingWidth * 2)
-            .padding(SearchTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape)
+            .height(SearchTokens.KeyHeight + SearchTokens.FocusSlot * 2)
+            .padding(SearchTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset)
             .focusProperties { applyKeyboardBoundary(row, column, fieldFocus, resultsFocus) },
     ) {
         Surface(
@@ -368,10 +417,10 @@ private fun KeyCell(
                 .semantics { contentDescription = key.contentDescription },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.PrimaryStart,
+                containerColor = SearchTokens.Container,
+                contentColor = SearchTokens.Ink,
+                focusedContainerColor = SearchTokens.ContainerHigh,
+                focusedContentColor = SearchTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
@@ -382,9 +431,15 @@ private fun KeyCell(
                 if (icon == null) {
                     Text(text = (key as TvKey.Char).text, style = SearchTokens.TypeKey, maxLines = 1)
                 } else {
-                    Icon(imageVector = icon, contentDescription = key.contentDescription, modifier = Modifier.size(20.dp))
+                    // 图标本体 20dp，在 48dp 键内水平垂直都居中。
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = key.contentDescription,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
     }
 }
+
