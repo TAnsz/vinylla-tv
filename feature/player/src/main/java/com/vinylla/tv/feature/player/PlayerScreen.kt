@@ -263,18 +263,24 @@ fun PlayerScreen(
                 }
 
                 // 右：歌词区；取址/缓冲与错误提示覆盖其上（状态规范稿）。
+                // P0 修正：已经出声/在播（position>0 或 isPlaying）时不再显示加载环——
+                // Buffering 态在播放中会持续出现，不能拿它当「转圈」盖住歌词区。
+                // 没有歌词时整个面板隐藏（用户要求：没歌词就直接隐藏，不留「暂无歌词」占位）。
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    LyricsPanel(
-                        lines = lyricTexts,
-                        activeIndex = activeIndex,
-                        modifier = Modifier.fillMaxHeight(),
-                    )
+                    if (lyricTexts.isNotEmpty()) {
+                        LyricsPanel(
+                            lines = lyricTexts,
+                            activeIndex = activeIndex,
+                            modifier = Modifier.fillMaxHeight(),
+                        )
+                    }
+                    val startedPlaying = playerState.isPlaying || playerState.positionMs > 0
                     when {
-                        isLoading -> Box(
+                        isLoading && !startedPlaying -> Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            // 取址中/缓冲中：24dp 主色环 + 12sp 文案（app 已区分两态文案）。
+                            // 尚未开播的取址/缓冲：24dp 主色环 + 12sp 文案。
                             com.vinylla.tv.designsystem.LoadingHint(
                                 text = if (playerState.state == com.vinylla.tv.player.model.PlaybackState.Buffering) {
                                     "缓冲中…"
@@ -284,7 +290,7 @@ fun PlayerScreen(
                             )
                         }
 
-                        errorText != null -> Box(
+                        !isLoading && errorText != null -> Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
