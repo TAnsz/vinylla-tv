@@ -76,6 +76,7 @@ class RailFocusStateTest {
 
     @Test
     fun `tv density factor idempotent and correct`() {
+        // 真机口径（MiTV-ASSU0 dumpsys：override density=320）钉死为空操作。
         assertEquals(1f, com.vinylla.tv.designsystem.tvDensityFactor(2.0f))
         assertEquals(4f / 3f, com.vinylla.tv.designsystem.tvDensityFactor(1.5f), 0.001f)
         assertEquals(1f, com.vinylla.tv.designsystem.tvDensityFactor(com.vinylla.tv.designsystem.DesignDensity))

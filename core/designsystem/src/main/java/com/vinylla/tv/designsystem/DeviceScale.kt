@@ -13,8 +13,13 @@ import androidx.compose.ui.unit.Density
 /**
  * 手机自适应缩放（任务：手机能看到内容，电视端行为零变化）。
  *
- * - TV 判定：Leanback 或 Television 系统特性。TV 设备不包任何缩放，界面与
- *   既有行为完全一致（DP 值原样，焦点、滚动、按键链路不受影响）。
+ * - TV 判定：Leanback 或 Television 系统特性。真机 MiTV-ASSU0 实测
+ *   dumpsys：物理 3840x2160 / override 1920x1080 / **density 320**，即
+ *   LocalDensity.density 本来就是 2.0，1dp=2px 已经成立——TV 分支的补偿
+ *   在该机上系数为 1（空操作，无任何视觉变化）；该补偿只对非 320dpi 的
+ *   机型生效，用于把密度拉回设计基准。adb `input` 的 tap 坐标与
+ *   uiautomator dump 报告空间不一致（需 ×0.75）是设备工具侧坐标空间
+ *   的坑，与本补偿、与 App 布局无关。
  * - 非 TV（手机等）：整树 density 缩小到 0.65 倍，dp 与 sp 一并缩小，
  *   10-foot 布局按比例整体收窄，内容在手机屏幕上可见。布局逻辑、
  *   焦点顺序、按键处理全部不变——只是度量变小。
@@ -27,10 +32,10 @@ const val DeviceScaleFactor = 0.65f
 const val DesignDensity = 2.0f
 
 /**
- * TV 密度补偿系数（纯函数，可单测、幂等）：设计按 density 2.0 落地，
- * 真机 density 不同时把 density 覆盖到 [DesignDensity]，让布局与命中测试
- * 回到同一坐标系（此前真机 240dpi 视觉比稿小约 25%，tap 要 ×0.75 才点中）。
- * 2.0（320dpi 真机/已补偿树）返回 1，嵌套不叠加；1.5（240dpi）返回 4/3。
+ * TV 密度补偿系数（纯函数，可单测、幂等）：设计按 density 2.0 落地。
+ * **真机 override density=320（density 2.0）时系数为 1，无视觉变化**；
+ * 该补偿只对非 320dpi 机型生效，用于把密度拉回设计基准。已补偿树
+ * （base 已是 2.0）再套一层仍返回 1，嵌套 DeviceScaleBox 不叠加。
  */
 fun tvDensityFactor(baseDensity: Float): Float = DesignDensity / baseDensity
 
