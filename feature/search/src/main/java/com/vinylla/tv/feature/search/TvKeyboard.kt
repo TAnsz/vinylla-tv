@@ -3,6 +3,7 @@
 package com.vinylla.tv.feature.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,7 +52,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -433,21 +433,19 @@ private fun KeyCell(
             .focusProperties { applyKeyboardBoundary(row, column, columnCount, fieldFocus, resultsFocus) },
     ) {
         Surface(
-            onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SearchKeyHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.02f)
+                .clickable(onClick = onClick)
                 .semantics { contentDescription = key.contentDescription },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().height(SearchKeyHeight),

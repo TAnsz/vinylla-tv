@@ -8,8 +8,11 @@ package com.vinylla.tv.feature.settings
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -57,9 +62,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -365,6 +370,13 @@ private fun SettingsGroupsPage(
     // 两处清理动作的二次确认（稿：危险操作确认弹层的清淡版，主按钮走主色而非 error 色）。
     var audioCacheConfirmOpen by remember { mutableStateOf(false) }
     var addressCacheConfirmOpen by remember { mutableStateOf(false) }
+    // 弹层占用状态（纯逻辑）：任一弹层开着时返回键先关弹层、行点击不接力。
+    val overlays = SettingsOverlayState(
+        cacheLimitPicker = cacheLimitPickerOpen,
+        audioCacheConfirm = audioCacheConfirmOpen,
+        addressCacheConfirm = addressCacheConfirmOpen,
+        updateDialog = updateState.dialogVisible,
+    )
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
     // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
     val cacheLimitRowFocus = remember { FocusRequester() }
@@ -381,10 +393,7 @@ private fun SettingsGroupsPage(
             // 四边安全边：左/右/上/下都是 24dp（稿 px-margin / py-margin = 48px）。
             .padding(bottom = GlassTokens.SafeMargin)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Back &&
-                    !cacheLimitPickerOpen && !updateState.dialogVisible &&
-                    !audioCacheConfirmOpen && !addressCacheConfirmOpen
-                ) {
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back && !overlays.anyOpen) {
                     onBack()
                     true
                 } else {
@@ -648,6 +657,34 @@ private fun SettingDivider() {
 }
 
 /**
+ * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`，
+ * 因为本页的可点控件已改成「非可点 Surface + [Modifier.clickable]」——
+ * 库里的可点 Surface 只实现遥控器键路径（见 [clickable] 调用点注释），焦点缩放要自己给。
+ */
+@Composable
+private fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
+    val value by animateFloatAsState(
+        targetValue = if (focused) scale else 1f,
+        animationSpec = tween(GlassTokens.MotionMillis),
+        label = "focusScaleAt",
+    )
+    return this.graphicsLayer {
+        scaleX = value
+        scaleY = value
+    }
+}
+
+/**
+ * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
+ * **非可点 `Surface`（只画底）+ `Modifier.clickable`**，不要用 `Surface(onClick = …)`。
+ *
+ * 原因（库字节码级证据）：tv-material3 1.0.0 的可点 Surface 只实现遥控器路径——
+ * `SurfaceKt.tvClickable` = `handleDPadEnter(…).focusable(interactionSource).semantics{…}`，
+ * 而 `SurfaceKt` / `SurfaceGlowKt` / `SurfaceBorderKt` 里 `pointerInput`、
+ * `ClickableKt.clickable` / `detectTapGestures` 的引用数都是 0，
+ * 即真机上 **tap 完全不响应**（uiautomator 里 clickable=true 只是 semantics 合成）。
+ * `Modifier.clickable` 是 foundation 那条链，触摸与确定键都通。
+ *
  * 可点的设置行：左「标题 14sp（+ 说明 11sp）」，右「动作 chip 或 值 + 箭头」。
  * 整行是一个焦点目标（确定键执行），行高最小 36dp；右侧 chip 只做视觉，不抢焦点。
  */
@@ -686,25 +723,20 @@ private fun SettingActionRow(
             ),
     ) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = SettingsRowMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
-                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                disabledContentColor = GlassTokens.InkMuted,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (enabled && focused) GlassTokens.SurfaceL3 else Color.Transparent,
+                contentColor = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Row(
                 modifier = Modifier
@@ -831,23 +863,24 @@ private fun SettingsChip(
             ),
     ) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(minHeight = SettingsChipMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.04f)
+                .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (selected && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = when {
+                    !enabled -> GlassTokens.SurfaceL1
+                    selected && focused -> GlassTokens.PrimaryEnd
+                    selected -> GlassTokens.PrimaryStart
+                    focused -> GlassTokens.SurfaceL3
+                    else -> GlassTokens.SurfaceL2
+                },
                 contentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
-                focusedContainerColor = if (selected && enabled) GlassTokens.PrimaryEnd else GlassTokens.SurfaceL3,
-                focusedContentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
-                disabledContainerColor = GlassTokens.SurfaceL1,
-                disabledContentColor = GlassTokens.InkMuted,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         ) {
             Box(
                 modifier = Modifier.padding(
@@ -917,11 +950,12 @@ private fun MessageBanner(
             ),
     ) {
         Surface(
-            onClick = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(onClick = onDismiss)
                 .onPreviewKeyEvent { event ->
                     // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
@@ -943,14 +977,11 @@ private fun MessageBanner(
                     }
                 }
                 .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (isError) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (isError || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Column(
                 modifier = Modifier
@@ -1111,23 +1142,21 @@ private fun SourceRow(
             ),
     ) {
         Surface(
-            onClick = { onToggle(!info.enabled) },
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(onClick = { onToggle(!info.enabled) })
                 .semantics {
                     contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +
                         (if (info.enabled) "已启用" else "已停用")
                 },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Column(
                 modifier = Modifier
