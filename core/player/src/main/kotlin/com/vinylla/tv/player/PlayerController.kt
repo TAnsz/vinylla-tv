@@ -294,6 +294,13 @@ class PlayerController private constructor(
 
     fun skipNext() = playAt(currentIndex + 1)
 
+    /** 错误重试：清 error、复位重试标记，重新走一次 loadCurrent（空 url 会重新按需取址）。 */
+    fun retryCurrent() = runOnPlayerThread {
+        _state.update { it.copy(error = null, state = PlaybackState.Loading) }
+        retriedCurrent = false
+        loadCurrent()
+    }
+
     /**
      * 上一首：基准是 ExoPlayer 的 currentPosition（track 起点起算，seek 后跟随 seek 位置）。
      * currentPosition > 3 秒 → 回本曲开头；否则 → 上一首。

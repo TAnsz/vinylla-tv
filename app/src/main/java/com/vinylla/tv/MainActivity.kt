@@ -908,6 +908,10 @@ private fun AppRoot() {
                     LibraryRef.bump()
                 }
             },
+            isLoading = controller.state.value.state == com.vinylla.tv.player.model.PlaybackState.Loading ||
+                controller.state.value.state == com.vinylla.tv.player.model.PlaybackState.Buffering,
+            errorText = controller.state.value.error?.message,
+            onRetry = { controller.retryCurrent() },
         )    }
 
     // 「加入播放列表」选择弹层：播放页抽屉与播放列表页共用。
