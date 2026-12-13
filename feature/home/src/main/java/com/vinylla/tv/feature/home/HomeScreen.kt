@@ -53,7 +53,7 @@ import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTier
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.GlassTrackBar
+import com.vinylla.tv.designsystem.GlassMediaCard
 import com.vinylla.tv.designsystem.VinyllaFilterChip
 import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.glassAccentOf
@@ -117,16 +117,10 @@ fun HomeScreen(
                 val content = state.content
                 val featured = content.featured
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = GlassTokens.SpaceS,
-                        bottom = GlassTokens.SpaceXl,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // hero 固定在顶部（不随列表滚动）——修「进入首页被 bringIntoView 顶掉」。
                     if (featured != null) {
-                        item(key = "featured") {
+                        Box(modifier = Modifier.padding(top = GlassTokens.SpaceS)) {
                             FeaturedHero(
                                 playlist = featured,
                                 onMoveDown = { runCatching { firstChipFocus.requestFocus() } },
@@ -134,14 +128,22 @@ fun HomeScreen(
                         }
                     }
 
-                    item(key = "platforms") {
-                        PlatformChipRow(
-                            platformId = platformId,
-                            onPlatformChange = onPlatformChange,
-                            firstChipFocus = firstChipFocus,
-                            onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
-                        )
-                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = GlassTokens.SpaceL,
+                            bottom = GlassTokens.SpaceXl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+                    ) {
+                        item(key = "platforms") {
+                            PlatformChipRow(
+                                platformId = platformId,
+                                onPlatformChange = onPlatformChange,
+                                firstChipFocus = firstChipFocus,
+                                onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
+                            )
+                        }
 
                     item(key = "playlists") {
                         HomeSection(title = "推荐歌单") {
@@ -179,10 +181,10 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                                 ) {
                                     items(content.tracks, key = { it.songmid }) { track ->
-                                        GlassTrackBar(
+                                        // 与推荐歌单同款竖卡（96dp 宽、方形封面、标题两行、艺人一行），不显示时长。
+                                        GlassMediaCard(
                                             title = track.name,
-                                            subtitle = "${track.singer} · ${track.albumName}",
-                                            duration = formatDuration(track.intervalSec),
+                                            subtitle = track.singer,
                                             coverUrl = track.img,
                                             accent = glassAccentOf(track.songmid),
                                             onClick = { onPlayTrack(track) },
@@ -191,6 +193,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

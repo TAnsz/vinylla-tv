@@ -995,9 +995,7 @@ private fun TabsRoot(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxSize()
-                        // 底部安全区：给右下角提示条留高度，最后一行不被压住。
-                        .padding(bottom = 56.dp),
+                        .fillMaxSize(),
                 ) {
                     when (selectedTab) {
                         TAB_HOME -> HomeScreen(
@@ -1100,6 +1098,14 @@ private fun TabsRoot(
                             onInstallUpdate = onInstallUpdate,
                         )
                     }
+
+                    // 遥控器提示条：内容区右下角（在底条上方，不与底条重叠）、不抢焦点。
+                    GlassRemoteHint(
+                        text = "← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = GlassTokens.SpaceL, bottom = GlassTokens.SpaceS),
+                    )
                 }
                 }
                 // 底部常驻 now-playing 条（设计稿：全页常驻，未播放灰态）。
@@ -1123,12 +1129,6 @@ private fun TabsRoot(
                 )
             }
         }
-
-        // 遥控器提示条：右下角常驻，不抢焦点。
-        GlassRemoteHint(
-            text = "← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级",
-            modifier = Modifier.align(Alignment.BottomEnd).padding(GlassTokens.SpaceL),
-        )
     }
 }
 /** 轻量路由：Tabs 是首页容器；播放页为全屏页，返回回 Tab 首页。 */
