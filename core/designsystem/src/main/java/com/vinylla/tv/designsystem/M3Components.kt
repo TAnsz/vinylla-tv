@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -136,7 +137,7 @@ fun M3WideCard(
     }
 }
 
-/** 左侧导航 rail 项：icon 位 + 文字（最长四字标签可两行完整显示），选中 primary 实心、焦点 2dp 环。 */
+/** 左侧导航 rail 项（按规格）：min-h 24dp、药丸、label-lg 8sp；选中 bg primary、环 1dp 外偏 1dp。 */
 @Composable
 fun M3NavItem(
     label: String,
@@ -153,8 +154,8 @@ fun M3NavItem(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
-            // 两行标签：18dp 行高 ×2 + 上下内边距，行高随内容走（defaultMinSize 不裁字）。
-            .defaultMinSize(minHeight = 44.dp),
+            .defaultMinSize(minHeight = 24.dp)
+            .onFocusChanged { if (it.isFocused) onFocused() },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
@@ -167,20 +168,20 @@ fun M3NavItem(
                 androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
             ),
             focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+                androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.PrimaryStart),
             ),
         ),
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-            modifier = Modifier.padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceM),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
-            // icon 位：小圆点标识。
+            // icon 位：小圆点标识（规格 40dp 品牌圆的缩小对位）。
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(6.dp)
                     .background(
                         if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
                         RoundedCornerShape(100),
@@ -188,10 +189,9 @@ fun M3NavItem(
             )
             Text(
                 text = label,
-                style = GlassTokens.TypeBodyLarge,
-                // 最长「播放列表」四字：rail 128dp 内两行放得下，不用省略号截断。
+                // 规格 label-lg 8sp → 行标题下限 11sp（TV 可读性）。
+                style = GlassTokens.TypeBodyLarge.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 maxLines = 2,
-                lineHeight = 18.sp,
             )
         }
     }
@@ -271,12 +271,131 @@ fun M3IconButton(
 }
 
 /**
- * 左侧 M3 Navigation Rail（TV 版）：宽 132dp 整列到底，竖排导航项。
- *
- * - 电视规则「焦点即切换」：焦点移到某项（↑↓）立即回调 [onSelected]，
- *   不需要按确定键；确定键同样触发（点击）。
- * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
- * - [onMoveToContent]：rail 上按 → 进内容区入口。
+ * 底部常驻 now-playing 条：左小封面+曲名+艺人、中进度条+时间、右三个图标键。
+ * 全页常驻；未播放时显示「未在播放」灰态但条仍在。点封面/曲名区进播放页。
+ */
+@Composable
+fun M3NowPlayingBar(
+    title: String,
+    artist: String,
+    positionText: String,
+    durationText: String,
+    isPlaying: Boolean,
+    coverUrl: String?,
+    progress: Float,
+    onOpenPlayer: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onSkipNext: () -> Unit,
+    modifier: Modifier = Modifier,
+    playPauseFocus: FocusRequester? = null,
+    barFocus: FocusRequester? = null,
+) {
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
+    val idle = title.isBlank() || title == "未在播放"
+
+    androidx.tv.material3.Surface(
+        onClick = onOpenPlayer,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .then(if (barFocus != null) Modifier.focusRequester(barFocus) else Modifier),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
+            focusedContainerColor = GlassTokens.SurfaceL3,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = GlassTokens.SpaceL),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+        ) {
+            GlassCover(
+                url = coverUrl,
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(GlassTokens.RadiusChip),
+            )
+            Column(modifier = Modifier.width(160.dp)) {
+                Text(
+                    text = if (idle) "未在播放" else title,
+                    color = if (idle) GlassTokens.InkMuted else GlassTokens.Ink,
+                    style = GlassTokens.TypeBody,
+                    maxLines = 1,
+                )
+                Text(
+                    text = artist,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
+                    maxLines = 1,
+                )
+            }
+            // 进度条 + 时间（未播放时灰条）。
+            Text(
+                text = positionText,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeNumeric,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                    .background(GlassTokens.InkMuted.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                        .background(GlassTokens.PrimaryStart),
+                )
+            }
+            Text(
+                text = durationText,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeNumeric,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
+                M3IconButton(
+                    icon = VinyllaIcons.SkipPrevious,
+                    contentDescription = "上一首",
+                    onClick = onSkipPrevious,
+                )
+                M3IconButton(
+                    icon = if (isPlaying) VinyllaIcons.Pause else VinyllaIcons.Play,
+                    contentDescription = if (isPlaying) "暂停" else "播放",
+                    onClick = onTogglePlay,
+                    primary = true,
+                    focusRequester = playPauseFocus,
+                )
+                M3IconButton(
+                    icon = VinyllaIcons.SkipNext,
+                    contentDescription = "下一首",
+                    onClick = onSkipNext,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 左侧 M3 Navigation Rail（TV 版，按 design-spec-from-html）：
+ * 宽 110dp、整列到底、surface-container-low 底；导航项 min-h 24dp、药丸、label 8sp；
+ * 选中 bg primary + 1dp 环外偏 1dp。品牌区槽 [header] 在顶端（20dp 圆 + VINYLLA TV 13sp + Hi-Fi Music 7sp）。
+ * 焦点即切换：焦点移到某项立即回调 [onSelected]。
  */
 @Composable
 fun M3NavigationRail(
@@ -291,12 +410,12 @@ fun M3NavigationRail(
 ) {
     Column(
         modifier = modifier
-            .width(132.dp)
+            .width(110.dp)
             .fillMaxHeight()
             .background(GlassTokens.SurfaceL1)
-            .onFocusChanged { onItemFocused(it.hasFocus) }
-            .padding(horizontal = GlassTokens.SpaceM),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            .padding(horizontal = 10.dp)
+            .onFocusChanged { onItemFocused(it.hasFocus) },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         header?.invoke()
         Spacer(modifier = Modifier.height(GlassTokens.SpaceL))

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 
 /**
@@ -220,13 +221,13 @@ fun GlassTrackRow(
 }
 
 /**
- * 通用媒体卡：纵向卡片，底部压标题/副标题。
- * 默认 300dp × 220dp；[coverUrl] 交给 [GlassCover] 加载，无图时退到 [accent] 渐变。
+ * 通用媒体卡（按 design-spec-from-html）：96dp 宽、圆角 6dp、内边距 6dp、
+ * 封面正方形圆角 4dp、标题 10sp 两行、副标题 9sp 一行。
  */
 @Composable
 fun GlassMediaCard(
     title: String,
-    modifier: Modifier = Modifier.width(150.dp).height(110.dp),
+    modifier: Modifier = Modifier.width(96.dp),
     subtitle: String? = null,
     coverUrl: String? = null,
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
@@ -247,33 +248,37 @@ fun GlassMediaCard(
             }
             .clickable { onClick() }
             .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
-        shape = RoundedCornerShape(GlassTokens.RadiusCard),
+        shape = RoundedCornerShape(6.dp),
         focused = focused,
         focusStyle = focusStyle,
-        contentPadding = GlassTokens.SpaceM,
+        contentPadding = 6.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            // 封面正方形、圆角 4dp（规格 aspect-square rounded-lg）。
             GlassCover(
                 url = coverUrl,
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().height(84.dp),
+                shape = RoundedCornerShape(4.dp),
                 accent = accent,
             )
             Column {
                 Text(
                     text = title,
                     color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
-                    style = GlassTokens.TypeCardTitle,
-                    maxLines = 1,
+                    // 规格 title-md 10sp → 卡片标题下限 14sp，两行省略。
+                    style = GlassTokens.TypeCardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
                         color = GlassTokens.InkMuted,
-                        style = GlassTokens.TypeCaption,
+                        // 规格 body-md 9sp → 正文下限 12sp 单行。
+                        style = GlassTokens.TypeCaption.copy(fontSize = 12.sp, lineHeight = 16.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.ArrowRightAlt
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Subtitles
 
@@ -33,4 +35,6 @@ object VinyllaIcons {
     val QueueMusic = Icons.Filled.QueueMusic
     val Lyrics = Icons.Rounded.Lyrics
     val Subtitles = Icons.Rounded.Subtitles
+    val Remove = Icons.Rounded.Close
+    val Clear = Icons.Rounded.Clear
 }

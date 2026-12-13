@@ -73,24 +73,28 @@ object GlassTokens {
     /** 获得焦点时放大 1.04，不做位移、不做缩小反选。 */
     const val FocusScale = 1.04f
 
-    // ---- 形状与间距（设计稿 px ÷ 2）----
-    /** 卡片圆角：设计稿 28px。 */
-    val RadiusCard = 14.dp
-    /** 面板与封面圆角：设计稿 40px。 */
-    val RadiusPanel = 20.dp
+    // ---- 形状与间距（design-spec-from-html：设计 px ÷ 2，全站唯一来源）----
+    /** 卡片圆角：稿 12px → 6dp（旧 14dp 废弃）。 */
+    val RadiusCard = 6.dp
+    /** 面板/hero 圆角：稿 12px → 6dp（同卡片，旧 20dp 废弃）。 */
+    val RadiusPanel = 6.dp
     val RadiusPill = 999.dp
-    /** 小胶囊圆角：设计稿 18px。 */
-    val RadiusChip = 9.dp
-    /** 四周安全边距：设计稿 64px。 */
-    val SafeMargin = 32.dp
-    /** 顶部导航占高：设计稿 104px。 */
+    /** 控件圆角：稿 8px → 4dp（小封面、按钮内圆角）。 */
+    val RadiusChip = 4.dp
+    /** 四周安全边距：稿 48px → 24dp（旧 32dp 废弃）。 */
+    val SafeMargin = 24.dp
+    /** 顶部导航占高。 */
     val TopBarHeight = 52.dp
     val Grid = 2.dp
-    val SpaceXs = 2.dp
+    /** 列间距：稿 12px → 6dp（旧 4dp 废弃）。 */
+    val SpaceXs = 4.dp
+    /** 小间距：8px → 4dp 同列距档。 */
     val SpaceS = 4.dp
-    val SpaceM = 8.dp
-    val SpaceL = 12.dp
-    val SpaceXl = 16.dp
+    val SpaceM = 6.dp
+    /** 区块间距：稿 32px → 16dp。 */
+    val SpaceL = 16.dp
+    /** 大间距：稿 48px → 24dp。 */
+    val SpaceXl = 24.dp
 
     // ---- 动效 ----
     /** 焦点移动 150ms ease-out，同时 scale 1→1.04。 */
