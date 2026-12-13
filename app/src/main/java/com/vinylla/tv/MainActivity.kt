@@ -1,6 +1,7 @@
 package com.vinylla.tv
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -78,6 +79,13 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // P1：启动前台媒体会话服务（媒体键/通知栏/蓝牙耳机键经它分发）。
+        runCatching {
+            startForegroundService(
+                android.content.Intent(this, com.vinylla.tv.player.VinyllaMediaSessionService::class.java),
+            )
+        }
+        handleVoiceIntent(intent)
         setContent {
             VinyllaTheme {
                 // 全局玻璃档位：按机型能力一次决定，只降不升，全程沿用。
@@ -90,6 +98,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleVoiceIntent(intent)
+    }
+
+    /** P2：小爱/助手 MEDIA_PLAY_FROM_SEARCH → 语音点歌路径（与调试广播同一条代码路径）。 */
+    private fun handleVoiceIntent(intent: Intent?) {
+        val query = intent?.getStringExtra(android.app.SearchManager.QUERY)
+        if (intent?.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" && !query.isNullOrBlank()) {
+            VoiceSearchReceiver.playFromSearch(applicationContext, query)
         }
     }
 }

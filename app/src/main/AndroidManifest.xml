@@ -34,7 +34,32 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- 语音点歌（P2）：小爱/助手经 MEDIA_PLAY_FROM_SEARCH 进来 -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+
+        <!-- P1：前台媒体会话服务（通知栏/锁屏/蓝牙耳机键/系统媒体键分发） -->
+        <service
+            android:name="com.vinylla.tv.player.VinyllaMediaSessionService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- P2 调试入口：不装机可 adb shell am broadcast 验语音点歌路径 -->
+        <receiver
+            android:name=".VoiceSearchReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.vinylla.tv.PLAY_FROM_SEARCH" />
+                <action android:name="com.vinylla.tv.PLAY_MEDIA_ID" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
