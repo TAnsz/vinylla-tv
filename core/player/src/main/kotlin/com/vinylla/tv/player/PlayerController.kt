@@ -305,25 +305,58 @@ class PlayerController private constructor(
         _queueState.value = QueueSnapshot(items, clamped)
     }
 
+    /**
+     * URL 解析器入口（按需取址，v0.11.6 引入、本轮恢复）：当前曲 url 为空时
+     * loadCurrent 先调它换出带地址的 Track。app 层注入（PlaybackResolver + QualityPrefs），
+     * 解析结果进 UrlCache（30 分钟内同曲重播不再打音源）。
+     */
+    private var urlResolver: (suspend (Track) -> Track?)? = null
+
+    fun setUrlResolver(resolver: suspend (Track) -> Track?) {
+        urlResolver = resolver
+    }
+
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
-        // 空 URI 护栏（真因见 0.12.x Malformed URL 排查）：media3 对空 uri 的
-        // DataSpec 抛 `Malformed URL`（OkHttp 4.12 只有空串 parse 返回 null）。
-        // 队列里允许存在未取址的 Track（playAll 只取址第一首，其余点播时再取），
-        // 但绝不能把空 uri 交给 ExoPlayer——这里硬挡：不 prepare，直接进错误态。
         if (track.url.isBlank()) {
-            Log.w(
-                TAG,
-                "reject-empty-url track=${track.name} source=${track.source} songmid=${track.songmid} index=$currentIndex",
-            )
-            _state.update {
-                it.copy(
-                    state = PlaybackState.Error,
-                    track = track,
-                    isPlaying = false,
-                    isPrepared = false,
-                    error = PlayerError(ErrorKind.Unknown, "未取到播放地址：${track.name}", 0),
-                )
+            // 空地址不 prepare（空串进 ExoPlayer 必报 Malformed URL）：
+            // IO 线程按需取址，成功替换队列那条（保序保 currentIndex），失败进错误态。
+            // scope 本身是 Dispatchers.Main.immediate——prepare 仍在主线程；
+            // resolver 内部（resolvePlayback）自带 IO 调度，这里不再切线程。
+            _state.update { it.copy(state = PlaybackState.Loading, track = track) }
+            scope.launch {
+                val resolver = urlResolver
+                val resolved = try {
+                    resolver?.invoke(track)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "resolve-empty-url failed track=${track.name}: ${t.message}")
+                    null
+                }
+                if (resolved == null || resolved.url.isBlank()) {
+                    // 最后一道防线：resolver 没注入/取址失败/返回仍是空 url——走错误态
+                    Log.w(
+                        TAG,
+                        "reject-empty-url track=${track.name} source=${track.source} songmid=${track.songmid} index=$currentIndex",
+                    )
+                    _state.update {
+                        it.copy(
+                            state = PlaybackState.Error,
+                            isPlaying = false,
+                            isPrepared = false,
+                            error = PlayerError(ErrorKind.Unknown, "未取到播放地址：${track.name}", 0),
+                        )
+                    }
+                    retriedCurrent = true // 已按需取址失败，别再自动重试空地址
+                    return@launch
+                }
+                // 替换队列里那一条（保序保 currentIndex）
+                val items = queue.toMutableList()
+                if (currentIndex in items.indices) {
+                    items[currentIndex] = resolved
+                    publishQueue(items, currentIndex)
+                }
+                retriedCurrent = false
+                loadCurrent() // 现在有 url 了，正常装载
             }
             return
         }

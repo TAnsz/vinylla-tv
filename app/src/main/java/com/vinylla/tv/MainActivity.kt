@@ -319,7 +319,22 @@ private fun AppRoot() {
     val platformPrefs = remember { PlatformPrefs.get(context) }
     // 播放器单例：Route.Player 与 TabsRoot 共用（attachModePrefs 恢复上次播放模式）。
     val controller = remember {
-        PlayerController.get(context).also { it.attachModePrefs(context) }
+        PlayerController.get(context).also { ctrl ->
+            ctrl.attachModePrefs(context)
+            // 按需取址：playAll/列表点播的队列曲目只有元数据（url 空），loadCurrent
+            // 发现空 url 时调 resolvePlayback 换出带地址的 Track（结果进 30 分钟 UrlCache）。
+            ctrl.setUrlResolver { track ->
+                val meta = com.vinylla.tv.metadata.model.MusicMetadata(
+                    source = track.source, songmid = track.songmid, name = track.name,
+                    singer = track.singer, albumName = track.albumName, img = track.img,
+                    intervalSec = track.intervalSec,
+                )
+                val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+                val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
+                val media = resolved.data ?: return@setUrlResolver null
+                track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            }
+        }
     }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
