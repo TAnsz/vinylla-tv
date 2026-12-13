@@ -180,7 +180,8 @@ fun FocusRingPreviewBox(
  * 把 [Shape] 在给定 [size] 下的轮廓转成可描边的 [Path]。
  * 当前依赖下 `drawOutline` 不可用，所以手动把 `Outline` 转成 `Path`。
  */
-private fun Shape.toPath(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): Path =
+/** Shape → Path（同包内共用，P3 预烘复用）。 */
+internal fun Shape.toPath(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): Path =
     when (val outline = createOutline(size, layoutDirection, density)) {
         is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
         is Outline.Rectangle -> Path().apply { addRect(outline.rect) }

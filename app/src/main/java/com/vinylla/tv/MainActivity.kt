@@ -34,6 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.sample
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -98,6 +101,8 @@ import kotlinx.coroutines.Job
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // P6 打点：进程冷启动 → onCreate，装机后与「首屏上屏」对账（PerfWire 口径）。
+        android.util.Log.i("PerfWire", "activityCreate ${android.os.SystemClock.elapsedRealtime()}ms")
         // P1：启动前台媒体会话服务（媒体键/通知栏/蓝牙耳机键经它分发）。
         runCatching {
             startForegroundService(
@@ -118,6 +123,17 @@ class MainActivity : ComponentActivity() {
             VinyllaTheme {
                 // 全局玻璃档位：按机型能力一次决定，只降不升，全程沿用。
                 val glassPolicy = rememberGlassQualityPolicy(this)
+                // P6：首帧后清掉窗口背景（theme 的纯色背景每帧多一次全屏填充，
+                // 首帧之后 Compose 已全屏绘制，背景不再可见——Aerial 同款减法）。
+                val view = window.decorView
+                view.post {
+                    runCatching { window.setBackgroundDrawable(null) }
+                    // P6 打点：首帧上屏（decorView 首次 draw 完成 post 回调）。
+                    android.util.Log.i(
+                        "PerfWire",
+                        "firstFrame ${android.os.SystemClock.elapsedRealtime()}ms",
+                    )
+                }
                 CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AuroraBackground {
@@ -973,6 +989,21 @@ private fun TabsRoot(
     // rail ↔ 内容区焦点状态机（纯函数 RailFocusState，规则见其 KDoc）。
     var railFocus by remember { mutableStateOf(RailFocusState.initial(selectedTab)) }
     val focusOnTabs = railFocus.focusOnRail
+    // P5：播放条进度采样（≤2Hz）。controller.state 每 tick 推 positionMs，
+    // 直接读会拖着底部条每 tick 重组；这里 snapshotFlow+sample(500ms) 只把
+    // 进度值喂给播放条，播放页内部仍用全量 state（歌词随行需要逐行精度）。
+    var sampledProgress by remember { mutableStateOf(0f) }
+    LaunchedEffect(controller) {
+        snapshotFlow {
+                if (playerState.durationMs > 0) {
+                    playerState.positionMs.toFloat() / playerState.durationMs
+                } else {
+                    0f
+                }
+            }
+            .sample(500)
+            .collect { sampledProgress = it }
+    }
     // 显式进内容的标记：→ / 确定时置位，LaunchedEffect 消费。
     var pendingEnterContent by remember { mutableStateOf(false) }
     // 双击返回退出：时间戳用 elapsedRealtime（不随重组丢失）。
@@ -983,6 +1014,13 @@ private fun TabsRoot(
         if (showExitHint) {
             kotlinx.coroutines.delay(2_000L)
             showExitHint = false
+        }
+    }
+
+    // P6 打点：首屏上屏 = 首页数据首次可用（快照命中即计，不等网络）。
+    LaunchedEffect(homeState) {
+        if (homeState is HomeUiState.Content) {
+            android.util.Log.i("PerfWire", "firstScreen ${android.os.SystemClock.elapsedRealtime()}ms")
         }
     }
 
@@ -1237,11 +1275,9 @@ private fun TabsRoot(
                     durationText = formatDuration(playerState.durationMs / 1000),
                     isPlaying = playerState.isPlaying,
                     coverUrl = playerState.track?.img,
-                    progress = if (playerState.durationMs > 0) {
-                        playerState.positionMs.toFloat() / playerState.durationMs
-                    } else {
-                        0f
-                    },
+                    // P5：播放条进度 ≤2Hz——playerState 每 tick 都变会拖着整条重组，
+                    // 这里对「进度三元组」单独采样 500ms，条内三键/文字只在采样值变化时重组。
+                    progress = sampledProgress,
                     isLoading = playerState.state == com.vinylla.tv.player.model.PlaybackState.Loading ||
                         playerState.state == com.vinylla.tv.player.model.PlaybackState.Buffering,
                     onOpenPlayer = onOpenPlayer,

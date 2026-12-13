@@ -184,7 +184,11 @@ private fun ToplistListPage(
     }
 }
 
-/** 排行榜网格卡：封面 + 左上角圆形序号徽章 + 两行文字（榜单名 + 更新信息）。 */
+/** 排行榜网格卡：封面 + 左上角圆形序号徽章 + 两行文字（榜单名 + 更新信息）。
+ * P4：卡高固定 156dp（封面 105 + 内距/两行文字），文字区靠 maxLines 收口，
+ * 不随内容变化引起 measure 抖动。 */
+private const val TOPLIST_CARD_HEIGHT_DP = 156
+
 @Composable
 private fun ToplistGridCard(
     toplist: ToplistUi,
@@ -199,6 +203,7 @@ private fun ToplistGridCard(
     androidx.tv.material3.Surface(
         onClick = onClick,
         modifier = modifier
+            .height(TOPLIST_CARD_HEIGHT_DP.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
