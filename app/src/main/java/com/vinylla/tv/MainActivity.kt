@@ -159,6 +159,9 @@ private val tabs = listOf(
  * MusicMetadata → toTrack() → resolvePlayback(meta) → PlayableMedia
  * → track.withMedia(url, headers, quality) → PlayerController.play。
  * 取址只有 resolvePlayback 一处（内部含 30 分钟内存取址缓存），app 层不直连 SourceManager。
+ *
+ * 播放列表语义（lx「试听列表」）：当前播放队列就是「临时播放列表」（LibraryStore.TEMP_ID）。
+ * 单曲点播：先 addToTemp（已存在复用不重复），再以 temp 为队列从该曲起播。
  */
 private fun playMetadata(
     context: Context,
@@ -173,9 +176,33 @@ private fun playMetadata(
         val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
         val media = resolved.data
         if (media != null) {
-            PlayerController.get(context).play(
-                track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            val resolvedTrack = track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            val library = LibraryStore.get(context)
+            library.addToTemp(
+                LibraryStore.LibraryTrack(
+                    songmid = resolvedTrack.songmid, source = resolvedTrack.source,
+                    name = resolvedTrack.name, singer = resolvedTrack.singer,
+                    albumName = resolvedTrack.albumName.ifBlank { null },
+                    img = resolvedTrack.img?.ifBlank { null },
+                    durationSec = resolvedTrack.intervalSec,
+                ),
             )
+            LibraryRef.bump()
+            // 以 temp 为队列从该曲起播（temp 里该曲的下标）。
+            val tempTracks = library.temp().tracks
+            val startIndex = tempTracks.indexOfFirst {
+                it.songmid == resolvedTrack.songmid && it.source == resolvedTrack.source
+            }.coerceAtLeast(0)
+            val queue = tempTracks.map { t ->
+                com.vinylla.tv.player.model.Track(
+                    songmid = t.songmid, source = t.source, name = t.name, singer = t.singer,
+                    albumName = t.albumName.orEmpty(), img = t.img.orEmpty(),
+                    intervalSec = t.durationSec,
+                )
+            }
+            val controller = PlayerController.get(context)
+            controller.setQueue(queue, startIndex)
+            controller.play() // 已装载曲目的起播指令（setQueue 已 loadCurrent，play 幂等）
         } else {
             // 失败原文同时写进 PlayerController.state.error，播放页 collect 后原样显示。
             android.util.Log.w("PlaybackWiring", "resolvePlayback 失败: ${resolved.error}")
@@ -185,7 +212,7 @@ private fun playMetadata(
     }
 }
 
-/** 把整张歌单塞进队列并从第一首开始播。 */
+/** 把整张歌单写进临时播放列表（整单替换）并从第一首开始播。 */
 private fun playAll(
     context: Context,
     metas: List<MusicMetadata>,
@@ -204,9 +231,31 @@ private fun playAll(
             onReady()
             return@launch
         }
-        // 队列先放第一首（已取址），其余曲目在播放页点播时再逐首取址。
-        PlayerController.get(context).play(
-            first.toTrack().withMedia(url = media.url, headers = media.headers, quality = media.quality)
+        // 整张歌单替换 temp（顺序保持），从第一首开始播；其余曲目点播时再逐首取址。
+        val library = LibraryStore.get(context)
+        library.replaceTemp(
+            metas.map { m ->
+                val t = m.toTrack()
+                LibraryStore.LibraryTrack(
+                    songmid = t.songmid, source = t.source, name = t.name, singer = t.singer,
+                    albumName = t.albumName.ifBlank { null },
+                    img = t.img?.ifBlank { null },
+                    durationSec = t.intervalSec,
+                )
+            },
+        )
+        LibraryRef.bump()
+        val queue = library.temp().tracks.map { t ->
+            com.vinylla.tv.player.model.Track(
+                songmid = t.songmid, source = t.source, name = t.name, singer = t.singer,
+                albumName = t.albumName.orEmpty(), img = t.img.orEmpty(),
+                intervalSec = t.durationSec,
+            )
+        }
+        val resolvedTrack = first.toTrack().withMedia(url = media.url, headers = media.headers, quality = media.quality)
+        PlayerController.get(context).setQueue(
+            queue,
+            queue.indexOfFirst { it.songmid == resolvedTrack.songmid && it.source == resolvedTrack.source }.coerceAtLeast(0),
         )
         onReady()
     }
@@ -214,6 +263,12 @@ private fun playAll(
 
 /** 首页推荐歌单的排序口径，缓存 key 的一部分。 */
 private const val RECOMMEND_ORDER = "hot"
+/** 播放列表数据版本号：LibraryStore 写操作后 bump，AppRoot 的 LaunchedEffect 据此重映射 UI。 */
+internal object LibraryRef {
+    private val counter = androidx.compose.runtime.mutableIntStateOf(0)
+    val version: Int get() = counter.intValue
+    fun bump() { counter.intValue++ }
+}
 
 @Composable
 private fun AppRoot() {
@@ -312,7 +367,7 @@ private fun AppRoot() {
     }
 
     // LibraryStore → LibraryUiState 的映射（libraryVersion 或选中变化时重算）。
-    LaunchedEffect(libraryVersion, librarySelectedId) {
+    LaunchedEffect(LibraryRef.version, librarySelectedId) {
         val playlists = library.playlists()
         val selectedId = librarySelectedId?.takeIf { id -> playlists.any { it.id == id } }
             ?: playlists.firstOrNull()?.id
@@ -600,16 +655,16 @@ private fun AppRoot() {
             onLibrarySelect = { librarySelectedId = it },
             onLibraryCreate = { name ->
                 library.create(name)
-                libraryVersion++
+                LibraryRef.bump()
             },
             onLibraryRename = { id, name ->
                 library.rename(id, name)
-                libraryVersion++
+                LibraryRef.bump()
             },
             onLibraryDelete = { id ->
                 library.delete(id)
                 if (librarySelectedId == id) librarySelectedId = null
-                libraryVersion++
+                LibraryRef.bump()
             },
             onLibraryPlayAll = { playlistId ->
                 val tracks = library.playlist(playlistId)?.tracks.orEmpty()
@@ -636,11 +691,11 @@ private fun AppRoot() {
                         img = null, durationSec = null,
                     ),
                 )
-                libraryVersion++
+                LibraryRef.bump()
             },
             onLibraryRemoveTrack = { playlistId, trackUi ->
                 library.remove(playlistId, trackUi.songmid, trackUi.source)
-                libraryVersion++
+                LibraryRef.bump()
             },
             quality = quality,
             onQualityChange = { q ->
@@ -698,7 +753,7 @@ private fun AppRoot() {
                         singer = track.singer,
                     ),
                 )
-                libraryVersion++
+                LibraryRef.bump()
             },
             onAddToPlaylist = { track ->
                 // 打开「加入播放列表」选择弹层：由下方 ChoosePlaylistDialog 承接。
@@ -723,7 +778,7 @@ private fun AppRoot() {
                             name = target.name, singer = target.singer,
                         ),
                     )
-                    libraryVersion++
+                    LibraryRef.bump()
                 }
                 addToListTarget = null
             },
