@@ -32,6 +32,8 @@ private const val ALL_DISABLED_MSG = "已导入的音源全部处于停用状态
 private const val ENGINE_MISSING_MSG = "音源未加载"
 /** 与 `MainActivity` 的取址失败日志同 TAG，便于一次性捞出整条取址链路。 */
 private const val TAG = "PlaybackWiring"
+/** 调试日志：脚本最终收到的 musicInfo 全文，便于 `adb logcat -s LxMusicInfoWire` 抓取。 */
+private const val MUSICINFO_TAG = "LxMusicInfoWire"
 
 /**
  * 元数据 → 可播媒体：全链路唯一的取址入口。
@@ -81,7 +83,7 @@ class PlaybackResolver(
 
         // 同一首歌的所有音源/音质共用同一份 musicInfo；每曲只打一次完整 JSON（最多 800 字符）。
         val info = buildLxMusicInfo(meta, legacyMusicInfo)
-        Log.i(TAG, "musicInfo(legacy=$legacyMusicInfo): ${info.take(800)}")
+        Log.i(MUSICINFO_TAG, "musicInfo(legacy=$legacyMusicInfo): ${info.take(800)}")
 
         // 第一层换源：按 sources 顺序把所有 enabled 音源逐个试过去，第一个拿到可播地址的就采用。
         // 单个源抛异常 / 返回 ScriptError / code 不为 200 / 地址为空，都只记一行日志继续下一个，
