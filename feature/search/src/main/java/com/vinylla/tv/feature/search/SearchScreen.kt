@@ -171,14 +171,14 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = SearchTokens.SafeMargin)
-                .padding(top = SearchTokens.SafeMargin),
+                .padding(horizontal = SearchTokens.Margin)
+                .padding(top = SearchTokens.Margin),
         ) {
             // ---- 顶部：搜索药丸（约占 60%）+ 扫码 chip + 平台 chip + 清空 ----
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     TvSearchField(
@@ -215,12 +215,12 @@ fun SearchScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(SearchTokens.BlockGap))
+            Spacer(modifier = Modifier.height(SearchTokens.SpaceLg))
 
             // ---- 中部：左键盘 55% / 右结果面板 45% ----
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
                 TvKeyboardGrid(
                     state = keyboardState,
@@ -290,16 +290,16 @@ private fun ResultsPanel(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(SearchTokens.Radius),
+        shape = RoundedCornerShape(SearchTokens.RadiusCard),
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = SearchTokens.Surface,
+            containerColor = SearchTokens.Container,
             contentColor = SearchTokens.Ink,
         ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(SearchTokens.PanelPadding),
+                .padding(SearchTokens.SpaceLg),
         ) {
             Text(
                 text = "歌曲",
@@ -307,7 +307,7 @@ private fun ResultsPanel(
                 style = SearchTokens.TypeSection,
                 maxLines = 1,
             )
-            Spacer(modifier = Modifier.height(SearchTokens.ColumnGap))
+            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     isLoading -> PanelPlaceholder("搜索中…")
@@ -324,7 +324,7 @@ private fun ResultsPanel(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(SearchTokens.ColumnGap))
+            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
             Text(
                 text = "按确定播放 · 按返回关闭键盘",
                 color = SearchTokens.InkMuted,
@@ -338,7 +338,7 @@ private fun ResultsPanel(
 /** 面板内的空态 / 加载 / 失败文案：居中一行，14sp 起。 */
 @Composable
 private fun PanelPlaceholder(text: String) {
-    Box(modifier = Modifier.fillMaxSize().padding(SearchTokens.BlockGap), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.fillMaxSize().padding(SearchTokens.SpaceLg), contentAlignment = Alignment.Center) {
         Text(text = text, color = SearchTokens.InkMuted, style = SearchTokens.TypeMeta)
     }
 }
@@ -360,7 +360,7 @@ private fun TrackResultRow(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
     val subtitle = searchResultSubtitle(track.singer, track.albumName)
 
@@ -410,7 +410,7 @@ private fun TrackResultRow(
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.FocusedSurface,
+                focusedContainerColor = SearchTokens.ContainerHigh,
                 focusedContentColor = SearchTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
@@ -420,16 +420,16 @@ private fun TrackResultRow(
                     .fillMaxWidth()
                     .heightIn(min = SearchTokens.RowMinHeight)
                     .padding(
-                        horizontal = SearchTokens.ColumnGap,
+                        horizontal = SearchTokens.Gutter,
                         vertical = SearchTokens.RowVerticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
                 GlassCover(
                     url = track.img.takeIf { it.isNotBlank() },
                     modifier = Modifier.size(SearchTokens.ThumbSize),
-                    shape = RoundedCornerShape(SearchTokens.RadiusSmall),
+                    shape = RoundedCornerShape(SearchTokens.RadiusControl),
                     accent = SearchTokens.Primary to SearchTokens.Secondary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -491,7 +491,7 @@ private fun TrackResultList(
                 }
             }
             .focusRestorer(),
-        verticalArrangement = Arrangement.spacedBy(SearchTokens.RowGap),
+        verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
         contentPadding = PaddingValues(vertical = SearchTokens.FocusSlot),
     ) {
         items(results.size) { index ->
@@ -533,8 +533,8 @@ private fun TrackResultList(
 }
 
 /**
- * 带图标的 tonal chip：底 [SearchTokens.Surface]、胶囊形、图标 20dp + 文字 14sp，
- * 高度 40dp；焦点态底转 [SearchTokens.FocusedSurface] + 2dp 主色环。
+ * 带图标的 tonal chip：底 [SearchTokens.Container]、胶囊形、图标 20dp + 文字 14sp，
+ * 高度 40dp；焦点态底转 [SearchTokens.ContainerHigh] + 2dp 主色环。
  */
 @Composable
 private fun TonalIconChip(
@@ -560,17 +560,17 @@ private fun TonalIconChip(
                 .semantics { contentDescription = desc },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SearchTokens.Surface,
+                containerColor = SearchTokens.Container,
                 contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.FocusedSurface,
+                focusedContainerColor = SearchTokens.ContainerHigh,
                 focusedContentColor = SearchTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = SearchTokens.BlockGap),
+                modifier = Modifier.padding(horizontal = SearchTokens.SpaceLg),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.RowGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
             ) {
                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(text = label, color = SearchTokens.Ink, style = SearchTokens.TypeKey, maxLines = 1)
@@ -587,18 +587,18 @@ private fun PlatformPickerPanel(
     firstChipFocus: FocusRequester,
     onPick: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     Surface(
         modifier = Modifier.width(360.dp),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = SearchTokens.Surface,
+            containerColor = SearchTokens.Container,
             contentColor = SearchTokens.Ink,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(SearchTokens.BlockGap),
-            verticalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+            modifier = Modifier.padding(SearchTokens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
         ) {
             Text(text = "选择音乐平台", color = SearchTokens.Ink, style = SearchTokens.TypeSection)
             platforms.forEachIndexed { index, option ->
@@ -639,7 +639,7 @@ private fun PhoneInputOverlay(
     onDismiss: () -> Unit,
 ) {
     val overlayFocus = remember { FocusRequester() }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
             modifier = Modifier
@@ -658,17 +658,17 @@ private fun PhoneInputOverlay(
                 .semantics { contentDescription = "手机输入弹层，按返回键关闭" },
             shape = shape,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
-                containerColor = SearchTokens.Surface,
+                containerColor = SearchTokens.Container,
                 contentColor = SearchTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SearchTokens.BlockGap),
-                verticalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                modifier = Modifier.padding(SearchTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
                 Text(text = "手机扫码输入", style = SearchTokens.TypeSection, color = SearchTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(SearchTokens.BlockGap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceLg)) {
                         Image(
                             bitmap = remember(info.url) {
                                 qrBitmap(info.url.trimEnd('/') + "/input")
@@ -676,7 +676,7 @@ private fun PhoneInputOverlay(
                             contentDescription = "手机扫码打开输入页",
                             modifier = Modifier.heightIn(max = 240.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(SearchTokens.RowGap)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs)) {
                             Text(
                                 text = "手机连同一 Wi-Fi，扫码打开输入页：",
                                 style = SearchTokens.TypeMeta,

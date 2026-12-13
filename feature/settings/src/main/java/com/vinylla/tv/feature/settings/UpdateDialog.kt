@@ -71,15 +71,15 @@ fun UpdateDialog(
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
             modifier = modifier.width(640.dp),
-            shape = RoundedCornerShape(SettingsTokens.Radius),
+            shape = RoundedCornerShape(SettingsTokens.RadiusCard),
             colors = SurfaceDefaults.colors(
-                containerColor = SettingsTokens.CardSurface,
+                containerColor = SettingsTokens.Container,
                 contentColor = SettingsTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SettingsTokens.BlockGap),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                modifier = Modifier.padding(SettingsTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
             ) {
                 Text(text = "软件更新", color = SettingsTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
 
@@ -105,7 +105,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onRetry,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.RowSpacing))
+                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
                             GlassButton(label = "关闭", onClick = onDismiss)
                         }
                     }
@@ -141,7 +141,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onInstallUpdate,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.RowSpacing))
+                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
                             GlassButton(label = "取消", onClick = onDismiss)
                         }
                     }
@@ -161,7 +161,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onStartDownload,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.RowSpacing))
+                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
                             GlassButton(label = "关闭", onClick = onDismiss)
                         }
                     }
@@ -195,7 +195,7 @@ private fun NotesPanel(text: String) {
     val paragraphs = remember(text) { notesParagraphs(text) }
     val scroll = rememberScrollState()
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
     val lineStep = 60f
 
     Box(
@@ -209,7 +209,7 @@ private fun NotesPanel(text: String) {
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 260.dp)
                 .clip(shape)
-                .background(SettingsTokens.RowSurface)
+                .background(SettingsTokens.ContainerLow)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .onPreviewKeyEvent { event ->
@@ -241,8 +241,8 @@ private fun NotesPanel(text: String) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(scroll)
-                    .padding(SettingsTokens.RowSpacing),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                    .padding(SettingsTokens.SpaceMd),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
             ) {
                 paragraphs.forEach { paragraph ->
                     Text(
@@ -260,13 +260,13 @@ private fun NotesPanel(text: String) {
 @Composable
 private fun DownloadProgress(percent: Int) {
     val fraction = (percent.coerceIn(0, 100)) / 100f
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(6.dp)
             .clip(shape)
-            .background(SettingsTokens.RowSurface),
+            .background(SettingsTokens.ContainerLow),
     ) {
         Box(
             modifier = Modifier

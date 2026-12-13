@@ -119,7 +119,7 @@ internal fun rememberTvKeyboardState(
 }
 
 /**
- * 搜索框（solid 药丸）：高度 48dp，底 [SearchTokens.Surface]，放大镜图标 24dp，
+ * 搜索框（solid 药丸）：高度 48dp，底 [SearchTokens.Container]，放大镜图标 24dp，
  * 占位文案「搜索歌曲、歌手、专辑」18sp；焦点态 2dp 主色环外偏 2dp。
  *
  * 只读（readOnly）：电视上没有输入法，文本只能由下方键盘写入。
@@ -185,8 +185,8 @@ internal fun TvSearchField(
                         .fillMaxWidth()
                         .height(SearchTokens.SearchFieldHeight)
                         .clip(shape)
-                        .background(if (focused) SearchTokens.FocusedSurface else SearchTokens.Surface)
-                        .padding(horizontal = SearchTokens.BlockGap),
+                        .background(if (focused) SearchTokens.ContainerHigh else SearchTokens.Container)
+                        .padding(horizontal = SearchTokens.SpaceLg),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 图标本体 24dp、垂直居中（图标偏上/偏左的老问题在这里定死）。
@@ -196,7 +196,7 @@ internal fun TvSearchField(
                         tint = if (focused) SearchTokens.Primary else SearchTokens.InkMuted,
                         modifier = Modifier.size(24.dp),
                     )
-                    Spacer(modifier = Modifier.width(SearchTokens.ColumnGap))
+                    Spacer(modifier = Modifier.width(SearchTokens.Gutter))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (state.value.text.isEmpty()) {
                             Text(
@@ -302,7 +302,7 @@ fun TvKeyboard(
             },
             onUp = onFieldUp,
         )
-        Spacer(modifier = Modifier.height(SearchTokens.ColumnGap))
+        Spacer(modifier = Modifier.height(SearchTokens.Gutter))
         TvKeyboardGrid(
             state = state,
             fieldFocus = inputFocus,
@@ -311,7 +311,7 @@ fun TvKeyboard(
             onSubmit = onSubmit,
             modifier = Modifier,
         )
-        Spacer(modifier = Modifier.height(SearchTokens.RowGap))
+        Spacer(modifier = Modifier.height(SearchTokens.SpaceXs))
         Text(
             text = "支持英文 / 数字；中文请用手机扫码在网页端输入",
             color = SearchTokens.InkMuted,
@@ -382,8 +382,8 @@ internal fun FocusProperties.applyKeyboardBoundary(
 }
 
 /**
- * 单个键：底 [SearchTokens.Surface]、圆角 12dp、键面文字 16sp / 图标 20dp 居中；
- * 焦点态底色转 [SearchTokens.FocusedSurface] + 2dp 主色环（外偏 2dp），不填满主色。
+ * 单个键：底 [SearchTokens.Container]、圆角 12dp、键面文字 16sp / 图标 20dp 居中；
+ * 焦点态底色转 [SearchTokens.ContainerHigh] + 2dp 主色环（外偏 2dp），不填满主色。
  */
 @Composable
 private fun KeyCell(
@@ -396,7 +396,7 @@ private fun KeyCell(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     val icon = key.icon
 
     // 外层留 4dp 槽位：焦点环外偏 2dp + 描边 2dp，不被网格或父容器裁掉。
@@ -417,9 +417,9 @@ private fun KeyCell(
                 .semantics { contentDescription = key.contentDescription },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SearchTokens.Surface,
+                containerColor = SearchTokens.Container,
                 contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.FocusedSurface,
+                focusedContainerColor = SearchTokens.ContainerHigh,
                 focusedContentColor = SearchTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),

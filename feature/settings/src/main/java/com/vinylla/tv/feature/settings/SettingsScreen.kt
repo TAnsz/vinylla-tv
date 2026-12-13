@@ -8,7 +8,6 @@ package com.vinylla.tv.feature.settings
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -71,7 +70,6 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.VinyllaFilterChip
 import com.vinylla.tv.designsystem.focusIndicatorOuter
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.import.ImportServerInfo
@@ -81,13 +79,27 @@ import com.vinylla.tv.source.model.SourceInfo
 import kotlinx.coroutines.launch
 
 /**
- * 设置页（lx 结构）：音乐平台 / 音源管理 / 音质与缓存 / 播放列表与收藏 / 关于。
+ * 设置页（按 Stitch `VINYLLA TV - 设置` 稿的结构还原，screen `6492f809afba4ba289e5e75f19a866ae`）：
  *
+ * ```
+ * 设置                                   ← 页面标题 20sp（稿 headline-lg 40px÷2）
+ * ┌ 音乐平台        （solid #e8eeff 卡片，圆角 6dp，内边距 16dp）
+ * │  [酷我][QQ音乐][酷狗][网易云][咪咕]  ← 药丸 chip 24dp，选中 primary 实心
+ * └  说明 11sp
+ * ┌ 音源管理
+ * │  已导入 2 个音源 · 启用 2 个     [管理]
+ * ┌ 音质与缓存
+ * │  音质                        [自动][FLAC][320k][128k]
+ * │  ─────────── 1px #c5c5d8 分隔线 ───────────
+ * │  音频缓存     已用 312 MB · 上限 1 GB  [清理]
+ * │  ...
+ * ```
+ *
+ * 组间距 10dp（`gap-space-md`），组内行最小高 36dp（`min-h-[72px]`），行间 1px 分隔线。
  * 纯 UI：所有值从参数进，写操作只回调，本组件不读存储。
  *
- * 焦点链：分组卡片内**每行都是一个焦点目标**（上下移动即跨分组、跨行），
- * 行内「确定键」执行该行动作；音源管理是独立二级页，返回后焦点回到进来时那一行。
- * 说明文字 14sp 完整换行（不 maxLines 裁字），行间距 12dp。
+ * 焦点：分组内每行（或每颗 chip）是一个焦点目标，↑↓ 跨行跨组；
+ * 音源管理是独立二级页，返回后焦点回到进来时那一行。
  */
 @Composable
 fun SettingsScreen(
@@ -190,10 +202,8 @@ fun SettingsScreen(
         onDispose { importServer.stop() }
     }
 
-    // 音源管理那一行自己的焦点请求器：外层入口焦点优先，返回二级页时回到它。
+    // 「音源管理」那一行自己的焦点请求器：外层入口焦点优先，返回二级页时回到它。
     val manageRowFocus = remember { FocusRequester() }
-    // 入口焦点：外层（Tab 行 Down）注入的 entryFocus 直接挂到「音源管理」这一行，
-    // 这样 Tab ↓ 有落点；没注入时用页内自建的 requester。
     val entry = entryFocus ?: manageRowFocus
     val bannerFocus = remember { FocusRequester() }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
@@ -261,8 +271,7 @@ fun SettingsScreen(
         }
     }
 
-    // 入口焦点始终挂接（音源管理那一行），避免横幅占屏时初始焦点无处可挂；
-    // 请求焦点做异常兜底（composable 尚未上屏时 requestFocus 会抛）。
+    // 入口焦点始终挂接（音源管理那一行），避免横幅占屏时初始焦点无处可挂。
     LaunchedEffect(entry) {
         runCatching { entry.requestFocus() }
     }
@@ -274,8 +283,8 @@ fun SettingsScreen(
 }
 
 /**
- * 设置主页：页面标题 + 分组卡片，整页纵向滚动。
- * 每张卡片是「区块标题 20sp + 若干设置行」，行是独立焦点目标，上下即跨行跨分组。
+ * 设置主页：页面标题「设置」20sp + 竖向分组卡片（组间距 10dp）。
+ * 每张卡片 solid `#e8eeff`、圆角 6dp、内边距 16dp；组内行最小高 36dp、行间 1px 分隔线。
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -316,15 +325,17 @@ private fun SettingsGroupsPage(
     onBack: () -> Unit,
 ) {
     var cacheLimitPickerOpen by remember { mutableStateOf(false) }
-    val cacheLimit = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }
+    val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = SettingsTokens.SafeMargin)
-            .padding(top = SettingsTokens.SafeMargin)
+            .padding(horizontal = SettingsTokens.Margin)
+            .padding(top = SettingsTokens.Margin)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Back && !cacheLimitPickerOpen) {
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back &&
+                    !cacheLimitPickerOpen && !updateState.dialogVisible
+                ) {
                     onBack()
                     true
                 } else {
@@ -332,22 +343,24 @@ private fun SettingsGroupsPage(
                 }
             },
     ) {
-        Text(text = "设置", color = SettingsTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
-        Spacer(modifier = Modifier.height(SettingsTokens.RowSpacing))
+        // 页面标题：稿 headline-lg 40px÷2 = 20sp。
         Text(
-            text = "上下移动焦点，确定键执行操作；说明文字完整显示，不裁行。",
-            color = SettingsTokens.InkMuted,
-            style = SettingsTokens.TypeMeta,
+            text = "设置",
+            color = SettingsTokens.Ink,
+            style = SettingsTokens.TypePageTitle,
+            maxLines = 1,
         )
-        Spacer(modifier = Modifier.height(SettingsTokens.BlockGap))
+        Spacer(modifier = Modifier.height(SettingsTokens.SpaceMd))
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = SettingsTokens.ContentMaxWidth)
                 .verticalScroll(rememberScrollState())
-                // 上下各留 4dp：首尾行的外偏焦点环不被滚动容器裁切。
+                // 上下各留焦点环槽位：首尾行的外偏环不被滚动容器裁切。
                 .padding(vertical = SettingsTokens.FocusSlot),
-            verticalArrangement = Arrangement.spacedBy(SettingsTokens.BlockGap),
+            // 组间距：gap-space-md 20px ÷ 2 = 10dp。
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupGap),
         ) {
             if (bannerText != null) {
                 MessageBanner(
@@ -360,93 +373,101 @@ private fun SettingsGroupsPage(
                 )
             }
 
-            // 音乐平台：五平台 chips 单选（五个都可用）。
+            // ---- 音乐平台：5 颗药丸 chip + 说明 ----
             SettingsCard(title = "音乐平台") {
-                ChipRow(
-                    options = listOf(
-                        PlatformChip("kw", "酷我"),
-                        PlatformChip("tx", "QQ音乐"),
-                        PlatformChip("kg", "酷狗"),
-                        PlatformChip("wy", "网易云"),
-                        PlatformChip("mg", "咪咕"),
-                    ),
-                    selectedId = platformId,
-                    onSelect = onPlatformChange,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceSm),
+                ) {
+                    PLATFORM_CHIPS.forEach { chip ->
+                        SettingsChip(
+                            label = chip.second,
+                            selected = chip.first == platformId,
+                            onClick = { onPlatformChange(chip.first) },
+                        )
+                    }
+                }
+                Text(
+                    text = "切换后首页、歌单、排行榜按所选平台取数",
+                    color = SettingsTokens.InkMuted,
+                    style = SettingsTokens.TypeMeta,
                 )
-                SettingsHint("切换后首页、歌单、排行榜、搜索都按所选平台取数")
             }
 
-            // 音源管理：总览行（整行可聚焦，确定键进二级页）。
+            // ---- 音源管理：总览行 + 管理 chip（整行可聚焦，确定键进二级页）----
             SettingsCard(title = "音源管理") {
-                SettingsRow(
+                SettingActionRow(
                     title = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
-                    description = "从本地文件或手机扫码导入音源脚本，进二级页可单个启用 / 删除 / 自检",
                     actionLabel = "管理",
                     focusRequester = manageRowFocus,
                     onClick = onManageSources,
                 )
             }
 
-            // 音质与缓存。
+            // ---- 音质与缓存：4 行，行间 1px 分隔线 ----
             SettingsCard(title = "音质与缓存") {
-                ChipRow(
-                    options = QUALITY_OPTIONS.map { PlatformChip(it.first, it.second) },
+                SettingChipRow(
+                    title = "音质",
+                    options = QUALITY_OPTIONS,
                     selectedId = quality,
                     onSelect = onQualityChange,
-                    leading = "音质",
                 )
-                SettingsRow(
-                    title = "音频缓存：已用 $audioCacheSizeText · 上限 ${cacheLimit?.label ?: "1 GB"}",
-                    description = "播放过的音频留在本机，再播不走网络；到上限自动清理最旧的文件",
-                    actionLabel = "缓存上限",
-                    onClick = { cacheLimitPickerOpen = true },
-                )
-                SettingsRow(
-                    title = "清理音频缓存",
-                    description = "清掉已缓存的音频文件，下次播放重新联网取流",
+                SettingDivider()
+                SettingActionRow(
+                    title = "音频缓存",
+                    meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
                     actionLabel = "清理",
                     onClick = onClearAudioCache,
                 )
-                SettingsRow(
-                    title = "取址缓存：$addressCacheSummary",
-                    description = "只缓存成功的取址结果，命中后不再请求音源",
+                SettingDivider()
+                SettingActionRow(
+                    title = "缓存上限",
+                    valueLabel = cacheLimitLabel,
+                    onClick = { cacheLimitPickerOpen = true },
+                )
+                SettingDivider()
+                SettingActionRow(
+                    title = "取址缓存",
+                    meta = addressCacheSummary,
                     actionLabel = "清空",
                     onClick = onClearAddressCache,
                 )
             }
 
-            // 播放列表与收藏：入口行。
+            // ---- 播放列表与收藏 ----
             SettingsCard(title = "播放列表与收藏") {
-                SettingsRow(
-                    title = "我的收藏与自建播放列表",
-                    description = "收藏固定第一，自建播放列表可改名、删除；进页面管理曲目",
+                SettingActionRow(
+                    title = "我的收藏、临时播放列表与自建列表",
                     actionLabel = "打开",
                     onClick = onOpenLibrary,
                 )
             }
 
-            // 关于：版本信息 + 更新入口。
+            // ---- 关于：4 行（版本 / 音源与平台 / 检查更新 / 上次检查）----
             SettingsCard(title = "关于") {
-                SettingsHint(
-                    "版本 $appVersionName（$appVersionCode） · 已导入音源 $sourceCount 个 · " +
-                        "可用平台 $availablePlatformCount 个"
-                )
-                SettingsHint("上次检查：" + (lastCheckText ?: "从未检查"))
-                SettingsRow(
-                    title = if (updateState.checking) "正在检查更新…" else "检查是否有新版本",
-                    description = "从 GitHub releases/latest 取最新版本号，下载当前签名的安装包",
-                    actionLabel = if (updateState.checking) "检查中…" else "检查更新",
+                SettingStaticRow(title = "版本 $appVersionName（$appVersionCode）")
+                SettingDivider()
+                SettingStaticRow(title = "已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
+                SettingDivider()
+                SettingActionRow(
+                    title = "检查更新",
+                    actionLabel = if (updateState.checking) "检查中…" else "检查",
                     enabled = !updateState.checking,
                     onClick = onCheckUpdate,
                 )
                 if (updateState.availableVersion != null) {
-                    SettingsRow(
+                    SettingDivider()
+                    SettingActionRow(
                         title = "发现新版本 ${updateState.availableVersion}",
-                        description = "查看发布说明并下载安装",
                         actionLabel = "查看",
                         onClick = onShowUpdate,
                     )
                 }
+                SettingDivider()
+                SettingStaticRow(
+                    title = "上次检查：${lastCheckText ?: "从未检查"}",
+                    metaStyle = true,
+                )
             }
         }
     }
@@ -469,27 +490,29 @@ private fun SettingsGroupsPage(
         GlassOverlay(visible = true, onDismiss = { cacheLimitPickerOpen = false }) {
             Surface(
                 modifier = Modifier.width(360.dp),
-                shape = RoundedCornerShape(SettingsTokens.Radius),
+                shape = RoundedCornerShape(SettingsTokens.RadiusCard),
                 colors = androidx.tv.material3.SurfaceDefaults.colors(
-                    containerColor = SettingsTokens.CardSurface,
+                    containerColor = SettingsTokens.Container,
                     contentColor = SettingsTokens.Ink,
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(SettingsTokens.BlockGap),
-                    verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                    modifier = Modifier.padding(SettingsTokens.SpaceLg),
+                    verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
                 ) {
                     Text(text = "缓存上限", color = SettingsTokens.Ink, style = SettingsTokens.TypeSection)
-                    cacheLimitOptions.forEach { option ->
-                        VinyllaFilterChip(
-                            label = option.label,
-                            selected = option.bytes == cacheLimitBytes,
-                            onClick = {
-                                onCacheLimitChange(option.bytes)
-                                cacheLimitPickerOpen = false
-                            },
-                            focusRequester = null,
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceSm)) {
+                        cacheLimitOptions.forEach { option ->
+                            SettingsChip(
+                                label = option.label,
+                                selected = option.bytes == cacheLimitBytes,
+                                onClick = {
+                                    onCacheLimitChange(option.bytes)
+                                    cacheLimitPickerOpen = false
+                                },
+                                focusRequester = if (option == cacheLimitOptions.first()) pickerFocus else null,
+                            )
+                        }
                     }
                 }
             }
@@ -497,7 +520,10 @@ private fun SettingsGroupsPage(
     }
 }
 
-/** 分组卡片：白底 + 12dp 圆角 + 20sp 区块标题 + 12dp 行间距。 */
+/**
+ * 分组卡片：solid `#e8eeff`、圆角 6dp、内边距 16dp；
+ * 组标题 16sp（稿 title-md 10sp → 按 TV 下限取 16sp），标题到内容 10dp。
+ */
 @Composable
 private fun SettingsCard(
     title: String,
@@ -505,15 +531,15 @@ private fun SettingsCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(SettingsTokens.Radius),
+        shape = RoundedCornerShape(SettingsTokens.RadiusCard),
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = SettingsTokens.CardSurface,
+            containerColor = SettingsTokens.Container,
             contentColor = SettingsTokens.Ink,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(SettingsTokens.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+            modifier = Modifier.padding(SettingsTokens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
         ) {
             Text(text = title, color = SettingsTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
             content()
@@ -521,23 +547,40 @@ private fun SettingsCard(
     }
 }
 
+/** 组内行间分隔线：1px `#c5c5d8`（density 320 下 1px = 0.5dp）。 */
+@Composable
+private fun SettingDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(SettingsTokens.DividerThickness)
+            .background(SettingsTokens.OutlineVariant),
+    )
+}
+
 /**
- * 设置行：标题 18sp + 说明 14sp（**完整换行，不裁字**）+ 右侧动作标签。
- * 整行是一个焦点目标：确定键执行，上下键跨行。
+ * 可点的设置行：左「标题 14sp（+ 说明 11sp）」，右「动作 chip 或 值 + 箭头」。
+ * 整行是一个焦点目标（确定键执行），行高最小 36dp；右侧 chip 只做视觉，不抢焦点。
  */
 @Composable
-private fun SettingsRow(
+private fun SettingActionRow(
     title: String,
-    description: String?,
-    actionLabel: String,
-    onClick: () -> Unit,
+    meta: String? = null,
+    actionLabel: String? = null,
+    valueLabel: String? = null,
     focusRequester: FocusRequester? = null,
     enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusControl)
     val bringIntoView = remember { BringIntoViewRequester() }
-    val desc = if (description.isNullOrBlank()) null else description
+    val desc = buildString {
+        append(title)
+        if (!meta.isNullOrBlank()) append("，$meta")
+        if (actionLabel != null) append("，$actionLabel")
+        if (valueLabel != null) append("，$valueLabel")
+    }
 
     LaunchedEffect(focused) {
         if (focused) runCatching { bringIntoView.bringIntoView() }
@@ -547,7 +590,11 @@ private fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
+            .focusIndicatorOuter(
+                focused = focused,
+                shape = shape,
+                outerOffset = SettingsTokens.FocusRingOffset,
+            ),
     ) {
         Surface(
             onClick = onClick,
@@ -558,130 +605,207 @@ private fun SettingsRow(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
-                .semantics {
-                    this.contentDescription = if (desc != null) "$title，$desc，$actionLabel" else "$title，$actionLabel"
-                },
+                .semantics { contentDescription = desc },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SettingsTokens.RowSurface,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = SettingsTokens.Ink,
-                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContainerColor = SettingsTokens.ContainerHigh,
                 focusedContentColor = SettingsTokens.Ink,
-                disabledContainerColor = SettingsTokens.RowSurface,
+                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                 disabledContentColor = SettingsTokens.InkMuted,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
-            // 标题行（标题 + 右侧控件/箭头与标题基线对齐），说明另起一行铺满整行宽度：
-            // 这样长说明能完整换行，右侧控件也不会因为说明变两行而被挤到中间。
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = SettingsTokens.RowMinHeight)
                     .padding(
-                        horizontal = SettingsTokens.RowSpacing,
-                        vertical = SettingsTokens.RowPaddingVertical,
+                        horizontal = SettingsTokens.SpaceSm,
+                        vertical = SettingsTokens.SpaceXs,
                     ),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.TitleMetaGap),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SettingsTokens.Gutter),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        color = if (focused) SettingsTokens.Primary else SettingsTokens.Ink,
+                        color = SettingsTokens.Ink,
                         style = SettingsTokens.TypeRowTitle,
-                        modifier = Modifier.weight(1f),
                     )
-                    ActionLabel(text = actionLabel, focused = focused, enabled = enabled)
-                    // 图标本体 24dp，行内垂直居中（图标偏上/偏左的老问题在这里定死）。
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = if (enabled) SettingsTokens.InkMuted else SettingsTokens.InkMuted.copy(alpha = 0.4f),
-                        modifier = Modifier.size(24.dp),
-                    )
+                    if (!meta.isNullOrBlank()) {
+                        Text(
+                            text = meta,
+                            color = SettingsTokens.InkMuted,
+                            style = SettingsTokens.TypeMeta,
+                        )
+                    }
                 }
-                if (desc != null) {
-                    Text(
-                        text = desc,
-                        color = SettingsTokens.InkMuted,
-                        style = SettingsTokens.TypeMeta,
-                    )
+                if (actionLabel != null) {
+                    StaticChip(label = actionLabel, focused = focused, enabled = enabled)
+                }
+                if (valueLabel != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceXs),
+                    ) {
+                        Text(text = valueLabel, color = SettingsTokens.InkMuted, style = SettingsTokens.TypeBody)
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = SettingsTokens.InkMuted,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 行右侧动作标签：主色文字 + 胶囊底，告诉用户「确定键做什么」。 */
+/** 纯展示行（无动作）：版本号、统计、上次检查等。不可聚焦。 */
 @Composable
-private fun ActionLabel(text: String, focused: Boolean, enabled: Boolean) {
+private fun SettingStaticRow(title: String, metaStyle: Boolean = false) {
     Box(
         modifier = Modifier
-            .defaultMinSize(minHeight = 24.dp)
-            .clip(RoundedCornerShape(SettingsTokens.Radius))
-            .background(if (focused && enabled) SettingsTokens.Primary else SettingsTokens.FocusedSurface)
-            .padding(horizontal = SettingsTokens.RowSpacing, vertical = SettingsTokens.TitleMetaGap),
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = SettingsTokens.RowMinHeight)
+            .padding(horizontal = SettingsTokens.SpaceSm, vertical = SettingsTokens.SpaceXs),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = title,
+            color = if (metaStyle) SettingsTokens.InkMuted else SettingsTokens.Ink,
+            style = if (metaStyle) SettingsTokens.TypeMeta else SettingsTokens.TypeRowTitle,
+        )
+    }
+}
+
+/** 一行可单选的 chip：「音质」这类——每颗 chip 是一个焦点目标，左右切换。 */
+@Composable
+private fun SettingChipRow(
+    title: String,
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = SettingsTokens.RowMinHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SettingsTokens.Gutter),
+    ) {
+        Text(
+            text = title,
+            color = SettingsTokens.Ink,
+            style = SettingsTokens.TypeRowTitle,
+            modifier = Modifier.weight(1f),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceXs)) {
+            options.forEach { (id, label) ->
+                SettingsChip(
+                    label = label,
+                    selected = id == selectedId,
+                    onClick = { onSelect(id) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 可聚焦 chip：药丸（rounded-full）、最小高 24dp、左右内边距 10dp、文字 12sp。
+ * 选中态 primary 实心 + 反白；未选中 surface-container-high；焦点 ring 1dp + 外偏 1dp + 放大 1.04。
+ */
+@Composable
+private fun SettingsChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    enabled: Boolean = true,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(percent = 50)
+    val desc = label
+
+    Box(
+        modifier = Modifier
+            .padding(SettingsTokens.FocusSlot)
+            .focusIndicatorOuter(
+                focused = focused,
+                shape = shape,
+                outerOffset = SettingsTokens.FocusRingOffset,
+                enabled = enabled,
+            ),
+    ) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = SettingsTokens.ChipMinHeight)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = desc },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = if (selected && enabled) SettingsTokens.Primary else SettingsTokens.ContainerHigh,
+                contentColor = if (selected && enabled) SettingsTokens.OnPrimary else SettingsTokens.Ink,
+                focusedContainerColor = if (selected && enabled) SettingsTokens.PrimaryContainer else SettingsTokens.ContainerLow,
+                focusedContentColor = if (selected && enabled) SettingsTokens.OnPrimary else SettingsTokens.Ink,
+                disabledContainerColor = SettingsTokens.ContainerLow,
+                disabledContentColor = SettingsTokens.InkMuted,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        ) {
+            Box(
+                modifier = Modifier.padding(
+                    horizontal = SettingsTokens.SpaceMd,
+                    vertical = SettingsTokens.SpaceXs,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = label, style = SettingsTokens.TypeBody, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 行内「动作」chip 的静态版本（视觉与可聚焦 chip 一致，但不抢焦点）。 */
+@Composable
+private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = SettingsTokens.ChipMinHeight)
+            .background(
+                color = when {
+                    !enabled -> SettingsTokens.ContainerLow
+                    focused -> SettingsTokens.PrimaryContainer
+                    else -> SettingsTokens.ContainerHigh
+                },
+                shape = shape,
+            )
+            .padding(horizontal = SettingsTokens.SpaceMd, vertical = SettingsTokens.SpaceXs),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
-            color = when {
-                !enabled -> SettingsTokens.InkMuted
-                focused -> SettingsTokens.OnPrimary
-                else -> SettingsTokens.Primary
-            },
-            style = SettingsTokens.TypeMeta,
+            text = label,
+            color = if (focused && enabled) SettingsTokens.OnPrimary else SettingsTokens.Ink,
+            style = SettingsTokens.TypeBody,
             maxLines = 1,
         )
     }
 }
 
-/** 一行可单选 chips（音乐平台 / 音质）：chip 各是一个焦点目标，左右切换。 */
-@Composable
-private fun ChipRow(
-    options: List<PlatformChip>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-    leading: String? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
-    ) {
-        if (leading != null) {
-            Text(text = leading, color = SettingsTokens.Ink, style = SettingsTokens.TypeRowTitle, maxLines = 1)
-        }
-        options.forEach { option ->
-            VinyllaFilterChip(
-                label = option.label,
-                selected = option.id == selectedId,
-                onClick = { onSelect(option.id) },
-            )
-        }
-    }
-}
-
-/** chip 选项（id + 显示名）。 */
-private data class PlatformChip(val id: String, val label: String)
-
-/** 说明行小字：14sp，完整换行。 */
-@Composable
-private fun SettingsHint(text: String) {
-    Text(text = text, color = SettingsTokens.InkMuted, style = SettingsTokens.TypeMeta)
-}
-
 /**
  * 消息横幅：导入失败原文或导入成功提示。
- * 长文本（脚本报错可能几百字）限高 + 竖向滚动，14sp 完整换行；可聚焦，
- * 确定键 =「知道了」清除；↑↓ 在可滚动时先滚内容，滚到底才把焦点交出去。
+ * 长文本限高 + 竖向滚动，12sp 完整换行；可聚焦，确定键 =「知道了」；
+ * ↑↓ 在可滚动时先滚内容，滚到底才把焦点交出去。
  */
 @Composable
-@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 private fun MessageBanner(
     text: String,
     isError: Boolean,
@@ -690,29 +814,25 @@ private fun MessageBanner(
     onFocusChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
     val scroll = rememberScrollState()
-    val bringIntoView = remember { BringIntoViewRequester() }
-
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
+            .focusIndicatorOuter(
+                focused = focused,
+                shape = shape,
+                outerOffset = SettingsTokens.FocusRingOffset,
+            ),
     ) {
         Surface(
             onClick = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
-                .onFocusChanged {
-                    onFocusChanged(it.isFocused)
-                }
-                .bringIntoViewRequester(bringIntoView)
+                .onFocusChanged { onFocusChanged(it.isFocused) }
                 .onPreviewKeyEvent { event ->
                     // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
@@ -736,9 +856,9 @@ private fun MessageBanner(
                 .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (isError) SettingsTokens.FocusedSurface else SettingsTokens.RowSurface,
+                containerColor = if (isError) SettingsTokens.ContainerHigh else SettingsTokens.Container,
                 contentColor = SettingsTokens.Ink,
-                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContainerColor = SettingsTokens.ContainerHigh,
                 focusedContentColor = SettingsTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
@@ -746,19 +866,19 @@ private fun MessageBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(SettingsTokens.RowSpacing),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.TitleMetaGap),
+                    .padding(SettingsTokens.SpaceMd),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceXs),
             ) {
                 Text(
                     text = if (isError) "导入失败" else "提示",
-                    color = SettingsTokens.Ink,
-                    style = SettingsTokens.TypeRowTitle,
+                    color = if (isError) SettingsTokens.Danger else SettingsTokens.Ink,
+                    style = SettingsTokens.TypeSection,
                     maxLines = 1,
                 )
                 Text(
                     text = text,
                     color = SettingsTokens.InkMuted,
-                    style = SettingsTokens.TypeMeta,
+                    style = SettingsTokens.TypeBody,
                     modifier = Modifier
                         .heightIn(max = 120.dp)
                         .verticalScroll(scroll),
@@ -775,9 +895,8 @@ private fun MessageBanner(
 }
 
 /**
- * 音源管理二级页：整页滚动铺开每张音源卡，不折叠、不藏在「展开」后面。
- * 每张卡是一个焦点目标，卡内自检 / 启用 / 删除三颗按钮各自可聚焦；
- * 返回键回设置主页（焦点由上层恢复到「音源管理」那一行）。
+ * 音源管理二级页：整页滚动铺开每张音源卡（稿中无此页，沿用 lx 结构 + 本页 tokens）。
+ * 每张卡是一个焦点目标，卡内自检 / 启用 / 删除三颗按钮各自可聚焦；返回键回设置主页。
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -792,8 +911,8 @@ private fun SourceManagerPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = SettingsTokens.SafeMargin)
-            .padding(top = SettingsTokens.SafeMargin)
+            .padding(horizontal = SettingsTokens.Margin)
+            .padding(top = SettingsTokens.Margin)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
                     onBack()
@@ -804,15 +923,15 @@ private fun SourceManagerPage(
             },
     ) {
         Text(text = "音源管理", color = SettingsTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
-        Spacer(modifier = Modifier.height(SettingsTokens.RowSpacing))
+        Spacer(modifier = Modifier.height(SettingsTokens.SpaceMd))
         Text(
             text = "已导入 ${sources.size} 个 · 启用 ${sources.count { it.enabled }} 个；" +
                 "每张卡可聚焦，卡内按钮左右移动，返回键回设置。",
             color = SettingsTokens.InkMuted,
             style = SettingsTokens.TypeMeta,
         )
-        Spacer(modifier = Modifier.height(SettingsTokens.BlockGap))
-        Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing)) {
+        Spacer(modifier = Modifier.height(SettingsTokens.SpaceMd))
+        Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceSm)) {
             GlassButton(
                 label = "从本地导入脚本",
                 kind = GlassButtonKind.Primary,
@@ -821,7 +940,7 @@ private fun SourceManagerPage(
             GlassButton(label = "手机导入", onClick = onPhoneImport)
             Spacer(modifier = Modifier.weight(1f))
         }
-        Spacer(modifier = Modifier.height(SettingsTokens.BlockGap))
+        Spacer(modifier = Modifier.height(SettingsTokens.SpaceMd))
         if (sources.isEmpty()) {
             GlassListPlaceholder(
                 text = "还没有已安装的音源，按上方按钮添加",
@@ -833,7 +952,7 @@ private fun SourceManagerPage(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = SettingsTokens.FocusSlot),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
             ) {
                 sources.forEach { info ->
                     SourceRow(
@@ -842,15 +961,27 @@ private fun SourceManagerPage(
                         onCheck = { },
                         onRemove = { onRemove(info) },
                     )
+                    SourceDivider()
                 }
             }
         }
     }
 }
 
+/** 卡间分隔线（与组内行一致：1px `#c5c5d8`）。 */
+@Composable
+private fun SourceDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(SettingsTokens.DividerThickness)
+            .background(SettingsTokens.OutlineVariant),
+    )
+}
+
 /**
  * 单张音源卡：卡本身可聚焦（确定键 = 启用 / 停用），卡内三颗动作按钮各自可聚焦。
- * 文案 18sp / 14sp，说明完整换行。
+ * 文案 14sp / 11sp，说明完整换行。
  */
 @Composable
 private fun SourceRow(
@@ -860,7 +991,7 @@ private fun SourceRow(
     onRemove: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
 
     LaunchedEffect(focused) {
@@ -871,7 +1002,11 @@ private fun SourceRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
+            .focusIndicatorOuter(
+                focused = focused,
+                shape = shape,
+                outerOffset = SettingsTokens.FocusRingOffset,
+            ),
     ) {
         Surface(
             onClick = { onToggle(!info.enabled) },
@@ -885,9 +1020,9 @@ private fun SourceRow(
                 },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SettingsTokens.CardSurface,
+                containerColor = SettingsTokens.Container,
                 contentColor = SettingsTokens.Ink,
-                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContainerColor = SettingsTokens.ContainerHigh,
                 focusedContentColor = SettingsTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
@@ -895,8 +1030,8 @@ private fun SourceRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(SettingsTokens.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                    .padding(SettingsTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceSm),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -905,7 +1040,6 @@ private fun SourceRow(
                             color = SettingsTokens.Ink,
                             style = SettingsTokens.TypeRowTitle,
                         )
-                        Spacer(modifier = Modifier.height(SettingsTokens.TitleMetaGap))
                         Text(
                             text = "v${info.version} · ${info.author}",
                             color = SettingsTokens.InkMuted,
@@ -943,7 +1077,7 @@ private fun SourceRow(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceSm)) {
                     GlassButton(label = "自检", onClick = onCheck)
                     GlassButton(label = if (info.enabled) "停用" else "启用", onClick = { onToggle(!info.enabled) })
                     GlassButton(label = "删除", onClick = onRemove)
@@ -969,7 +1103,6 @@ private fun qrBitmap(content: String, size: Int = 480): Bitmap {
 /**
  * 手机导入弹层：显示二维码（已带 token 的局域网网址）与提示。
  * 手机上传成功由列表数量判定（见上），弹层随即自动收起；返回键 = 关闭并停止服务。
- * 服务启动失败时在弹层内显示原因原文，不白屏。
  */
 @Composable
 private fun PhoneImportOverlay(
@@ -978,7 +1111,7 @@ private fun PhoneImportOverlay(
     onDismiss: () -> Unit,
 ) {
     val overlayFocus = remember { FocusRequester() }
-    val shape = RoundedCornerShape(SettingsTokens.Radius)
+    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
     LaunchedEffect(overlayFocus) { runCatching { overlayFocus.requestFocus() } }
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
@@ -998,26 +1131,26 @@ private fun PhoneImportOverlay(
                 .semantics { contentDescription = "手机导入音源弹层，按返回键关闭" },
             shape = shape,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
-                containerColor = SettingsTokens.CardSurface,
+                containerColor = SettingsTokens.Container,
                 contentColor = SettingsTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SettingsTokens.BlockGap),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                modifier = Modifier.padding(SettingsTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
             ) {
                 Text(text = "手机导入音源", style = SettingsTokens.TypeSection, color = SettingsTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.BlockGap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceLg)) {
                         Image(
                             bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
                             contentDescription = "手机扫码打开导入页",
                             modifier = Modifier.heightIn(max = 240.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(SettingsTokens.TitleMetaGap)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceXs)) {
                             Text(
                                 text = "手机连同一 Wi-Fi，扫码或输入网址：",
-                                style = SettingsTokens.TypeMeta,
+                                style = SettingsTokens.TypeBody,
                                 color = SettingsTokens.Ink,
                             )
                             Text(text = info.url, style = SettingsTokens.TypeMeta, color = SettingsTokens.InkMuted)
@@ -1031,7 +1164,7 @@ private fun PhoneImportOverlay(
                 } else {
                     Text(
                         text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
-                        style = SettingsTokens.TypeMeta,
+                        style = SettingsTokens.TypeBody,
                         color = SettingsTokens.Ink,
                     )
                 }
@@ -1057,6 +1190,15 @@ val DEFAULT_CACHE_LIMITS = listOf(
 /** 默认缓存上限：1 GB（与 AudioCache.DEFAULT_LIMIT_BYTES 对齐）。 */
 const val DEFAULT_CACHE_LIMIT_BYTES: Long = 1024L * 1024 * 1024
 
+/** 音乐平台 chip（id → 显示名），与 designsystem/app 的平台集合一致。 */
+private val PLATFORM_CHIPS = listOf(
+    "kw" to "酷我",
+    "tx" to "QQ音乐",
+    "kg" to "酷狗",
+    "wy" to "网易云",
+    "mg" to "咪咕",
+)
+
 /** 音质档位选项。 */
 private val QUALITY_OPTIONS = listOf(
     "auto" to "自动",
@@ -1064,4 +1206,3 @@ private val QUALITY_OPTIONS = listOf(
     "320k" to "320k",
     "128k" to "128k",
 )
-
