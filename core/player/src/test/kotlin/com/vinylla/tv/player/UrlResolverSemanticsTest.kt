@@ -60,9 +60,13 @@ class UrlResolverSemanticsTest {
         val cache = HashMap<String, Track>()
         val resolver: (Track) -> Track? = { t ->
             val key = "${t.source}|${t.songmid}"
-            cache[key]?.let { return@let it }
-            resolveCount++
-            track(t.songmid, url = "http://x/${t.songmid}.mp3").also { cache[key] = it }
+            val cached = cache[key]
+            if (cached != null) {
+                cached
+            } else {
+                resolveCount++
+                track(t.songmid, url = "http://x/${t.songmid}.mp3").also { cache[key] = it }
+            }
         }
         val t = track("A")
         resolver(t); resolver(t); resolver(t)
