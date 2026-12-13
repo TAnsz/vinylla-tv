@@ -5,12 +5,20 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +42,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.AuroraBackground
-import com.vinylla.tv.designsystem.GlassMiniPlayer
 import com.vinylla.tv.designsystem.GlassRemoteHint
 import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.M3NavigationRail
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.VinyllaTopBar
 import com.vinylla.tv.designsystem.formatDuration
@@ -804,7 +812,7 @@ private fun TabsRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    // 返回键逐级退出：内容区 → Tab 行 → 退出应用。
+                    // 返回键逐级退出：内容区 → rail → 退出应用。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back && !focusOnTabs) {
                         runCatching { tabFocusList[selectedTab].requestFocus() }
                         true
@@ -813,117 +821,143 @@ private fun TabsRoot(
                     }
                 },
         ) {
-            VinyllaTopBar(
-                tabs = tabs,
-                selectedIndex = selectedTab,
-                tabFocusRequesters = tabFocusList,
-                onTabSelected = { onTabSelected(it); keepFocusOnTabs = true },
-                onFocusOnTabsChange = { focusOnTabs = it },
-                onEnterContent = { runCatching { contentFocus.requestFocus() } },
-                onMoveToMiniPlayer = { runCatching { miniPlayerFocus.requestFocus() } },
-                miniPlayer = {
-                    GlassMiniPlayer(
-                        title = playerState.track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
-                        artist = playerState.track?.singer.orEmpty(),
-                        positionText = formatDuration(playerState.positionMs / 1000),
-                        durationText = formatDuration(playerState.durationMs / 1000),
-                        isPlaying = playerState.isPlaying,
-                        coverUrl = playerState.track?.img,
-                        focusRequester = miniPlayerFocus,
-                        onClick = onOpenPlayer,
+            // slim top bar：左 wordmark，右播放状态胶囊（不放 tab）。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(GlassTokens.TopBarHeight)
+                    .padding(horizontal = GlassTokens.SafeMargin),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "vinyl♬",
+                    color = GlassTokens.Ink,
+                    style = GlassTokens.TypeTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                // 状态胶囊：未在播放时灰色，播放中主色。
+                val playingNow = playerState.track != null && playerState.isPlaying
+                Box(
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill))
+                        .background(if (playingNow) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1)
+                        .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
+                ) {
+                    Text(
+                        text = playerState.track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
                     )
-                },
-            )
-            Box(modifier = Modifier.fillMaxSize()) {
-                when (selectedTab) {
-                    TAB_HOME -> HomeScreen(
-                        state = homeState,
-                        entryFocus = contentFocus,
-                        onPlayTrack = onPlayTrack,
-                        onOpenPlaylist = onOpenPlaylist,
-                        onOpenSearch = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
-                        platformId = platformId,
-                        onPlatformChange = onPlatformChange,
-                    )
+                }
+            }
 
-                    TAB_LIBRARY -> LibraryScreen(
-                        state = libraryState,
-                        onSelectPlaylist = onLibrarySelect,
-                        onCreatePlaylist = onLibraryCreate,
-                        onRenamePlaylist = onLibraryRename,
-                        onDeletePlaylist = onLibraryDelete,
-                        onPlayAll = onLibraryPlayAll,
-                        onTrackClick = { trackUi -> onLibraryTrackClick(librarySelectedId.orEmpty(), trackUi) },
-                        onToggleFavorite = onLibraryToggleFavorite,
-                        onRemoveTrack = onLibraryRemoveTrack,
-                        onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
-                        entryFocus = contentFocus,
-                    )
+            // 左 rail + 内容区。
+            Row(modifier = Modifier.fillMaxSize()) {
+                M3NavigationRail(
+                    items = tabs.map { it.label },
+                    selectedIndex = selectedTab,
+                    onSelected = { onTabSelected(it); keepFocusOnTabs = true },
+                    itemFocusRequesters = tabFocusList,
+                    onItemFocused = { focusOnTabs = it },
+                    onMoveToContent = { runCatching { contentFocus.requestFocus() } },
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        // 底部安全区：给右下角提示条留高度，最后一行不被压住。
+                        .padding(bottom = 56.dp),
+                ) {
+                    when (selectedTab) {
+                        TAB_HOME -> HomeScreen(
+                            state = homeState,
+                            entryFocus = contentFocus,
+                            onPlayTrack = onPlayTrack,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onOpenSearch = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
+                            platformId = platformId,
+                            onPlatformChange = onPlatformChange,
+                        )
 
-                    TAB_PLAYLIST -> PlaylistDetailScreen(
-                        state = playlistState,
-                        entryFocus = contentFocus,
-                        onPlayAllClick = onPlayAll,
-                        onTrackClick = onPlayTrack,
-                    )
+                        TAB_LIBRARY -> LibraryScreen(
+                            state = libraryState,
+                            onSelectPlaylist = onLibrarySelect,
+                            onCreatePlaylist = onLibraryCreate,
+                            onRenamePlaylist = onLibraryRename,
+                            onDeletePlaylist = onLibraryDelete,
+                            onPlayAll = onLibraryPlayAll,
+                            onTrackClick = { trackUi -> onLibraryTrackClick(librarySelectedId.orEmpty(), trackUi) },
+                            onToggleFavorite = onLibraryToggleFavorite,
+                            onRemoveTrack = onLibraryRemoveTrack,
+                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            entryFocus = contentFocus,
+                        )
 
-                    TAB_RANK -> ToplistScreen(
-                        listState = rankListState,
-                        detailState = rankDetailState,
-                        platformId = platformId,
-                        onToplistClick = onToplistClick,
-                        onPlayAll = onPlayAllRank,
-                        onTrackClick = onPlayTrack,
-                        onBack = onBackFromRankDetail,
-                        entryFocus = contentFocus,
-                    )
+                        TAB_PLAYLIST -> PlaylistDetailScreen(
+                            state = playlistState,
+                            entryFocus = contentFocus,
+                            onPlayAllClick = onPlayAll,
+                            onTrackClick = onPlayTrack,
+                        )
 
-                    TAB_SEARCH -> SearchScreen(
-                        query = searchQuery,
-                        results = searchResults,
-                        isLoading = searchLoading,
-                        errorMessage = searchError,
-                        onQueryChange = onQueryChange,
-                        onSubmit = onSubmitSearch,
-                        onPlay = onPlaySearchTrack,
-                        onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
-                        platformId = platformId,
-                        onPlatformChange = onPlatformChange,
-                        platforms = MusicProviders.items().map {
-                            com.vinylla.tv.feature.search.PlatformOption(
-                                id = it.platform.id,
-                                label = it.platform.displayName,
-                                enabled = it.platform.supported,
-                                badge = if (it.platform.supported) null else "即将支持",
-                            )
-                        },
-                    )
+                        TAB_RANK -> ToplistScreen(
+                            listState = rankListState,
+                            detailState = rankDetailState,
+                            platformId = platformId,
+                            onToplistClick = onToplistClick,
+                            onPlayAll = onPlayAllRank,
+                            onTrackClick = onPlayTrack,
+                            onBack = onBackFromRankDetail,
+                            entryFocus = contentFocus,
+                        )
 
-                    TAB_SETTINGS -> SettingsScreen(
-                        entryFocus = contentFocus,
-                        onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
-                        platformId = platformId,
-                        onPlatformChange = onPlatformChange,
-                        onOpenLibrary = { onTabSelected(TAB_LIBRARY); keepFocusOnTabs = true },
-                        quality = quality,
-                        onQualityChange = onQualityChange,
-                        onClearAddressCache = onClearAddressCache,
-                        audioCacheSizeText = audioCacheSizeText,
-                        cacheLimitBytes = cacheLimitBytes,
-                        onCacheLimitChange = onCacheLimitChange,
-                        onClearAudioCache = onClearAudioCache,
-                        appVersionName = BuildConfig.VERSION_NAME,
-                        appVersionCode = BuildConfig.VERSION_CODE.toLong(),
-                        availablePlatformCount = Platform.entries.size,
-                        lastCheckText = lastCheckText,
-                        updateState = updateState,
-                        onCheckUpdate = onCheckUpdate,
-                        onShowUpdate = { },
-                        onDismissUpdate = onDismissUpdate,
-                        onStartDownload = onStartDownload,
-                        onCancelDownload = onCancelDownload,
-                        onInstallUpdate = onInstallUpdate,
-                    )
+                        TAB_SEARCH -> SearchScreen(
+                            query = searchQuery,
+                            results = searchResults,
+                            isLoading = searchLoading,
+                            errorMessage = searchError,
+                            onQueryChange = onQueryChange,
+                            onSubmit = onSubmitSearch,
+                            onPlay = onPlaySearchTrack,
+                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            platformId = platformId,
+                            onPlatformChange = onPlatformChange,
+                            platforms = MusicProviders.items().map {
+                                com.vinylla.tv.feature.search.PlatformOption(
+                                    id = it.platform.id,
+                                    label = it.platform.displayName,
+                                    enabled = it.platform.supported,
+                                    badge = if (it.platform.supported) null else "即将支持",
+                                )
+                            },
+                        )
+
+                        TAB_SETTINGS -> SettingsScreen(
+                            entryFocus = contentFocus,
+                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            platformId = platformId,
+                            onPlatformChange = onPlatformChange,
+                            onOpenLibrary = { onTabSelected(TAB_LIBRARY); keepFocusOnTabs = true },
+                            quality = quality,
+                            onQualityChange = onQualityChange,
+                            onClearAddressCache = onClearAddressCache,
+                            audioCacheSizeText = audioCacheSizeText,
+                            cacheLimitBytes = cacheLimitBytes,
+                            onCacheLimitChange = onCacheLimitChange,
+                            onClearAudioCache = onClearAudioCache,
+                            appVersionName = BuildConfig.VERSION_NAME,
+                            appVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                            availablePlatformCount = Platform.entries.size,
+                            lastCheckText = lastCheckText,
+                            updateState = updateState,
+                            onCheckUpdate = onCheckUpdate,
+                            onShowUpdate = { },
+                            onDismissUpdate = onDismissUpdate,
+                            onStartDownload = onStartDownload,
+                            onCancelDownload = onCancelDownload,
+                            onInstallUpdate = onInstallUpdate,
+                        )
+                    }
                 }
             }
         }
