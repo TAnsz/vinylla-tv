@@ -8,7 +8,18 @@ import com.vinylla.tv.metadata.model.ProviderResult
 
 data class SearchPage(val list: List<MusicMetadata>, val total: Int, val allPage: Int, val limit: Int)
 
-data class LyricText(val lyric: String, val tlyric: String? = null)
+/**
+ * 歌词文本。
+ *
+ * [lyric] 是行级 LRC（播放页当前消费的唯一字段）；[tlyric] 是翻译；
+ * [lxlyric] 是带 `<相对起始ms,时长>` 逐字标签的增强歌词（QQ QRC / 酷狗 KRC 可产出），
+ * 现阶段先原样带出，供后续逐字渲染，旧调用方不传即 null。
+ */
+data class LyricText(
+    val lyric: String,
+    val tlyric: String? = null,
+    val lxlyric: String? = null,
+)
 
 /**
  * 排行榜条目。
