@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +80,9 @@ fun GlassCover(
 ) {
     Box(modifier = modifier.clip(shape).background(Brush.linearGradient(listOf(accent.first, accent.second)))) {
         if (!url.isNullOrBlank()) {
+            // P1 卡顿优化：全局 ImageLoader 在 VinyllaApp 配置（内存 25%/磁盘 200MB/
+            // 无 crossfade）；AsyncImage 按最终绘制尺寸解码（Coil 内建 resolveSize），
+            // 同 URL 不同尺寸的请求 key 自带目标尺寸，互不混缓存。
             AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
@@ -229,7 +234,9 @@ fun GlassButton(
     }
 }
 
-/** 开关：56×32 胶囊，开=主色渐变，关=白 45% + 灰描边。 */
+/** 开关：56×32 胶囊，开=主色渐变，关=白 45% + 灰描边。
+ * P2：进度动画值只在 draw/offset-lambda 层读（offset{} 是 draw 阶段回调），
+ * 不进 composition——动画期间不重组本组件。 */
 @Composable
 fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val progress by animateFloatAsState(
@@ -243,18 +250,18 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
             .size(width = 28.dp, height = 16.dp)
             .clip(CircleShape)
             .background(GlassTokens.SurfaceL1)
-            .border(BorderStroke(1.dp, GlassTokens.StrokeColor), CircleShape),
+            .border(BorderStroke(1.dp, GlassTokens.StrokeColor), CircleShape)
+            .drawWithContent {
+                // 填充层并入 draw：alpha 随动画走，不重组。
+                drawContent()
+                drawRect(brush = PrimaryGradient, alpha = progress)
+            },
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(PrimaryGradient, alpha = progress),
-        )
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 // 轨道宽 28、滑块宽 13、左右各留 1.5：滑块可移动 12dp。
-                .offset(x = 12.dp * progress)
+                .offset { IntOffset(x = kotlin.math.round(12.dp.roundToPx() * progress).toInt(), 0) }
                 .size(13.dp)
                 .clip(CircleShape)
                 .background(GlassTokens.SurfaceL2),
