@@ -68,7 +68,11 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.ErrorCard
 import com.vinylla.tv.designsystem.GlassCover
+import com.vinylla.tv.designsystem.LoadingHint
+import com.vinylla.tv.designsystem.SkeletonListRow
+import com.vinylla.tv.designsystem.VinyllaIcons
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.M3IconButton
 import com.vinylla.tv.designsystem.VinyllaFilterChip
@@ -245,6 +249,7 @@ fun SearchScreen(
                     fieldFocus = fieldFocus,
                     hasPlayerBar = onFocusPlayerBar != null,
                     onFocusPlayerBar = onFocusPlayerBar,
+                    onSubmit = onSubmit,
                     onPlay = onPlay,
                 )
             }
@@ -290,6 +295,7 @@ private fun ResultsPanel(
     fieldFocus: FocusRequester,
     hasPlayerBar: Boolean,
     onFocusPlayerBar: (() -> Unit)?,
+    onSubmit: () -> Unit,
     onPlay: (Track) -> Unit,
 ) {
     Surface(
@@ -313,12 +319,17 @@ private fun ResultsPanel(
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
             Box(modifier = Modifier.weight(1f)) {
-                when {
-                    isLoading -> PanelPlaceholder("搜索中…")
-                    errorMessage != null -> PanelPlaceholder(errorMessage)
-                    results.isEmpty() && query.isNotBlank() -> PanelPlaceholder("没有找到「$query」相关歌曲")
-                    results.isEmpty() -> PanelPlaceholder("输入歌名或歌手开始搜索，按确认键提交")
-                    else -> TrackResultList(
+                // 状态决策是纯函数（[searchPanelState]，单测覆盖）：错误 → 骨架 → 结果 → 空态 → 引导。
+                when (searchPanelState(isLoading, errorMessage, results.size, query)) {
+                    // 3) 失败：错误卡，重试复用现有 onSubmit。
+                    SearchPanelState.Error -> SearchErrorState(errorMessage = errorMessage, onRetry = onSubmit)
+                    // 1) 加载且无结果：3 行骨架 + 一行 12sp「搜索中…」（designsystem 组件）。
+                    SearchPanelState.Loading -> SearchLoadingSkeleton()
+                    // 2) 搜过但没有结果：空态面板（outline 音符 + 16sp 标题 + 12sp 说明）。
+                    SearchPanelState.Empty -> SearchEmptyState()
+                    // 未开始搜索：引导文案（不属于结果空态）。
+                    SearchPanelState.Idle -> PanelPlaceholder("输入歌名或歌手开始搜索，按确认键提交")
+                    SearchPanelState.Results -> TrackResultList(
                         results = results,
                         firstRowFocus = firstRowFocus,
                         fieldFocus = fieldFocus,
@@ -344,6 +355,71 @@ private fun ResultsPanel(
 private fun PanelPlaceholder(text: String) {
     Box(modifier = Modifier.fillMaxSize().padding(GlassTokens.SpaceL), contentAlignment = Alignment.Center) {
         Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
+    }
+}
+
+/**
+ * 加载态：3 行骨架（[SkeletonListRow]，每行 72dp = 48dp 方形 + 60%/40% 文本条，
+ * #DFE8FF 实色、圆角 6dp、无动画）+ 一行 12sp「搜索中…」（[LoadingHint]，唯一允许的环）。
+ */
+@Composable
+private fun SearchLoadingSkeleton() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+    ) {
+        repeat(3) {
+            SkeletonListRow(modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
+        LoadingHint(text = "搜索中…")
+    }
+}
+
+/**
+ * 空态：outline 色音符图形（[VinyllaIcons.MusicNote]）+ 16sp「没有找到相关结果」
+ * + 12sp「换个关键词试试」。不可聚焦，不影响键盘/搜索框。
+ */
+@Composable
+private fun SearchEmptyState() {
+    Box(modifier = Modifier.fillMaxSize().padding(GlassTokens.SpaceL), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+        ) {
+            Icon(
+                imageVector = VinyllaIcons.MusicNote,
+                contentDescription = null,
+                tint = GlassTokens.StrokeColor,
+                modifier = Modifier.size(GlassTokens.IconLg),
+            )
+            Text(
+                text = "没有找到相关结果",
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeSection,
+                maxLines = 1,
+            )
+            Text(
+                text = "换个关键词试试",
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeBody,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 失败态：designsystem 的 [ErrorCard]（1px 描边 + 警示图形 + 标题/原文两行 + tonal 重试药丸）。 */
+@Composable
+private fun SearchErrorState(errorMessage: String?, onRetry: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ErrorCard(
+            title = "搜索失败",
+            message = errorMessage.orEmpty(),
+            onRetry = onRetry,
+            // ErrorCard 自带 360dp 定宽；这里用 fillMaxWidth 让它贴合 45% 结果面板，不溢出。
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

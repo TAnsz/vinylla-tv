@@ -98,3 +98,39 @@ internal fun resultRowFocusTarget(
     left == false -> FocusTarget.Stay
     else -> FocusTarget.Move
 }
+
+
+/** 结果面板的五种显示态。 */
+internal enum class SearchPanelState {
+    /** 失败：错误卡（优先级最高，与加载互斥）。 */
+    Error,
+
+    /** 加载中且没有可显示结果：骨架。 */
+    Loading,
+
+    /** 有结果：结果列表（有结果时绝不显示骨架/空态/错误卡）。 */
+    Results,
+
+    /** 搜过了但没有结果：空态面板。 */
+    Empty,
+
+    /** 还没开始搜索：引导文案。 */
+    Idle,
+}
+
+/**
+ * 结果面板状态决策（纯函数，单测覆盖）：
+ * 错误优先 → 加载（仅在无结果时）→ 有结果 → 空态（搜过）→ 引导。
+ */
+internal fun searchPanelState(
+    isLoading: Boolean,
+    errorMessage: String?,
+    resultCount: Int,
+    query: String,
+): SearchPanelState = when {
+    errorMessage != null -> SearchPanelState.Error
+    isLoading && resultCount == 0 -> SearchPanelState.Loading
+    resultCount > 0 -> SearchPanelState.Results
+    query.isNotBlank() -> SearchPanelState.Empty
+    else -> SearchPanelState.Idle
+}

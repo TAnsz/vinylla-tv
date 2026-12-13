@@ -101,4 +101,45 @@ class SearchContractTest {
         assertEquals(FocusTarget.Stay, resultRowFocusTarget(0, 1, down = false, left = null, hasPlayerBar = false))
         assertEquals(FocusTarget.Stay, resultRowFocusTarget(0, 1, down = true, left = null, hasPlayerBar = false))
     }
+
+    @Test
+    fun `面板状态 错误优先于加载`() {
+        assertEquals(
+            SearchPanelState.Error,
+            searchPanelState(isLoading = true, errorMessage = "boom", resultCount = 0, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Error,
+            searchPanelState(isLoading = false, errorMessage = "boom", resultCount = 3, query = "周杰伦"),
+        )
+    }
+
+    @Test
+    fun `面板状态 加载只在无结果时出现`() {
+        assertEquals(
+            SearchPanelState.Loading,
+            searchPanelState(isLoading = true, errorMessage = null, resultCount = 0, query = "周杰伦"),
+        )
+        // 有旧结果就先把结果摆着，不闪骨架
+        assertEquals(
+            SearchPanelState.Results,
+            searchPanelState(isLoading = true, errorMessage = null, resultCount = 3, query = "周杰伦"),
+        )
+    }
+
+    @Test
+    fun `面板状态 有结果时不显示空态`() {
+        assertEquals(
+            SearchPanelState.Results,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 1, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Empty,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 0, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Idle,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 0, query = ""),
+        )
+    }
 }
