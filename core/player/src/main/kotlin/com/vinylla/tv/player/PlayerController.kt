@@ -353,9 +353,50 @@ class PlayerController private constructor(
         }
     }
 
+    /**
+     * URL 解析器入口（按需取址）：当前曲 url 为空时 loadCurrent 先调它换出带地址的 Track。
+     * app 层注入（PlaybackResolver + QualityPrefs），解析结果进 UrlCache（重复播放不再打音源）。
+     */
+    private var urlResolver: (suspend (Track) -> Track?)? = null
+
+    fun setUrlResolver(resolver: suspend (Track) -> Track?) {
+        urlResolver = resolver
+    }
+
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
         logLoadDiagnostics(track)
+        if (track.url.isBlank()) {
+            // 空地址不 prepare（空串进 ExoPlayer 必报 Malformed URL）：
+            // IO 线程按需取址，成功替换队列那条（保持 currentIndex/顺序），失败进错误态。
+            scope.launch(Dispatchers.Main.immediate) { _state.update { it.copy(state = PlaybackState.Loading) } }
+            scope.launch {
+                val resolver = urlResolver
+                val resolved = resolver?.invoke(track)
+                runOnPlayerThread {
+                    if (resolved == null) {
+                        _state.update {
+                            it.copy(
+                                state = PlaybackState.Stopped,
+                                isPlaying = false,
+                                error = PlayerError(ErrorKind.Unknown, "取址失败：${track.name} - ${track.singer}", 0),
+                            )
+                        }
+                        retriedCurrent = true // 已按需取址失败，别再自动重试空地址
+                        return@runOnPlayerThread
+                    }
+                    // 替换队列里那一条（保序保 currentIndex）
+                    val items = queue.toMutableList()
+                    if (currentIndex in items.indices) {
+                        items[currentIndex] = resolved
+                        publishQueue(items, currentIndex)
+                    }
+                    retriedCurrent = false
+                    loadCurrent() // 现在有 url 了，正常装载
+                }
+            }
+            return
+        }
         // 全局共享一个 OkHttpClient（对齐 lx-music-mobile src/utils/request.js：一处
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
