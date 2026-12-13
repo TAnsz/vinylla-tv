@@ -137,7 +137,12 @@ fun M3WideCard(
     }
 }
 
-/** 左侧导航 rail 项（按规格）：24dp Material 图标 + 11sp 标签、药丸；选中 bg primary、环 1dp 外偏 1dp。 */
+/**
+ * 左侧导航 rail 项（按稿 HTML）：整条 rail 宽药丸（w-full min-h 24dp、px 10dp），
+ * 图标 24dp + 标签 11sp。选中态 = bg primary + 外框（稿 ring-2 offset-2）：
+ * 药丸外 1dp 间隙（rail 底色）+ 1dp primary 描边；未选中无边框。
+ * 焦点态 = 同一外框 + 1.04 缩放（与选中视觉区分开）。
+ */
 @Composable
 fun M3NavItem(
     label: String,
@@ -148,50 +153,61 @@ fun M3NavItem(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(GlassTokens.RadiusPill)
+    var focused by remember { mutableStateOf(false) }
+    val pillShape = RoundedCornerShape(GlassTokens.RadiusPill)
+    val ringGap = 1.dp
+    val ringWidth = 1.dp
+    // 稿 ring-offset 的底色：rail 背景面。
+    val ringGapColor = GlassTokens.SurfaceL1
 
-    androidx.tv.material3.Surface(
-        onClick = onClick,
+    Box(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 24.dp)
-            .onFocusChanged { if (it.isFocused) onFocused() },
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
-            contentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
-            focusedContainerColor = if (selected) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
-            focusedContentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
-        ),
-        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
-            border = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
-            ),
-            focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.PrimaryStart),
-            ),
-        ),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+            // 外框：选中或焦点时，药丸外画 1dp 间隙 + 1dp 描边。
+            .then(
+                if (selected || focused) {
+                    Modifier.focusIndicatorOuter(
+                        focused = true,
+                        shape = pillShape,
+                        outerOffset = ringGap,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .focusScale(focused),
     ) {
+        // 内层药丸：min-h 24dp、px 10dp、选中 bg primary。
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 24.dp)
+                .clip(pillShape)
+                .background(
+                    when {
+                        selected -> GlassTokens.PrimaryStart
+                        focused -> GlassTokens.SurfaceL3
+                        else -> androidx.compose.ui.graphics.Color.Transparent
+                    },
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             if (icon != null) {
-                // 稿：Material 图标 24dp，选中项 on-primary 白色。
                 androidx.compose.material3.Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(GlassTokens.IconLg),
                 )
             } else {
-                // 兜底：未给图标时用小圆点占位。
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(GlassTokens.IconSm)
                         .background(
                             if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
                             RoundedCornerShape(100),
@@ -200,8 +216,8 @@ fun M3NavItem(
             }
             Text(
                 text = label,
-                // 规格 label-lg 8sp → 行标题下限 11sp（TV 可读性）。
                 style = GlassTokens.TypeRow.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                color = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
                 maxLines = 2,
             )
         }
