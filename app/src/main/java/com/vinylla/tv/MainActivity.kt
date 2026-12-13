@@ -67,6 +67,10 @@ import com.vinylla.tv.player.cache.AudioCache
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.player.model.withMedia
 import com.vinylla.tv.ui.theme.VinyllaTheme
+import com.vinylla.tv.update.UpdateChecker
+import com.vinylla.tv.update.UpdateInstaller
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -86,6 +90,15 @@ class MainActivity : ComponentActivity() {
             )
         }
         handleVoiceIntent(intent)
+        // 自动更新：启动后延迟检查一次（节流 24h，只检查+提示，用户点才下载）。
+        val updateChecker = UpdateChecker(applicationContext)
+        UpdateInstaller.purgeStale(applicationContext)
+        if (updateChecker.shouldAutoCheck()) {
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(15_000)
+                updateChecker.check(manual = false)
+            }
+        }
         setContent {
             VinyllaTheme {
                 // 全局玻璃档位：按机型能力一次决定，只降不升，全程沿用。
