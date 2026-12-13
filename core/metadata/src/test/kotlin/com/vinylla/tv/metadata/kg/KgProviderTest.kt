@@ -157,9 +157,42 @@ class KgProviderTest {
     }
 
     @Test
-    fun `纯数字歌单 id 明确不支持`() = runBlocking {
-        val result = provider { _, _ -> "" }.songList("123456", page = 1)
-        assertEquals(null, result.data)
-        assertEquals(com.vinylla.tv.metadata.model.MetadataError.Unsupported, result.error)
+    fun `纯数字 specialid 走 special song 再补全`() = runBlocking {
+        val specialSongs = """
+            {"errcode":0,"data":{"total":30,"info":[{"hash":"AAA"},{"hash":"BBB"}]}}
+        """.trimIndent()
+        val specialInfo = """
+            {"errcode":0,"data":{"specialid":3339907,"specialname":"乡村之旅",
+             "nickname":"蔓若","songcount":30,"playcount":17241417}}
+        """.trimIndent()
+        val gateway = """
+            {"error_code":0,"data":[[
+              {"author_name":"周杰伦","songname":"晴天",
+               "album_info":{"album_id":"966846","album_name":"叶惠美"},
+               "audio_info":{"audio_id":"32100650","hash":"AAA","timelength":"269000",
+                             "filesize":"4317292","filesize_320":"10792943",
+                             "filesize_flac":"0","filesize_high":"0"}}
+            ]]}
+        """.trimIndent()
+
+        var specialUrl = ""
+        val result = provider { url, _ ->
+            when {
+                url.contains("special/song") -> { specialUrl = url; specialSongs }
+                url.contains("special/info") -> specialInfo
+                url.contains("gateway.kugou.com") -> gateway
+                else -> ""
+            }
+        }.playlistDetail("3339907", page = 1)
+
+        val detail = result.data
+        assertNotNull(detail)
+        assertEquals("3339907", detail.summary.id)
+        assertEquals("乡村之旅", detail.summary.name)
+        assertEquals("蔓若", detail.summary.author)
+        assertEquals(30, detail.summary.total)
+        assertEquals(17_241_417L, detail.summary.playCount)
+        assertTrue(specialUrl.contains("specialid=3339907"))
+        assertEquals("32100650", detail.tracks.single().songmid)
     }
 }
