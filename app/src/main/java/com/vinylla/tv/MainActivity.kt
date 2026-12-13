@@ -1004,8 +1004,9 @@ private fun TabsRoot(
                         com.vinylla.tv.designsystem.VinyllaIcons.Search,
                         com.vinylla.tv.designsystem.VinyllaIcons.Settings,
                     ),
-                    // 焦点即切换：focusMoved 在 rail 内 ↑↓ 移动时立即切页；点击（确定键）同样切。
-                    onSelected = { onTabSelected(it); pendingFocusContent = true },
+                    // 焦点即切换：rail 内 ↑↓ 移动只切页，焦点留在 rail 上可连续移动；
+                    // 只有 → (onMoveToContent) 或确定键动作才把焦点交给内容区。
+                    onSelected = { onTabSelected(it) },
                     onMoveToContent = { runCatching { contentFocus.requestFocus() } },
                     itemFocusRequesters = tabFocusList,
                     onItemFocused = { focusOnTabs = it },
