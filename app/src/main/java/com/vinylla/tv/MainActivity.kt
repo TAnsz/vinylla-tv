@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
@@ -145,6 +146,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
+                    // 重组计数（debug only）：根内容每次重组 +1，R8 在 release 删掉死分支
+                    if (BuildConfig.DEBUG) {
+                        SideEffect { PerfCounters.bump(PerfCounters.Counter.ROOT) }
+                    }
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AuroraBackground {
                             AppRoot()
@@ -1138,6 +1143,9 @@ private fun TabsRoot(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
+                if (BuildConfig.DEBUG) {
+                    SideEffect { PerfCounters.bump(PerfCounters.Counter.RAIL) }
+                }
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
@@ -1289,6 +1297,9 @@ private fun TabsRoot(
                 }
                 // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
                 // 打开播放页语义保留在条整体（onOpenPlayer 走点击封面/文字区外的兜底入口时用）。
+                if (BuildConfig.DEBUG) {
+                    SideEffect { PerfCounters.bump(PerfCounters.Counter.BAR) }
+                }
                 M3NowPlayingBar(
                     modifier = Modifier.padding(
                         horizontal = GlassTokens.SafeMargin,

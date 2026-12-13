@@ -1,0 +1,48 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.vinylla.tv.player" >
+4
+5    <uses-sdk android:minSdkVersion="23" />
+6
+7    <!-- 播放网络音源 -->
+8    <uses-permission android:name="android.permission.INTERNET" />
+8-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:5:5-67
+8-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:5:22-64
+9    <!-- MediaSession 前台服务 -->
+10    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+10-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:7:5-77
+10-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:7:22-74
+11    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+11-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:8:5-92
+11-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:8:22-89
+12    <uses-permission android:name="android.permission.WAKE_LOCK" />
+12-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:9:5-68
+12-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:9:22-65
+13    <!-- 蓝牙/耳机按键 -->
+14    <uses-permission android:name="android.permission.BLUETOOTH" />
+14-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:11:5-68
+14-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:11:22-65
+15    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+15-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:12:5-76
+15-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:12:22-73
+16
+17    <application>
+17-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:14:5-23:19
+18        <service
+18-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:15:9-22:19
+19            android:name="com.vinylla.tv.player.VinyllaMediaSessionService"
+19-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:16:13-55
+20            android:exported="true"
+20-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:17:13-36
+21            android:foregroundServiceType="mediaPlayback" >
+21-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:18:13-58
+22            <intent-filter>
+22-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:19:13-21:29
+23                <action android:name="androidx.media3.session.MediaSessionService" />
+23-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:20:17-86
+23-->D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:20:25-83
+24            </intent-filter>
+25        </service>
+26    </application>
+27
+28</manifest>

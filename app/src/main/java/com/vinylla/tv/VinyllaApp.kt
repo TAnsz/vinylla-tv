@@ -34,5 +34,13 @@ class VinyllaApp : Application(), ImageLoaderFactory {
             }
             .allowHardware(true)
             .crossfade(false)
+            .eventListener(object : coil.EventListener {
+                // 图片请求计数（PerfCounters.IMGREQ）：debug only，release 无监听器
+                override fun onStart(request: coil.request.ImageRequest) {
+                    if (BuildConfig.DEBUG) {
+                        PerfCounters.bump(PerfCounters.Counter.IMGREQ)
+                    }
+                }
+            })
             .build()
 }

@@ -42,6 +42,7 @@ object PerfWireInstaller {
             handler.postDelayed(object : Runnable {
                 override fun run() {
                     PerfWire.flushLine()?.let { Log.i(TAG, it) }
+                    PerfCounters.flushCountsLine()?.let { Log.i(TAG, it) }
                     handler.postDelayed(this, FLUSH_INTERVAL_MS)
                 }
             }, FLUSH_INTERVAL_MS)

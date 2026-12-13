@@ -307,6 +307,26 @@ class PlayerController private constructor(
 
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
+        // 空 URI 护栏（真因见 0.12.x Malformed URL 排查）：media3 对空 uri 的
+        // DataSpec 抛 `Malformed URL`（OkHttp 4.12 只有空串 parse 返回 null）。
+        // 队列里允许存在未取址的 Track（playAll 只取址第一首，其余点播时再取），
+        // 但绝不能把空 uri 交给 ExoPlayer——这里硬挡：不 prepare，直接进错误态。
+        if (track.url.isBlank()) {
+            Log.w(
+                TAG,
+                "reject-empty-url track=${track.name} source=${track.source} songmid=${track.songmid} index=$currentIndex",
+            )
+            _state.update {
+                it.copy(
+                    state = PlaybackState.Error,
+                    track = track,
+                    isPlaying = false,
+                    isPrepared = false,
+                    error = PlayerError(ErrorKind.Unknown, "未取到播放地址：${track.name}", 0),
+                )
+            }
+            return
+        }
         // 全局共享一个 OkHttpClient（对齐 lx-music-mobile src/utils/request.js：一处
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
@@ -539,3 +559,9 @@ class PlayerController private constructor(
 }
 
 enum class FocusLoss { DUCK, PAUSE, GAIN }
+
+/**
+ * 空 URI 护栏判定（纯函数，供 BlankUrlGuardTest 钉口径）：
+ * url 空白的 Track 不能交给 ExoPlayer（media3 会抛 Malformed URL）。
+ */
+internal fun isUnplayableBlankUrl(track: Track): Boolean = track.url.isBlank()
