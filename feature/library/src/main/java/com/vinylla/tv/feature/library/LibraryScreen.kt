@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -218,12 +219,13 @@ fun LibraryScreen(
                     )
                 }
 
-                // 删除确认弹层：关闭归还焦点到「删除」按钮。
+                // 删除确认弹层：危险操作（危险色确认键 + 默认焦点在取消）。
                 deleteTarget?.let { target ->
                     ConfirmDialog(
                         title = "删除播放列表",
                         message = "确定删除「${target.name}」？该列表的 ${target.trackCount} 首曲目记录会一并移除。",
                         confirmLabel = "删除",
+                        dangerous = true,
                         restoreFocus = rowActionFocus,
                         onConfirm = {
                             deleteTarget = null
@@ -562,7 +564,12 @@ private fun NameEditDialog(
     }
 }
 
-/** 通用确认弹层：标题 + 说明 + 取消/确认。 */
+/**
+ * 通用确认弹层：标题 + 说明 + 取消/确认。
+ *
+ * 12-13 危险操作规范：[dangerous]=true 时确认键用 Danger #BA1A1A 实底白字、
+ * 且**默认焦点落「取消」**（安全默认，不许默认落删除）；Back=取消并还焦点。
+ */
 @Composable
 private fun ConfirmDialog(
     title: String,
@@ -570,11 +577,17 @@ private fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    /** 危险操作（删除类）：确认键危险色 + 默认焦点在取消。 */
+    dangerous: Boolean = false,
     /** 弹层关闭后焦点归还目标（触发按钮），透传 GlassOverlay.restoreFocus。 */
     restoreFocus: FocusRequester? = null,
 ) {
+    val cancelFocus = remember { FocusRequester() }
     val confirmFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
+    // 安全默认：危险操作焦点落取消；普通确认仍落确认键。
+    LaunchedEffect(Unit) {
+        runCatching { (if (dangerous) cancelFocus else confirmFocus).requestFocus() }
+    }
 
     GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Column(
@@ -593,14 +606,38 @@ private fun ConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                GlassButton(label = "取消", onClick = onDismiss)
+                Box(modifier = Modifier.focusRequester(cancelFocus)) {
+                    GlassButton(label = "取消", onClick = onDismiss)
+                }
                 Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
-                GlassButton(
-                    label = confirmLabel,
-                    kind = GlassButtonKind.Primary,
-                    focusRequester = confirmFocus,
-                    onClick = onConfirm,
-                )
+                if (dangerous) {
+                    // 危险键：Danger 实底 + 白字（GlassButton 无 danger kind，最小实现在本页）。
+                    var dangerFocused by remember { mutableStateOf(false) }
+                    Box(
+                        modifier = Modifier
+                            .then(if (restoreFocus != null) Modifier else Modifier)
+                            .focusScale(dangerFocused)
+                            .onFocusChanged { dangerFocused = it.isFocused }
+                            .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                            .background(GlassTokens.Danger)
+                            .clickable(onClick = onConfirm)
+                            .padding(horizontal = GlassTokens.SpaceXl, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = confirmLabel,
+                            color = GlassTokens.OnPrimary,
+                            style = GlassTokens.TypeRow,
+                        )
+                    }
+                } else {
+                    GlassButton(
+                        label = confirmLabel,
+                        kind = GlassButtonKind.Primary,
+                        focusRequester = confirmFocus,
+                        onClick = onConfirm,
+                    )
+                }
             }
         }
     }

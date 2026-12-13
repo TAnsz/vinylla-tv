@@ -51,6 +51,24 @@ class RailFocusStateTest {
     }
 
     @Test
+    fun `page switch while focused on rail keeps focus on rail`() {
+        // 切页幂等：连按 ↓ 切十次，focusOnRail 始终为 true（P0 回归：掉内容区）。
+        var cur = s
+        repeat(10) { cur = cur.onRailMove(+1, 4) }
+        assertTrue(cur.focusOnRail)
+        assertEquals(3, cur.selectedIndex)
+    }
+
+    @Test
+    fun `back from content restores last rail index even after drift`() {
+        // P0 回归：焦点被页面抢进内容区后 BACK 必须能回 rail（上次那一项）。
+        val drifted = s.onRailMove(1, 4).onEnterContent()
+        val back = drifted.onBackToRail()
+        assertTrue(back.focusOnRail)
+        assertEquals(1, back.selectedIndex)
+    }
+
+    @Test
     fun `continuous down walks all items without leaving rail`() {
         var cur = s
         repeat(3) { cur = cur.onRailMove(+1, 4) }

@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,9 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.AuroraBackground
-import com.vinylla.tv.designsystem.GlassRemoteHint
-import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.M3NavigationRail
 import com.vinylla.tv.designsystem.M3NowPlayingBar
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
@@ -1006,6 +1006,7 @@ private fun TabsRoot(
                         if (!railFocus.focusOnRail) {
                             // 内容区：回 rail 的「上次那一项」，不触发退出、不弹提示。
                             railFocus = railFocus.onBackToRail()
+                            // 双保险：无论状态机是否漂移，都按选中项实际请求回 rail。
                             runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
                             true
                         } else {
@@ -1098,10 +1099,15 @@ private fun TabsRoot(
                         pendingEnterContent = true
                     },
                     itemFocusRequesters = tabFocusList,
-                    onItemFocused = { hasFocus ->
-                        if (hasFocus) {
-                            // 焦点回到 rail（含首次落 rail）：同步状态机。
-                            railFocus = railFocus.copy(focusOnRail = true, lastRailIndex = selectedTab)
+                    onItemFocused = { index ->
+                        if (index >= 0) {
+                            // 焦点确认在 rail 第 index 项：以事实为准同步状态机
+                            // （不依赖 selectedTab 时序，防止状态漂移导致 BACK 判错分支）。
+                            railFocus = railFocus.copy(
+                                selectedIndex = index,
+                                lastRailIndex = index,
+                                focusOnRail = true,
+                            )
                         }
                     },
                     header = { com.vinylla.tv.designsystem.VinyllaBrandHeader() },
@@ -1217,17 +1223,10 @@ private fun TabsRoot(
                             onInstallUpdate = onInstallUpdate,
                         )
                     }
-
-                    // 遥控器提示条：内容区右下角（在底条上方，不与底条重叠）、不抢焦点。
-                    GlassRemoteHint(
-                        text = "← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = GlassTokens.SpaceL, bottom = GlassTokens.SpaceS),
-                    )
                 }
                 }
                 // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
+                // 打开播放页语义保留在条整体（onOpenPlayer 走点击封面/文字区外的兜底入口时用）。
                 M3NowPlayingBar(
                     modifier = Modifier.padding(
                         horizontal = GlassTokens.SafeMargin,
@@ -1243,6 +1242,8 @@ private fun TabsRoot(
                     } else {
                         0f
                     },
+                    isLoading = playerState.state == com.vinylla.tv.player.model.PlaybackState.Loading ||
+                        playerState.state == com.vinylla.tv.player.model.PlaybackState.Buffering,
                     onOpenPlayer = onOpenPlayer,
                     onSkipPrevious = { controller.skipPrevious() },
                     onTogglePlay = { controller.togglePlay() },
@@ -1250,6 +1251,7 @@ private fun TabsRoot(
                     playPauseFocus = miniPlayerFocus,
                 )
                 // 双击返回退出提示：底部播放条上方居中，2 秒自动消失（LaunchedEffect）。
+                // 独立最小实现（Caption + 实色底 + 圆角），不复用已删调用点的 GlassRemoteHint。
                 if (showExitHint) {
                     Box(
                         modifier = Modifier
@@ -1257,7 +1259,22 @@ private fun TabsRoot(
                             .padding(bottom = 88.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        GlassRemoteHint(text = "再按一次返回退出")
+                        Box(
+                            modifier = Modifier
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill))
+                                .background(GlassTokens.SurfaceL2)
+                                .border(
+                                    androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill),
+                                )
+                                .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceM),
+                        ) {
+                            androidx.tv.material3.Text(
+                                text = "再按一次返回退出",
+                                color = GlassTokens.InkMuted,
+                                style = GlassTokens.TypeCaption,
+                            )
+                        }
                     }
                 }
             }
