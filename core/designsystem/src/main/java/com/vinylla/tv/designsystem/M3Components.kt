@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Text
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -133,7 +136,7 @@ fun M3WideCard(
     }
 }
 
-/** 顶部导航 rail 项：左 icon 位 + 文字，选中 primary 实心、未选中透明底。 */
+/** 左侧导航 rail 项：icon 位 + 文字（最长四字标签可两行完整显示），选中 primary 实心、焦点 2dp 环。 */
 @Composable
 fun M3NavItem(
     label: String,
@@ -150,8 +153,8 @@ fun M3NavItem(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
-            .height(44.dp)
-            .onFocusChanged { if (it.isFocused) onFocused() },
+            // 两行标签：18dp 行高 ×2 + 上下内边距，行高随内容走（defaultMinSize 不裁字）。
+            .defaultMinSize(minHeight = 44.dp),
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
@@ -172,9 +175,9 @@ fun M3NavItem(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-            modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
+            modifier = Modifier.padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceM),
         ) {
-            // icon 位：小圆点标识（正式 icon 下轮补 Material Icons 依赖后换）。
+            // icon 位：小圆点标识。
             Box(
                 modifier = Modifier
                     .size(8.dp)
@@ -186,7 +189,9 @@ fun M3NavItem(
             Text(
                 text = label,
                 style = GlassTokens.TypeBodyLarge,
-                maxLines = 1,
+                // 最长「播放列表」四字：rail 128dp 内两行放得下，不用省略号截断。
+                maxLines = 2,
+                lineHeight = 18.sp,
             )
         }
     }
@@ -287,7 +292,7 @@ fun M3NavigationRail(
 ) {
     Column(
         modifier = modifier
-            .width(100.dp)
+            .width(132.dp)
             .fillMaxHeight()
             .background(GlassTokens.SurfaceL1)
             .onFocusChanged { onItemFocused(it.hasFocus) }
