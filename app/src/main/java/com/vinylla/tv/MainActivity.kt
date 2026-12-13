@@ -527,8 +527,13 @@ private fun AppRoot() {
                                 playlists = playlists,
                                 tracks = cache.readPlaylist(platform, featured.id)?.tracks.orEmpty().take(12),
                             ),
+                            // 网络刷新覆盖快照：界面保持 Content，不显示骨架。
+                            refreshing = true,
                         )
                         android.util.Log.i(HomeWire.TAG, "推荐歌单上屏 ${System.currentTimeMillis() - t0}ms（缓存 or 网络）")
+                        // 首帧渲染打点：从 Content 首次设置到组合完成由界面侧组合耗时决定，
+                        // 这里记录「数据就绪」时刻，供与 HomeWire 快照读取段对账。
+                        android.util.Log.i(HomeWire.TAG, "数据就绪 ${System.currentTimeMillis() - t0}ms")
                     }
                     val detail = async {
                         runCatching { p.playlistDetail(featured.id, page = 1) }
@@ -543,6 +548,7 @@ private fun AppRoot() {
                                     playlists = playlists,
                                     tracks = it.tracks.take(12),
                                 ),
+                                refreshing = true,
                             )
                         }
                     }
