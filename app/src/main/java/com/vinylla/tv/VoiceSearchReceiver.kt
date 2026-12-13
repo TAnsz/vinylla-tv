@@ -57,20 +57,37 @@ class VoiceSearchReceiver : BroadcastReceiver() {
         fun playFromSearch(context: Context, query: String) {
             android.util.Log.i(WIRE, "playFromSearch: query=[$query]")
             val platform = PlatformPrefs.get(context).selected()
-            val provider = MusicProviders.of(platform) ?: run {
-                android.util.Log.w(WIRE, "playFromSearch: 平台 ${platform.id} 无 provider，放弃")
-                return
-            }
             scope.launch {
-                val res = provider.search(query, 1)
-                val list = res.data?.list.orEmpty()
-                android.util.Log.i(WIRE, "playFromSearch: 平台=${platform.id} 命中 ${list.size} 条")
-                val first = list.firstOrNull()
+                // 跨平台兜底：当前平台失败或 0 结果时按 items() 顺序换其他已支持平台再试
+                // （跳过刚失败的）；只影响这一次点歌，不改用户偏好。
+                val candidates = buildList {
+                    val cur = MusicProviders.of(platform)
+                    if (cur != null) add(platform)
+                    MusicProviders.items().forEach { entry ->
+                        if (entry.platform != platform && entry.provider != null) add(entry.platform)
+                    }
+                }
+                var first: com.vinylla.tv.metadata.model.MusicMetadata? = null
+                var lastError: String? = null
+                for ((attempt, p) in candidates.withIndex()) {
+                    val provider = MusicProviders.of(p) ?: continue
+                    val res = provider.search(query, 1)
+                    val list = res.data?.list.orEmpty()
+                    android.util.Log.i(WIRE, "playFromSearch: 平台=${p.id} 命中 ${list.size} 条")
+                    val hit = list.firstOrNull()
+                    if (hit != null) {
+                        if (attempt > 0) android.util.Log.i(WIRE, "playFromSearch: 回退到 ${p.id}（当前平台无结果/失败）")
+                        android.util.Log.i(WIRE, "playFromSearch: 起播 #1 [${hit.name} - ${hit.singer}] source=${hit.source}")
+                        first = hit
+                        break
+                    }
+                    lastError = res.error?.toString()
+                    android.util.Log.w(WIRE, "playFromSearch: 平台=${p.id} 无结果 query=$query err=${res.error}")
+                }
                 if (first == null) {
-                    android.util.Log.w(WIRE, "playFromSearch: 无结果 query=$query err=${res.error}")
+                    android.util.Log.w(WIRE, "playFromSearch: 全平台无结果 query=$query lastErr=$lastError")
                     return@launch
                 }
-                android.util.Log.i(WIRE, "playFromSearch: 起播 #1 [${first.name} - ${first.singer}] source=${first.source}")
                 resolveAndPlay(context, first)
             }
         }
