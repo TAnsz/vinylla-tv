@@ -1034,6 +1034,12 @@ private fun TabsRoot(
         }
     }
 
+    // 切页后焦点钉在 rail 对应项上：进二级页/加载态若无内容焦点可落，
+    // 焦点回落也不再触发任何切页（onItemFocused 只同步事实）。
+    LaunchedEffect(selectedTab) {
+        runCatching { tabFocusList[selectedTab].requestFocus() }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -1126,11 +1132,25 @@ private fun TabsRoot(
                         com.vinylla.tv.designsystem.VinyllaIcons.Search,
                         com.vinylla.tv.designsystem.VinyllaIcons.Settings,
                     ),
-                    // rail ↑↓ = 切页 + 焦点留 rail（RailFocusState.onRailMove）；
+                    // rail ↑↓ = 显式按键才切页（RailFocusState.onRailMove），焦点由系统自然移动；
+                    // 落焦点（含页面切换后的焦点回落）只同步状态机、不改 selectedTab——
+                    // P0：原「焦点即切换」让进详情页后焦点回落 rail 把页弹回首页。
                     // → 或确定 = 进内容区（显式 pendingEnterContent）；← 回 rail 走页面侧回调。
                     onSelected = { index ->
+                        // 仅确定键（clickable onClick）路径：显式用户操作，允许切页。
                         onTabSelected(index)
-                        railFocus = railFocus.onRailMove(index - railFocus.selectedIndex, tabs.size)
+                        railFocus = railFocus.copy(
+                            selectedIndex = index,
+                            lastRailIndex = index,
+                            focusOnRail = true,
+                        )
+                    },
+                    onRailMove = { delta ->
+                        val next = (railFocus.selectedIndex + delta).coerceIn(0, tabs.size - 1)
+                        if (next != railFocus.selectedIndex) {
+                            railFocus = railFocus.onRailMove(delta, tabs.size)
+                            onTabSelected(next)
+                        }
                     },
                     onMoveToContent = {
                         railFocus = railFocus.onEnterContent()
@@ -1139,8 +1159,7 @@ private fun TabsRoot(
                     itemFocusRequesters = tabFocusList,
                     onItemFocused = { index ->
                         if (index >= 0) {
-                            // 焦点确认在 rail 第 index 项：以事实为准同步状态机
-                            // （不依赖 selectedTab 时序，防止状态漂移导致 BACK 判错分支）。
+                            // 只同步事实，绝不写 selectedTab（内容区焦点回流不改页）。
                             railFocus = railFocus.copy(
                                 selectedIndex = index,
                                 lastRailIndex = index,

@@ -69,6 +69,28 @@ class RailFocusStateTest {
     }
 
     @Test
+    fun `focus landing on rail never equals tab switch`() {
+        // P0 回归（首页点歌单卡弹回首页）：rail 焦点回落只允许同步状态，
+        // 「切页」语义只存在于 onRailMove/onSelected——这里断言 copy 同步不产生
+        // 任何「选中新页」的副作用（状态机层面：copy 是纯值运算，selectedIndex
+        // 之外的页号语义由容器持有，容器已改为只在 onRailMove/onSelected 写）。
+        val synced = RailFocusState.initial(0).copy(selectedIndex = 2, lastRailIndex = 2)
+        assertTrue(synced.focusOnRail)
+        // 同步动作不改变 focusOnRail=false 的内容态。
+        val contentState = RailFocusState.initial(1).onEnterContent()
+        val synced2 = contentState.copy(selectedIndex = 1, lastRailIndex = 1)
+        assertFalse(synced2.focusOnRail)
+    }
+
+    @Test
+    fun `rail move only switches when index actually changes`() {
+        // 连按到顶再按 ↑：索引钳制不产生新切页（容器层 next==current 跳过 onTabSelected）。
+        val top = RailFocusState.initial(0)
+        val clamped = top.onRailMove(-1, 4)
+        assertEquals(0, clamped.selectedIndex)
+    }
+
+    @Test
     fun `continuous down walks all items without leaving rail`() {
         var cur = s
         repeat(3) { cur = cur.onRailMove(+1, 4) }

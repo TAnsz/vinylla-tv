@@ -582,6 +582,13 @@ fun M3NavigationRail(
     itemFocusRequesters: List<FocusRequester>? = null,
     /** 焦点在 rail（index ≥ 0 = 哪一项）或离开 rail（−1）。容器据此同步状态机。 */
     onItemFocused: (Int) -> Unit = {},
+    /**
+     * rail 上显式按 ↑/↓（delta +1/−1）才切页（容器回调 onTabSelected）。
+     * P0 修正（12-13）：原「焦点即切换」会在页面切换、焦点回落到 rail 时
+     * 把 selectedTab 改写回首页（首页点歌单卡弹回首页的真因）——落焦点
+     * 不再等价于切页，切页只由显式按键或确定键驱动。
+     */
+    onRailMove: (Int) -> Unit = {},
     onMoveToContent: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -603,11 +610,8 @@ fun M3NavigationRail(
                 selected = index == selectedIndex,
                 onClick = { onSelected(index) },
                 icon = itemIcons?.getOrNull(index),
-                // 焦点即切换：焦点落到这项就回调（调用方切页并把焦点交给内容区）。
-                onFocused = {
-                    onItemFocused(index)
-                    onSelected(index)
-                },
+                // 落焦点只上报事实，不改页（P0：切页只由显式按键/确定驱动）。
+                onFocused = { onItemFocused(index) },
                 focusRequester = itemFocusRequesters?.getOrNull(index),
                 modifier = Modifier
                     .onPreviewKeyEvent { event ->
@@ -617,6 +621,16 @@ fun M3NavigationRail(
                             Key.DirectionRight -> {
                                 onMoveToContent()
                                 true
+                            }
+                            // ↑/↓ 显式移动：上报给容器切页（焦点由系统自然移动）。
+                            Key.DirectionDown -> {
+                                onRailMove(+1)
+                                false
+                            }
+
+                            Key.DirectionUp -> {
+                                onRailMove(-1)
+                                false
                             }
 
                             else -> false
