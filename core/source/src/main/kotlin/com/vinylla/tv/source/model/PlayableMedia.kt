@@ -23,12 +23,12 @@ data class PlayableMedia(
 
 /**
  * 成功判定：脚本按 lx 惯例用 code=200 表示成功（部分脚本用 0），
- * 且 url 必须是 http/https 绝对地址——脚本常见的 `return 'xxx'`、空串、data: 之类都不算可播。
+ * 且 url 必须通过 [PlayableUrl] 的完整校验——脚本常见的 `return 'xxx'`、空串、data:、
+ * 带引号/中文/换行的半截地址都不算可播（真机曾因此抛 ExoPlayer `Malformed URL`）。
  */
 fun MusicUrlResult.isPlayable(): Boolean {
     if (code != 200 && code != 0) return false
-    val u = url.trim()
-    return u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true)
+    return PlayableUrl.isValid(url)
 }
 
 /**
@@ -36,9 +36,11 @@ fun MusicUrlResult.isPlayable(): Boolean {
  * 需要给人看的原因用 [failureReason]，不吞不改写）。
  */
 fun MusicUrlResult.toPlayableMedia(): PlayableMedia? {
-    if (!isPlayable()) return null
+    if (code != 200 && code != 0) return null
+    val checked = PlayableUrl.check(url)
+    if (checked !is PlayableUrl.Check.Valid) return null
     return PlayableMedia(
-        url = url.trim(),
+        url = checked.url,
         headers = headers.cleanedHeaders(),
         quality = quality?.takeIf { it.isNotBlank() },
         type = type?.takeIf { it.isNotBlank() },
@@ -56,12 +58,14 @@ fun MusicUrlResult.failureReason(): String {
         val msg = message?.takeIf { it.isNotBlank() } ?: "脚本未给出原因"
         return "音源返回 code=$code：$msg"
     }
-    val u = url.trim()
-    if (u.isEmpty()) {
+    if (url.isBlank()) {
         return "音源返回 code=$code 但播放地址为空" + (message?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "")
     }
-    val preview = if (u.length > 60) u.take(60) + "…" else u
-    return "音源返回的地址不可播（需要 http/https）：$preview"
+    return when (val checked = PlayableUrl.check(url)) {
+        is PlayableUrl.Check.Valid -> "音源返回的地址不可播：${checked.url.take(60)}"
+        is PlayableUrl.Check.Invalid ->
+            "音源返回的地址非法（${checked.reason}）：${PlayableUrl.preview(url)}"
+    }
 }
 
 /**

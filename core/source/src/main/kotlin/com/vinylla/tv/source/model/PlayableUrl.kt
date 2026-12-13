@@ -1,0 +1,64 @@
+package com.vinylla.tv.source.model
+
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/**
+ * 播放地址合法性校验：**全链路唯一实现**。
+ *
+ * 两个调用点：
+ * 1. [toPlayableMedia] / [MusicUrlResult.isPlayable]：脚本返回对象里的 `url`；
+ * 2. `QuickJSSourceEngine` 的裸串兜底：脚本直接返回 URL 字符串时。
+ *
+ * 为什么必须挡住：真机出现过脚本返回半截/带引号/带中文的字符串，旧逻辑只看
+ * `startsWith("http")` 就当成成功，ExoPlayer 到播放阶段才抛 `Malformed URL`。
+ *
+ * 规则（宁严勿松，非法就走「本次取址失败」继续换源/换档）：
+ * - 非空、首尾无空白、内部无空白/换行/控制字符；
+ * - 不含引号（`"` `'` `` ` ``）、反斜杠、非 ASCII 字符（中文等）；
+ * - 必须是 `http://` / `https://` 绝对地址，且 OkHttp [toHttpUrlOrNull] 能解析；
+ * - 必须有主机名和文件路径（只有域名、以 `/` 结尾的半截路径都算非法）。
+ */
+internal object PlayableUrl {
+
+    /** 日志里展示原文的最大长度。 */
+    const val PREVIEW_LIMIT = 80
+
+    sealed class Check {
+        data class Valid(val url: String) : Check()
+        data class Invalid(val reason: String) : Check()
+    }
+
+    fun check(raw: String?): Check {
+        if (raw == null || raw.isEmpty()) return Check.Invalid("地址为空")
+        if (raw != raw.trim()) return Check.Invalid("首尾有空白")
+        for (ch in raw) {
+            if (ch.isWhitespace()) return Check.Invalid("含空白或换行")
+            if (ch == '"' || ch == '\'' || ch == '`') return Check.Invalid("含引号")
+            if (ch == '\\') return Check.Invalid("含反斜杠")
+            if (ch.code > 0x7F) return Check.Invalid("含非 ASCII 字符")
+        }
+        val lower = raw.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return Check.Invalid("不是 http(s) 绝对地址")
+        }
+        val url = raw.toHttpUrlOrNull() ?: return Check.Invalid("URL 解析失败")
+        if (url.host.isBlank()) return Check.Invalid("缺主机名")
+        val segments = url.pathSegments
+        if (segments.isEmpty() || segments.all { it.isBlank() }) {
+            return Check.Invalid("缺文件路径")
+        }
+        if (segments.lastOrNull().isNullOrBlank()) {
+            return Check.Invalid("路径不完整（以 / 结尾）")
+        }
+        return Check.Valid(raw)
+    }
+
+    fun isValid(raw: String?): Boolean = check(raw) is Check.Valid
+
+    /** 原文前 80 字符（换行转义），给日志用。 */
+    fun preview(raw: String?): String =
+        (raw ?: "")
+            .take(PREVIEW_LIMIT)
+            .replace("\r", "\\r")
+            .replace("\n", "\\n")
+}

@@ -13,6 +13,7 @@ import com.whl.quickjs.wrapper.QuickJSException
 import com.vinylla.tv.source.SourceEngine
 import com.vinylla.tv.source.model.MusicUrlRequest
 import com.vinylla.tv.source.model.MusicUrlResult
+import com.vinylla.tv.source.model.PlayableUrl
 import com.vinylla.tv.source.model.SandboxLog
 import com.vinylla.tv.source.model.SourceInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -457,7 +458,7 @@ class QuickJSSourceEngine : SourceEngine {
         // 裸串兜底：部分脚本（如杰翔）的 request 处理器直接 resolve 一个 URL 字符串，
         // 而不是 { url, quality, headers } 对象。首字符不是 { 就不必进 JSONObject。
         if (!json.trim().startsWith("{")) {
-            bareUrlOrNull(json)?.let { return bareUrlResult(it) }
+            bareUrlResultOrNull(json)?.let { return it }
         }
         return try {
             val o = JSONObject(json)
@@ -473,7 +474,7 @@ class QuickJSSourceEngine : SourceEngine {
             )
         } catch (e: Exception) {
             // JSONObject 失败后再试一次裸串：脚本可能返回带前导空白/引号的形式。
-            bareUrlOrNull(json)?.let { return bareUrlResult(it) }
+            bareUrlResultOrNull(json)?.let { return it }
             MusicUrlResult(code = -1, message = "结果解析失败: ${e.message}")
         }
     }
@@ -484,19 +485,40 @@ class QuickJSSourceEngine : SourceEngine {
      * 是带引号的 JSON 字符串字面量（`"http://..."`），必须先去掉外层引号，
      * 否则 startsWith("http://") 永远不命中。
      */
-    private fun bareUrlOrNull(raw: String): String? {
+    private fun extractBareUrl(raw: String): String? {
         var s = raw.trim()
         if (s.length >= 2 && s.first() == '"' && s.last() == '"') {
             s = s.substring(1, s.length - 1).trim()
         }
-        return if (s.startsWith("http://") || s.startsWith("https://")) s else null
+        // 只有看起来是 URL 的裸串才进入兜底；普通错误文本交给 JSONObject 报解析失败。
+        val lower = s.lowercase()
+        return if (lower.startsWith("http://") || lower.startsWith("https://") || s.contains("://")) s else null
     }
 
-    /** 裸串兜底命中：直接当播放地址返回，音质用本次请求的音质，url 只打前 80 字符。 */
-    private fun bareUrlResult(url: String): MusicUrlResult {
-        val quality = currentRequestQuality
-        Log.i("LxSource", "裸串兜底: quality=$quality url=${url.take(80)}")
-        return MusicUrlResult(code = 200, url = url, quality = quality)
+    /**
+     * 裸串兜底的唯一出口：先还原成 URL 文本，再走 [PlayableUrl] 的同一道校验。
+     * 非法地址返回 `code=-1` 的失败结果（不是成功），让 PlaybackResolver 继续换源/换档；
+     * 日志打「判定原因 + 原文前 80 字符」，真机可直接定位是哪条脚本吐了脏地址。
+     */
+    private fun bareUrlResultOrNull(raw: String): MusicUrlResult? {
+        val url = extractBareUrl(raw) ?: return null
+        return when (val checked = PlayableUrl.check(url)) {
+            is PlayableUrl.Check.Valid -> {
+                val quality = currentRequestQuality
+                Log.i("LxSource", "裸串兜底: quality=$quality url=${PlayableUrl.preview(checked.url)}")
+                MusicUrlResult(code = 200, url = checked.url, quality = quality)
+            }
+            is PlayableUrl.Check.Invalid -> {
+                Log.w(
+                    "LxSource",
+                    "裸串兜底非法: reason=${checked.reason} 原文=${PlayableUrl.preview(url)}",
+                )
+                MusicUrlResult(
+                    code = -1,
+                    message = "裸串兜底地址非法：${checked.reason}（原文：${PlayableUrl.preview(url)}）",
+                )
+            }
+        }
     }
 
     /**
