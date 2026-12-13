@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -965,21 +966,32 @@ private fun TabsRoot(
 
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
     val tabFocusList = remember { List(tabs.size) { FocusRequester() } }
-    // 内容区确定性入口：Tab 行按 Down 时把焦点送进内容区首个可聚焦控件。
+    // 内容区确定性入口：显式 → / 确定时才把焦点送进内容区首焦点。
     val contentFocus = remember { FocusRequester() }
     val miniPlayerFocus = remember { FocusRequester() }
-    // 焦点是否在 rail 上：决定返回键是「退到 rail」还是「退出应用」。
-    var focusOnTabs by remember { mutableStateOf(false) }
-    // 电视规则：rail 焦点即切换。切页后焦点交给新页面内容区首个可聚焦元素
-    // （不是留在 rail），等两帧让页面侧 LaunchedEffect 先跑完再交。
-    var pendingFocusContent by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedTab) {
-        if (pendingFocusContent) {
+    // rail ↔ 内容区焦点状态机（纯函数 RailFocusState，规则见其 KDoc）。
+    var railFocus by remember { mutableStateOf(RailFocusState.initial(selectedTab)) }
+    val focusOnTabs = railFocus.focusOnRail
+    // 显式进内容的标记：→ / 确定时置位，LaunchedEffect 消费。
+    var pendingEnterContent by remember { mutableStateOf(false) }
+    // 双击返回退出：时间戳用 elapsedRealtime（不随重组丢失）。
+    var lastBackAt by remember { mutableLongStateOf(0L) }
+    var showExitHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showExitHint) {
+        if (showExitHint) {
+            kotlinx.coroutines.delay(2_000L)
+            showExitHint = false
+        }
+    }
+
+    LaunchedEffect(pendingEnterContent) {
+        if (pendingEnterContent) {
             repeat(2) { withFrameNanos { } }
-            if (pendingFocusContent) {
+            if (pendingEnterContent) {
                 runCatching { contentFocus.requestFocus() }
-                pendingFocusContent = false
+                pendingEnterContent = false
             }
         }
     }
@@ -989,10 +1001,25 @@ private fun TabsRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    // 返回键逐级退出：内容区 → rail → 退出应用。
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back && !focusOnTabs) {
-                        runCatching { tabFocusList[selectedTab].requestFocus() }
-                        true
+                    // 返回键逐级退出：内容区 → rail（同页同项）→ rail 根层双击才退出。
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        if (!railFocus.focusOnRail) {
+                            // 内容区：回 rail 的「上次那一项」，不触发退出、不弹提示。
+                            railFocus = railFocus.onBackToRail()
+                            runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            true
+                        } else {
+                            // rail 根层：双击窗口内才退出；否则只提示，事件吃掉。
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            when (ExitBackPress.maybeExit(now, lastBackAt)) {
+                                ExitBackPressResult.EXIT -> (context as? android.app.Activity)?.exitApp()
+                                ExitBackPressResult.SHOW_HINT -> {
+                                    lastBackAt = now
+                                    showExitHint = true
+                                }
+                            }
+                            true
+                        }
                     } else {
                         false
                     }
@@ -1022,7 +1049,7 @@ private fun TabsRoot(
                 com.vinylla.tv.designsystem.VinyllaFilterChip(
                     label = "按搜索键查找音乐",
                     selected = false,
-                    onClick = { onTabSelected(TAB_SEARCH); pendingFocusContent = true },
+                    onClick = { onTabSelected(TAB_SEARCH); pendingEnterContent = true },
                 )
                 // 状态 chip：播放中显示「正在播放」，否则「Hi-Fi 已连接」。
                 val playingNow = playerState.track != null && playerState.isPlaying
@@ -1060,12 +1087,23 @@ private fun TabsRoot(
                         com.vinylla.tv.designsystem.VinyllaIcons.Search,
                         com.vinylla.tv.designsystem.VinyllaIcons.Settings,
                     ),
-                    // 焦点即切换：rail 内 ↑↓ 移动只切页，焦点留在 rail 上可连续移动；
-                    // 只有 → (onMoveToContent) 或确定键动作才把焦点交给内容区。
-                    onSelected = { onTabSelected(it) },
-                    onMoveToContent = { runCatching { contentFocus.requestFocus() } },
+                    // rail ↑↓ = 切页 + 焦点留 rail（RailFocusState.onRailMove）；
+                    // → 或确定 = 进内容区（显式 pendingEnterContent）；← 回 rail 走页面侧回调。
+                    onSelected = { index ->
+                        onTabSelected(index)
+                        railFocus = railFocus.onRailMove(index - railFocus.selectedIndex, tabs.size)
+                    },
+                    onMoveToContent = {
+                        railFocus = railFocus.onEnterContent()
+                        pendingEnterContent = true
+                    },
                     itemFocusRequesters = tabFocusList,
-                    onItemFocused = { focusOnTabs = it },
+                    onItemFocused = { hasFocus ->
+                        if (hasFocus) {
+                            // 焦点回到 rail（含首次落 rail）：同步状态机。
+                            railFocus = railFocus.copy(focusOnRail = true, lastRailIndex = selectedTab)
+                        }
+                    },
                     header = { com.vinylla.tv.designsystem.VinyllaBrandHeader() },
                 )
                 Box(
@@ -1084,7 +1122,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onPlayTrack = onPlayTrack,
                             onOpenPlaylist = onOpenPlaylist,
-                            onOpenSearch = { onTabSelected(TAB_SEARCH); pendingFocusContent = true },
+                            onOpenSearch = { onTabSelected(TAB_SEARCH); pendingEnterContent = true },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
                         )
@@ -1151,7 +1189,7 @@ private fun TabsRoot(
                             onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
-                            onOpenLibrary = { onTabSelected(TAB_LIBRARY); pendingFocusContent = true },
+                            onOpenLibrary = { onTabSelected(TAB_LIBRARY); pendingEnterContent = true },
                             quality = quality,
                             onQualityChange = onQualityChange,
                             onClearAddressCache = onClearAddressCache,
@@ -1211,9 +1249,25 @@ private fun TabsRoot(
                     onSkipNext = { controller.skipNext() },
                     playPauseFocus = miniPlayerFocus,
                 )
+                // 双击返回退出提示：底部播放条上方居中，2 秒自动消失（LaunchedEffect）。
+                if (showExitHint) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 88.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GlassRemoteHint(text = "再按一次返回退出")
+                    }
+                }
             }
         }
     }
+}
+
+/** rail 根层双击返回：真正退出 App（在容器层做，不散在页面里）。 */
+private fun android.app.Activity.exitApp() {
+    finish()
 }
 /** 轻量路由：Tabs 是首页容器；播放页为全屏页，返回回 Tab 首页。 */
 private sealed interface Route {
