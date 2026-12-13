@@ -245,10 +245,11 @@ internal fun TvKeyboardGrid(
             rows.forEachIndexed { rowIndex, keys ->
                 val units = keys.sumOf { keyUnits(it) }
                 // 不足 10 单位的行（ASDF 9 / ZXCV+退格 10）左右居中。
-                val leading = (KEY_COLUMNS - units) / 2f
+                // 居中量走纯函数 [keyRowLeading]（含「Spacer 自己吃一格 gap」的修正），单测可核。
+                val leadingWidth = keyRowLeading(unit = unit, gap = gap, units = units)
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    if (leading > 0f) {
-                        Spacer(modifier = Modifier.width(unit * leading + gap * (leading - 1f).coerceAtLeast(0f)))
+                    if (leadingWidth > 0.dp) {
+                        Spacer(modifier = Modifier.width(leadingWidth))
                     }
                     keys.forEachIndexed { column, key ->
                         val span = keyUnits(key)

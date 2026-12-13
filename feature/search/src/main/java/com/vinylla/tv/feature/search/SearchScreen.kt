@@ -816,45 +816,26 @@ private fun PhoneInputOverlay(
             ),
         ) {
             Column(
-                modifier = Modifier.padding(GlassTokens.SpaceL),
+                modifier = Modifier.fillMaxWidth().padding(GlassTokens.SpaceL),
+                // 只留二维码（居中）；「连同一 Wi-Fi / 网址 / 发送到电视」整段静态说明已删。
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Text(text = "手机扫码输入", style = GlassTokens.TypeSection, color = GlassTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
-                        Image(
-                            bitmap = remember(info.url) {
-                                qrBitmap(info.url.trimEnd('/') + "/input")
-                            }.asImageBitmap(),
-                            contentDescription = "手机扫码打开输入页",
-                            modifier = Modifier.heightIn(max = 240.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
-                            Text(
-                                text = "手机连同一 Wi-Fi，扫码打开输入页：",
-                                style = GlassTokens.TypeCaption,
-                                color = GlassTokens.Ink,
-                                maxLines = 2,
-                            )
-                            Text(
-                                text = info.url.trimEnd('/') + "/input",
-                                style = GlassTokens.TypeCaption,
-                                color = GlassTokens.InkMuted,
-                                maxLines = 2,
-                            )
-                            Text(
-                                text = "在手机网页里输入搜索词，点「发送到电视」，词会填进电视搜索框；" +
-                                    "再按遥控器确认键开始搜索。",
-                                style = GlassTokens.TypeCaption,
-                                color = GlassTokens.InkMuted,
-                            )
-                        }
-                    }
+                    Image(
+                        bitmap = remember(info.url) {
+                            qrBitmap(info.url.trimEnd('/') + "/input")
+                        }.asImageBitmap(),
+                        contentDescription = "手机扫码打开输入页",
+                        modifier = Modifier.size(PhoneQrSize),
+                    )
                 } else if (errorText != null) {
                     Text(
                         text = errorText + "（设置页的导入服务可能已占用端口，可先去设置页关闭再试）",
                         style = GlassTokens.TypeCaption,
-                        color = GlassTokens.Ink,
+                        color = GlassTokens.Danger,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
                     Text(text = "正在启动服务…", style = GlassTokens.TypeCaption, color = GlassTokens.Ink)

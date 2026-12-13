@@ -1,5 +1,6 @@
 package com.vinylla.tv.feature.search
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -37,6 +38,23 @@ internal val SearchRowMinHeight = RESULT_ROW_MIN_HEIGHT_DP.dp
 
 /** 焦点环外偏：稿 ring-offset-2 = 2px → 1dp（GlassTokens 暂无偏移档，暂放页面常量）。 */
 internal val PageFocusRingOffset = 1.dp
+
+/** 手机扫码输入弹层的二维码边长：240dp（现值，只留二维码后不变）。 */
+internal val PhoneQrSize = 240.dp
+
+/**
+ * 一行按键的左侧居中留白。
+ *
+ * 居中量本来是 `leading * (unit + gap)`，但 Spacer 自己也参与 `Arrangement.spacedBy`，
+ * 会再吃一格 `gap`，所以实体宽度要减掉一个 gap：
+ * 满行（10 单位）为 0；ASDF（9 单位）→ `0.5*unit - 0.5*gap`。
+ * 真机实测修正前 ASDF 行左 47px / 右 36px（整行右偏 5px），修正后左右相等。
+ */
+internal fun keyRowLeading(unit: Dp, gap: Dp, units: Int): Dp {
+    val leading = (KEY_COLUMNS - units) / 2f
+    if (leading <= 0f) return 0.dp
+    return unit * leading + gap * (leading - 1f)
+}
 
 /**
  * 结果行副标题：`歌手 · 专辑`，空段自动省略（不出现「 · 」空挂）。
