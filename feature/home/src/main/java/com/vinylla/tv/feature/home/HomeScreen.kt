@@ -274,7 +274,7 @@ private fun FeaturedHero(
                 modifier = Modifier
                     .clip(RoundedCornerShape(GlassTokens.RadiusPill))
                     .background(GlassTokens.SecondaryStart)
-                    .padding(horizontal = GlassTokens.SpaceM, vertical = 2.dp),
+                    .padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceXs),
             ) {
             Text(
                 text = "本周精选",
