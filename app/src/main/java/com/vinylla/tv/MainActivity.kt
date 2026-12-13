@@ -291,6 +291,16 @@ private fun AppRoot() {
     // 播放页抽屉「加入播放列表」：待加入的曲目（非空时弹出列表选择）。
     var addToListTarget by remember { mutableStateOf<Track?>(null) }
 
+    // 焦点恢复（用户要求：从播放返回歌单页光标还在之前点播那首）：
+    // lastPlayedKey = "source|songmid"，只在用户主动点选时更新（自动切歌不写）；
+    // playOrigin 记发起播放的页面，返回时按它回 tab。
+    var lastPlayedKey by remember { mutableStateOf<String?>(null) }
+    var playOrigin by remember { mutableStateOf(FocusRestore.Origin.HOME) }
+    fun markPlayed(meta: MusicMetadata, origin: FocusRestore.Origin) {
+        lastPlayedKey = FocusRestore.encodeKey(meta.source, meta.songmid)
+        playOrigin = origin
+    }
+
     // 设置页需要的快照值（读一次即可；写操作后各自刷新对应字段）。
     val qualityPrefs = remember { com.vinylla.tv.settings.QualityPrefs.get(context) }
     var quality by remember { mutableStateOf(qualityPrefs.selected() ?: "auto") }
@@ -608,6 +618,7 @@ private fun AppRoot() {
             android.util.Log.w("PlaybackWiring", "搜索结果未找到对应元数据: ${track.songmid}")
             return
         }
+        markPlayed(meta, FocusRestore.Origin.SEARCH)
         playMetadata(context, meta, scope) { route = Route.Player }
     }
 
@@ -632,7 +643,10 @@ private fun AppRoot() {
             rankDetailState = rankDetailState,            platformId = platform.id,
             onTabSelected = { selectedTab = it },
             onOpenPlayer = { route = Route.Player },
-            onPlayTrack = { meta -> playMetadata(context, meta, scope) { route = Route.Player } },
+            onPlayTrack = { meta ->
+                markPlayed(meta, FocusRestore.Origin.HOME)
+                playMetadata(context, meta, scope) { route = Route.Player }
+            },
             onOpenPlaylist = { summary ->
                 playlistId = summary.id
                 selectedTab = TAB_PLAYLIST
@@ -640,7 +654,10 @@ private fun AppRoot() {
             onQueryChange = { searchQuery = it },
             onSubmitSearch = { runSearch() },
             onPlaySearchTrack = { playSearchTrack(it) },
-            onPlayAll = { metas -> playAll(context, metas, scope) { route = Route.Player } },
+            onPlayAll = { metas ->
+                metas.firstOrNull()?.let { markPlayed(it, FocusRestore.Origin.PLAYLIST_DETAIL) }
+                playAll(context, metas, scope) { route = Route.Player }
+            },
             onPlatformChange = { onPlatformChange(it) },
             onToplistClick = { id ->
                 // 榜单名从列表 state 里取（ToplistScreen 只回传 id）。
@@ -648,7 +665,10 @@ private fun AppRoot() {
                     ?.toplists?.firstOrNull { it.id == id }?.name.orEmpty()
                 rankDetailId = id
             },
-            onPlayAllRank = { _, metas -> playAll(context, metas, scope) { route = Route.Player } },
+            onPlayAllRank = { _, metas ->
+                metas.firstOrNull()?.let { markPlayed(it, FocusRestore.Origin.RANK_DETAIL) }
+                playAll(context, metas, scope) { route = Route.Player }
+            },
             onBackFromRankDetail = { rankDetailId = null },
             libraryState = libraryState,
             librarySelectedId = librarySelectedId,
@@ -674,6 +694,7 @@ private fun AppRoot() {
                         albumName = t.albumName.orEmpty(), img = t.img.orEmpty(),
                     )
                 }
+                metas.firstOrNull()?.let { markPlayed(it, FocusRestore.Origin.LIBRARY) }
                 playAll(context, metas, scope) { route = Route.Player }
             },
             onLibraryTrackClick = { _, trackUi ->
@@ -681,6 +702,7 @@ private fun AppRoot() {
                     source = trackUi.source, songmid = trackUi.songmid, name = trackUi.name,
                     singer = trackUi.singer, albumName = trackUi.albumName.orEmpty(),
                 )
+                markPlayed(meta, FocusRestore.Origin.LIBRARY)
                 playMetadata(context, meta, scope) { route = Route.Player }
             },
             onLibraryToggleFavorite = { trackUi ->
@@ -742,7 +764,12 @@ private fun AppRoot() {
         )
 
         Route.Player -> PlayerScreen(
-            onBack = { route = Route.Tabs },
+            onBack = {
+                // 焦点恢复：回到发起播放的页面（不是永远回首页），焦点 key 由各页面用
+                // lastPlayedKey 匹配（界面的 focusTrackKey 参数）。
+                route = Route.Tabs
+                selectedTab = FocusRestore.returnTab(playOrigin)
+            },
             favoriteSongmids = library.playlists()
                 .firstOrNull { it.id == LibraryStore.FAVORITES_ID }
                 ?.tracks?.map { it.songmid }?.toSet().orEmpty(),
