@@ -32,6 +32,8 @@ private const val ALL_DISABLED_MSG = "已导入的音源全部处于停用状态
 private const val ENGINE_MISSING_MSG = "音源未加载"
 /** 与 `MainActivity` 的取址失败日志同 TAG，便于一次性捞出整条取址链路。 */
 private const val TAG = "PlaybackWiring"
+/** 调试日志：脚本最终收到的 musicInfo 全文，便于 `adb logcat -s LxMusicInfoWire` 抓取。 */
+private const val MUSICINFO_TAG = "LxMusicInfoWire"
 
 /**
  * 元数据 → 可播媒体：全链路唯一的取址入口。
@@ -49,6 +51,8 @@ private const val TAG = "PlaybackWiring"
 class PlaybackResolver(
     private val manager: SourceManager,
     private val urlCache: UrlCache = UrlCache.get(),
+    /** 调试开关：true 时 musicInfo 回到「只有酷我字段」的旧格式，用于真机 A/B 定位。 */
+    private val legacyMusicInfo: Boolean = isLegacyMusicInfo(null),
 ) {
 
     suspend fun resolvePlayback(
@@ -77,6 +81,10 @@ class PlaybackResolver(
             )
         }
 
+        // 同一首歌的所有音源/音质共用同一份 musicInfo；每曲只打一次完整 JSON（最多 800 字符）。
+        val info = buildLxMusicInfo(meta, legacyMusicInfo)
+        Log.i(MUSICINFO_TAG, "musicInfo(legacy=$legacyMusicInfo): ${info.take(800)}")
+
         // 第一层换源：按 sources 顺序把所有 enabled 音源逐个试过去，第一个拿到可播地址的就采用。
         // 单个源抛异常 / 返回 ScriptError / code 不为 200 / 地址为空，都只记一行日志继续下一个，
         // 整条链不因某个源出问题而中断。
@@ -84,7 +92,7 @@ class PlaybackResolver(
         var engineMissingOnly = true
         enabled.forEachIndexed { index, source ->
             val attempt = try {
-                resolveFrom(source, meta, quality)
+                resolveFrom(source, meta, quality, info)
             } catch (cancel: CancellationException) {
                 // 协程被取消不算音源失败，照常向上抛，否则会把取消吞成一次普通取址失败。
                 throw cancel
@@ -132,6 +140,7 @@ class PlaybackResolver(
         source: SourceInfo,
         meta: MusicMetadata,
         quality: String?,
+        info: String,
     ): ProviderResult<PlayableMedia> {
         val preferred = quality ?: pickQuality(meta)
         // 用户手选了音质就不再降级，尊重选择；否则按 FALLBACK_QUALITIES 逐档往下试：
@@ -142,7 +151,6 @@ class PlaybackResolver(
             listOf(preferred)
         }
 
-        val info = meta.toLxMusicInfo()
         var firstError: MetadataError? = null
         for (attemptQuality in tries) {
             val result = manager.requestMusicUrl(
@@ -175,7 +183,10 @@ class PlaybackResolver(
     }
 
     companion object {
-        fun get(context: Context) = PlaybackResolver(SourceManager.get(context))
+        fun get(context: Context) = PlaybackResolver(
+            manager = SourceManager.get(context),
+            legacyMusicInfo = isLegacyMusicInfo(context),
+        )
     }
 }
 
@@ -207,29 +218,79 @@ private fun MetadataError.describe(): String = when (this) {
 }
 
 /**
- * [MusicMetadata] → lx 旧格式 musicInfo（JSON 串），键名照 lx `src/utils/index.ts:82-123`。
+ * [MusicMetadata] → lx musicInfo（JSON 串），键名照 lx `src/utils/index.ts:82-123`。
  *
- * 键名和 lx 的 musicInfo 对齐，五家平台的可选字段都按需带上：
- * `hash`（kg）、`strMediaMid`（tx）、`copyrightId`/`lrcUrl`（mg）、`albumId` 等；
- * 空值一律不写，避免脚本把空串当有效字段。`interval` 用 lx 的 `mm:ss` 文本。
+ * [legacy] = true 时输出 08:11 之前的旧格式：只有 name/singer/source/songmid/albumName/img/
+ * albumId/interval/typeUrl/types/_types；false 时额外补 `hash` / `strMediaMid` /
+ * `copyrightId` / `lrcUrl`（kg/tx/mg 取址脚本要读）。空值一律不写。
+ *
+ * 仅用于真机 A/B 定位：默认读取 [isLegacyMusicInfo] 的结果（false），不改变线上默认行为。
  */
-private fun MusicMetadata.toLxMusicInfo(): String = buildJsonObject {
-    put("name", name)
-    put("singer", singer)
-    put("source", source)
-    put("songmid", songmid)
-    put("albumName", albumName)
-    put("img", img)
-    albumId?.takeIf { it.isNotBlank() }?.let { id -> put("albumId", id) }
-    hash?.takeIf { it.isNotBlank() }?.let { value -> put("hash", value) }
-    strMediaMid?.takeIf { it.isNotBlank() }?.let { value -> put("strMediaMid", value) }
-    copyrightId?.takeIf { it.isNotBlank() }?.let { value -> put("copyrightId", value) }
-    lrcUrl?.takeIf { it.isNotBlank() }?.let { value -> put("lrcUrl", value) }
-    intervalSec?.takeIf { it > 0 }?.let { sec -> put("interval", sec.toMinSecText()) }
-    putJsonObject("typeUrl") { typeUrl.forEach { (type, url) -> put(type, url) } }
-    putJsonArray("types") { types.forEach { type -> addJsonObject { put("type", type.type); put("size", type.size) } } }
-    putJsonArray("_types") { types.forEach { type -> addJsonObject { put("type", type.type); put("size", type.size) } } }
+internal fun buildLxMusicInfo(meta: MusicMetadata, legacy: Boolean): String = buildJsonObject {
+    put("name", meta.name)
+    put("singer", meta.singer)
+    put("source", meta.source)
+    put("songmid", meta.songmid)
+    put("albumName", meta.albumName)
+    put("img", meta.img)
+    meta.albumId?.takeIf { it.isNotBlank() }?.let { id -> put("albumId", id) }
+    if (!legacy) {
+        meta.hash?.takeIf { it.isNotBlank() }?.let { value -> put("hash", value) }
+        meta.strMediaMid?.takeIf { it.isNotBlank() }?.let { value -> put("strMediaMid", value) }
+        meta.copyrightId?.takeIf { it.isNotBlank() }?.let { value -> put("copyrightId", value) }
+        meta.lrcUrl?.takeIf { it.isNotBlank() }?.let { value -> put("lrcUrl", value) }
+    }
+    meta.intervalSec?.takeIf { it > 0 }?.let { sec -> put("interval", sec.toMinSecText()) }
+    putJsonObject("typeUrl") {
+        meta.typeUrl.forEach { (type, url) -> put(type, url) }
+    }
+    putJsonArray("types") {
+        meta.types.forEach { type ->
+            addJsonObject { put("type", type.type); put("size", type.size) }
+        }
+    }
+    putJsonArray("_types") {
+        meta.types.forEach { type ->
+            addJsonObject { put("type", type.type); put("size", type.size) }
+        }
+    }
 }.toString()
+
+internal const val MUSICINFO_LEGACY_PROPERTY = "vinylla.muscinfo.legacy"
+internal const val MUSICINFO_LEGACY_SETTING = "vinylla_musicinfo_legacy"
+internal const val MUSICINFO_DEBUG_PREFS = "vinylla_debug"
+internal const val MUSICINFO_LEGACY_PREF_KEY = "musicinfo_legacy"
+
+/**
+ * 调试开关读取顺序：
+ * 1. JVM system property `vinylla.muscinfo.legacy`（本机/单测）；
+ * 2. Android 全局设置 `vinylla_musicinfo_legacy`（真机用
+ *    `adb shell settings put global vinylla_musicinfo_legacy 1`，删除用 `... delete global ...`）；
+ * 3. SharedPreferences `vinylla_debug` 的 `musicinfo_legacy`（app 可写）。
+ * 改完重启 App 生效（构造 PlaybackResolver 时读一次）。
+ */
+internal fun isLegacyMusicInfo(context: Context?): Boolean {
+    System.getProperty(MUSICINFO_LEGACY_PROPERTY)?.trim()?.let { value ->
+        return value.equals("true", ignoreCase = true) || value == "1"
+    }
+    if (context != null) {
+        val global = runCatching {
+            android.provider.Settings.Global.getString(
+                context.contentResolver,
+                MUSICINFO_LEGACY_SETTING,
+            )
+        }.getOrNull()
+        if (global != null) {
+            return global.trim().let { it.equals("true", ignoreCase = true) || it == "1" }
+        }
+        val pref = runCatching {
+            context.getSharedPreferences(MUSICINFO_DEBUG_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(MUSICINFO_LEGACY_PREF_KEY, false)
+        }.getOrNull()
+        if (pref != null) return pref
+    }
+    return false
+}
 
 private fun Long.toMinSecText(): String =
     "${(this / 60).toString().padStart(2, '0')}:${(this % 60).toString().padStart(2, '0')}"

@@ -14,7 +14,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *
  * 规则（宁严勿松，非法就走「本次取址失败」继续换源/换档）：
  * - 非空、首尾无空白、内部无空白/换行/控制字符；
- * - 不含引号（`"` `'` `` ` ``）、反斜杠、非 ASCII 字符（中文等）；
+ * - 不含引号（`"` `'` `` ` ``）、反斜杠、花括号、非 ASCII 字符（中文等）；
+ * - query 里的 `$` 先按酷我式分隔符归一成 `=`（见 [normalize]），归一后仍残留 `$` 判非法；
  * - 必须是 `http://` / `https://` 绝对地址，且 OkHttp [toHttpUrlOrNull] 能解析；
  * - 必须有主机名和文件路径（只有域名、以 `/` 结尾的半截路径都算非法）。
  */
@@ -28,20 +29,37 @@ internal object PlayableUrl {
         data class Invalid(val reason: String) : Check()
     }
 
+    /**
+     * 只归一化 query 部分：把 `$` 换成 `=`（酷我 `convert_url_with_sign` 用 `$` 当分隔符）。
+     * 主机/路径/fragment、`+`、`%` 一律不动；不含 `?` 时原样返回（幂等）。
+     */
+    fun normalize(raw: String): String {
+        val question = raw.indexOf('?')
+        if (question < 0) return raw
+        val hash = raw.indexOf('#', question + 1)
+        val queryEnd = if (hash >= 0) hash else raw.length
+        val query = raw.substring(question + 1, queryEnd).replace('$', '=')
+        val fragment = if (hash >= 0) raw.substring(hash) else ""
+        return raw.substring(0, question + 1) + query + fragment
+    }
+
     fun check(raw: String?): Check {
         if (raw == null || raw.isEmpty()) return Check.Invalid("地址为空")
         if (raw != raw.trim()) return Check.Invalid("首尾有空白")
-        for (ch in raw) {
+        val normalized = normalize(raw)
+        for (ch in normalized) {
             if (ch.isWhitespace()) return Check.Invalid("含空白或换行")
             if (ch == '"' || ch == '\'' || ch == '`') return Check.Invalid("含引号")
             if (ch == '\\') return Check.Invalid("含反斜杠")
+            if (ch == '{' || ch == '}') return Check.Invalid("含花括号")
+            if (ch == '$') return Check.Invalid("含未归一化的模板符号")
             if (ch.code > 0x7F) return Check.Invalid("含非 ASCII 字符")
         }
-        val lower = raw.lowercase()
+        val lower = normalized.lowercase()
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return Check.Invalid("不是 http(s) 绝对地址")
         }
-        val url = raw.toHttpUrlOrNull() ?: return Check.Invalid("URL 解析失败")
+        val url = normalized.toHttpUrlOrNull() ?: return Check.Invalid("URL 解析失败")
         if (url.host.isBlank()) return Check.Invalid("缺主机名")
         val segments = url.pathSegments
         if (segments.isEmpty() || segments.all { it.isBlank() }) {
@@ -50,7 +68,7 @@ internal object PlayableUrl {
         if (segments.lastOrNull().isNullOrBlank()) {
             return Check.Invalid("路径不完整（以 / 结尾）")
         }
-        return Check.Valid(raw)
+        return Check.Valid(normalized)
     }
 
     fun isValid(raw: String?): Boolean = check(raw) is Check.Valid

@@ -50,6 +50,52 @@ class PlayableUrlTest {
     }
 
     @Test
+    fun `酷我式美元分隔符归一成等号后合法`() {
+        val raw =
+            "http://car-er.kuwo.cn/a/b/resource/30106/trackmedia/M8000027oMO61wWi55.mp3" +
+                "?bitrate\$320&format\$mp3&source\$kwplayerhd_abc&type\$convert_url_with_sign" +
+                "&user\$0&loginUid\$"
+        val expected =
+            "http://car-er.kuwo.cn/a/b/resource/30106/trackmedia/M8000027oMO61wWi55.mp3" +
+                "?bitrate=320&format=mp3&source=kwplayerhd_abc&type=convert_url_with_sign" +
+                "&user=0&loginUid="
+
+        val checked = PlayableUrl.check(raw)
+        assertTrue(checked is PlayableUrl.Check.Valid)
+        assertEquals(expected, (checked as PlayableUrl.Check.Valid).url)
+        assertTrue(checked.url.contains("bitrate=320"))
+        assertTrue(checked.url.endsWith("loginUid="))
+
+        val media = MusicUrlResult(code = 200, url = raw, quality = "320k").toPlayableMedia()
+        assertNotNull(media)
+        assertEquals(expected, media.url)
+    }
+
+    @Test
+    fun `归一化幂等且不改主机路径与普通 query`() {
+        val plain = "https://example.com/a/b.mp3?x=1&y=%E4%B8%AD"
+        assertEquals(plain, PlayableUrl.normalize(plain))
+        assertEquals(plain, (PlayableUrl.check(plain) as PlayableUrl.Check.Valid).url)
+
+        val kuwo = "https://example.com/a.mp3?bitrate\$320&loginUid\$"
+        val once = PlayableUrl.normalize(kuwo)
+        assertEquals(once, PlayableUrl.normalize(once))
+        assertEquals("https://example.com/a.mp3?bitrate=320&loginUid=", once)
+    }
+
+    @Test
+    fun `fragment 里的美元符不参与归一`() {
+        val raw = "https://example.com/a.mp3?bitrate\$320#sign\$x"
+        assertEquals("https://example.com/a.mp3?bitrate=320#sign\$x", PlayableUrl.normalize(raw))
+    }
+
+    @Test
+    fun `花括号与残留模板符号判非法`() {
+        assertTrue(PlayableUrl.check("https://example.com/{id}.mp3") is PlayableUrl.Check.Invalid)
+        assertTrue(PlayableUrl.check("https://example.com/a\$b.mp3") is PlayableUrl.Check.Invalid)
+    }
+
+    @Test
     fun `空串判非法`() {
         assertTrue(PlayableUrl.check("") is PlayableUrl.Check.Invalid)
         assertTrue(PlayableUrl.check(null) is PlayableUrl.Check.Invalid)

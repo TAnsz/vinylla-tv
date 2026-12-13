@@ -505,13 +505,18 @@ class QuickJSSourceEngine : SourceEngine {
         return when (val checked = PlayableUrl.check(url)) {
             is PlayableUrl.Check.Valid -> {
                 val quality = currentRequestQuality
-                Log.i("LxSource", "裸串兜底: quality=$quality url=${PlayableUrl.preview(checked.url)}")
+                Log.i(
+                    "LxSource",
+                    "裸串兜底: quality=$quality 原文=${PlayableUrl.preview(url)} " +
+                        "归一=${PlayableUrl.preview(checked.url)}",
+                )
                 MusicUrlResult(code = 200, url = checked.url, quality = quality)
             }
             is PlayableUrl.Check.Invalid -> {
                 Log.w(
                     "LxSource",
-                    "裸串兜底非法: reason=${checked.reason} 原文=${PlayableUrl.preview(url)}",
+                    "裸串兜底非法: reason=${checked.reason} 原文=${PlayableUrl.preview(url)} " +
+                        "归一=${PlayableUrl.preview(PlayableUrl.normalize(url))}",
                 )
                 MusicUrlResult(
                     code = -1,
