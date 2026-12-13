@@ -61,6 +61,68 @@ class TxProviderTest {
     }
 
     @Test
+    fun `搜索优先走 musicu SearchCgiService`() = runBlocking {
+        val musicu = """
+            {"code":0,"music.search.SearchCgiService":{"code":0,"data":{
+              "meta":{"sum":1035},
+              "body":{"song":{"list":[{
+                "mid":"001ufyHx10iWpg","title":"如愿","interval":265,
+                "singer":[{"mid":"000GDDuQ3sGQiT","name":"王菲"}],
+                "album":{"mid":"004Kbn3m2HV9Y3","name":"如愿"},
+                "file":{"media_mid":"001u49qo3TVkxH","size_128mp3":4247489,
+                        "size_320mp3":10618441,"size_flac":50657587,"size_hires":0}
+              }]}}}}}
+        """.trimIndent()
+
+        var musicuCalled = false
+        val result = provider { url, body ->
+            when {
+                url.contains("musicu.fcg") -> {
+                    musicuCalled = true
+                    assertTrue(body.orEmpty().contains("DoSearchForQQMusicDesktop"))
+                    musicu
+                }
+                else -> throw IOException("旧搜索不应被调用")
+            }
+        }.search("王菲", page = 1)
+
+        assertTrue(musicuCalled)
+        val page = result.data
+        assertNotNull(page)
+        assertEquals(1035, page.total)
+        val song = page.list.single()
+        assertEquals("001ufyHx10iWpg", song.songmid)
+        assertEquals("如愿", song.name)
+        assertEquals("王菲", song.singer)
+        assertEquals("004Kbn3m2HV9Y3", song.albumId)
+        assertEquals("001u49qo3TVkxH", song.strMediaMid)
+        assertEquals(listOf("128k", "320k", "flac"), song.types.map { it.type })
+    }
+
+    @Test
+    fun `musicu 空结果回退旧搜索接口`() = runBlocking {
+        val emptyMusicu = """
+            {"code":0,"music.search.SearchCgiService":{"code":0,"data":{
+              "meta":{"sum":0},"body":{"song":{"list":[]}}
+            }}}
+        """.trimIndent()
+        val old = """
+            {"code":0,"data":{"song":{"totalnum":600,"curpage":1,"list":[
+              {"songname":"晴天","songmid":"0039MnYb0qxYhV","media_mid":"003Qui1q2u1Zho",
+               "albummid":"000MkMni19ClKG","albumname":"叶惠美","interval":269,
+               "size128":4317292,"size320":10792943,"sizeflac":55397039,
+               "singer":[{"mid":"0025NhlN2yWrP4","name":"周杰伦"}]}
+            ]}}}
+        """.trimIndent()
+
+        val result = provider { url, _ ->
+            if (url.contains("musicu.fcg")) emptyMusicu else old
+        }.search("晴天", page = 1)
+
+        assertEquals("0039MnYb0qxYhV", result.data?.list?.single()?.songmid)
+    }
+
+    @Test
     fun `排行榜目录剥掉巅峰榜前缀并排除 MV 榜`() = runBlocking {
         val body = """
             {"code":0,"data":{"topList":[

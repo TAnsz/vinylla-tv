@@ -55,7 +55,78 @@ class TxProvider(
 
     override suspend fun search(keyword: String, page: Int): ProviderResult<SearchPage> {
         val p = page.coerceAtLeast(1)
-        return load({ http.get(buildSearchUrl(keyword, p)) }, ::parseSearch)
+        // 主通道：lx `tx/musicSearch.js` 同款 `music.search.SearchCgiService`（musicu.fcg POST，
+        // 实测无需 sign/cookie）；旧的 client_search_cp 2026-12-13 起从本机稳定 500，只作备选。
+        val primary = load(
+            fetch = { http.post(MUSICU_URL, buildMusicuSearchBody(keyword, p)) },
+            parse = { body -> parseMusicuSearch(body, PAGE_SIZE) },
+        )
+        if (!primary.data?.list.isNullOrEmpty()) return primary
+
+        val fallback = load({ http.get(buildSearchUrl(keyword, p)) }, ::parseSearch)
+        if (!fallback.data?.list.isNullOrEmpty()) return fallback
+        return primary.data?.let { primary } ?: fallback
+    }
+
+    private fun buildMusicuSearchBody(keyword: String, page: Int): String = buildJsonObject {
+        putJsonObject("comm") {
+            put("_channelid", "0")
+            put("_os_version", "6.2.9200-2")
+            put("ct", "19")
+            put("cv", "2151")
+            put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
+            put("patch", "118")
+            put("psrf_access_token_expiresAt", 0)
+            put("psrf_qqaccess_token", "")
+            put("psrf_qqopenid", "")
+            put("psrf_qqunionid", "")
+            put("tmeAppID", "qqmusic")
+            put("tmeLoginType", 0)
+            put("uin", "0")
+            put("wid", "7223299733393904640")
+        }
+        putJsonObject("music.search.SearchCgiService") {
+            put("module", "music.search.SearchCgiService")
+            put("method", "DoSearchForQQMusicDesktop")
+            putJsonObject("param") {
+                put("grp", 1)
+                put("num_per_page", PAGE_SIZE)
+                put("page_num", page)
+                put("query", keyword)
+                put("remoteplace", "txt.newclient.top")
+                put("search_type", 0)
+                put("searchid", newSearchId())
+            }
+        }
+    }.toString()
+
+    /** PC 端形状的 searchid：32 位大写 hex + 5 位补零随机数（服务端只要求形状一致）。 */
+    private fun newSearchId(): String {
+        val random = java.util.Random()
+        val alphabet = "0123456789ABCDEF"
+        val guid = buildString(32) {
+            repeat(32) { append(alphabet[random.nextInt(alphabet.length)]) }
+        }
+        return guid + String.format(java.util.Locale.US, "%05d", random.nextInt(100_000))
+    }
+
+    /**
+     * `musicu` 搜索结果：`music.search.SearchCgiService.data.body.song.list[]`；
+     * 也兼容 `req_1` 包装（lx 某些版本用它）。字段是嵌套结构，交给 [mapTrack] 统一映射。
+     */
+    private fun parseMusicuSearch(body: String, limit: Int): SearchPage? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.intOrNull("code") != 0) return null
+        val service = root.objectOrNull("music.search.SearchCgiService")
+            ?: root.objectOrNull("req_1")
+            ?: return null
+        if (service.intOrNull("code") != 0) return null
+        val data = service.objectOrNull("data") ?: return null
+        val song = data.objectOrNull("body")?.objectOrNull("song") ?: return null
+        val raw = song.arrayOrNull("list") ?: return null
+        val items = raw.mapNotNull { element -> (element as? JsonObject)?.let(::mapTrack) }
+        val total = data.objectOrNull("meta")?.intOrNull("sum") ?: items.size
+        return SearchPage(items, total, pageCount(total), limit)
     }
 
     private fun buildSearchUrl(keyword: String, page: Int): String =
