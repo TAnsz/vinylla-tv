@@ -8,6 +8,7 @@ import com.vinylla.tv.source.model.MusicUrlResult
 import com.vinylla.tv.source.model.PlayableMedia
 import com.vinylla.tv.source.model.SourceInfo
 import com.vinylla.tv.source.model.failureReason
+import com.vinylla.tv.source.model.rejectReason
 import com.vinylla.tv.source.model.toPlayableMedia
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.addJsonObject
@@ -163,7 +164,23 @@ class PlaybackResolver(
                     quality = attemptQuality,
                 ),
             )
-            result.toPlayableMedia()?.let { media -> return ProviderResult(data = media) }
+            result.toPlayableMedia()?.let { media ->
+                // 完整地址进日志：80 字符 preview 会把文件名砍掉，误看成「半截地址」。
+                Log.i(
+                    TAG,
+                    "取址成功：音源「${source.name}」quality=$attemptQuality " +
+                        "len=${media.url.length} url=${media.url.take(300)}",
+                )
+                return ProviderResult(data = media)
+            }
+            // 脚本自称成功但地址过不了校验：拒绝，绝不交给播放器，继续下一档/下一源。
+            result.rejectReason()?.let { reason ->
+                Log.w(
+                    "LxSource",
+                    "reject-url reason=$reason source=${source.name} quality=$attemptQuality " +
+                        "url=${result.url.take(300)}",
+                )
+            }
             if (firstError == null) firstError = result.toMetadataError()
         }
         return ProviderResult(data = null, error = firstError ?: MetadataError.NoResult)

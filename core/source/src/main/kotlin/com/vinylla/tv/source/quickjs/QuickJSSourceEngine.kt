@@ -507,16 +507,16 @@ class QuickJSSourceEngine : SourceEngine {
                 val quality = currentRequestQuality
                 Log.i(
                     "LxSource",
-                    "裸串兜底: quality=$quality 原文=${PlayableUrl.preview(url)} " +
-                        "归一=${PlayableUrl.preview(checked.url)}",
+                    // 打完整地址：80 字符 preview 曾把文件名砍掉，真机看起来像「以 / 结尾的半截地址」。
+                    "裸串兜底: quality=$quality len=${checked.url.length} url=${PlayableUrl.forLog(checked.url)}",
                 )
                 MusicUrlResult(code = 200, url = checked.url, quality = quality)
             }
             is PlayableUrl.Check.Invalid -> {
                 Log.w(
                     "LxSource",
-                    "裸串兜底非法: reason=${checked.reason} 原文=${PlayableUrl.preview(url)} " +
-                        "归一=${PlayableUrl.preview(PlayableUrl.normalize(url))}",
+                    // 统一拒绝日志格式，真机可直接 grep：reject-url reason=… url=…
+                    "reject-url reason=${checked.reason} source=bare url=${PlayableUrl.forLog(url)}",
                 )
                 MusicUrlResult(
                     code = -1,

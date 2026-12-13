@@ -50,6 +50,18 @@ fun MusicUrlResult.toPlayableMedia(): PlayableMedia? {
 }
 
 /**
+ * 只回答一个问题：**脚本自称成功（code=200/0）但地址不可用时，为什么不可用**。
+ *
+ * 给调用方打 `LxSource: reject-url reason=… url=…` 用（对象路径的 reject 日志落在
+ * `PlaybackResolver`，裸串路径落在 `QuickJSSourceEngine`）。失败码 / 合法地址一律返回 null，
+ * 不改变 [toPlayableMedia] 的成功判定，也不引入第二套规则。
+ */
+fun MusicUrlResult.rejectReason(): String? {
+    if (code != 200 && code != 0) return null
+    return (PlayableUrl.check(url) as? PlayableUrl.Check.Invalid)?.reason
+}
+
+/**
  * 失败原因的可读文本：code + 脚本原始 message，url 非空但不可用时附上地址片段，
  * 便于真机定位是「脚本拒绝」「地址空」「地址不是 http」中的哪一种。
  */

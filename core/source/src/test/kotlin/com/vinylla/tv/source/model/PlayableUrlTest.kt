@@ -147,4 +147,57 @@ class PlayableUrlTest {
         assertNull(MusicUrlResult(code = -1, url = validUrl, message = "boom").toPlayableMedia())
         assertFalse(MusicUrlResult(code = -1, url = validUrl).isPlayable())
     }
+
+    // ---- 真机 0.12.4「Malformed URL」复盘补的用例（见 PlayableUrl 注释） ----
+
+    @Test
+    fun `真机音质目录地址（30106 结尾）判非法且不交给播放器`() {
+        val dirOnly =
+            "https://car-er.kuwo.cn/3f67ebaa48817796cea6b63c17a016f5/6b1ead98/resource/30106/"
+        val checked = PlayableUrl.check(dirOnly)
+        assertTrue(checked is PlayableUrl.Check.Invalid)
+        assertTrue((checked as PlayableUrl.Check.Invalid).reason.contains("路径不完整"))
+
+        val bad = MusicUrlResult(code = 200, url = dirOnly, quality = "flac")
+        assertNull(bad.toPlayableMedia())
+        assertFalse(bad.isPlayable())
+        assertEquals("路径不完整（以 / 结尾）", bad.rejectReason())
+        assertTrue(bad.failureReason().contains("路径不完整"), bad.failureReason())
+    }
+
+    @Test
+    fun `音质目录缺文件名（不以斜杠结尾）也判非法`() {
+        val checked = PlayableUrl.check("https://car-er.kuwo.cn/aaa/bbb/resource/30106")
+        assertTrue(checked is PlayableUrl.Check.Invalid)
+        assertTrue((checked as PlayableUrl.Check.Invalid).reason.contains("音质目录"))
+    }
+
+    @Test
+    fun `控制字符判非法`() {
+        val checked = PlayableUrl.check("https://example.com/a\u0001b.mp3")
+        assertTrue(checked is PlayableUrl.Check.Invalid)
+        assertTrue((checked as PlayableUrl.Check.Invalid).reason.contains("控制字符"))
+    }
+
+    @Test
+    fun `缺主机名判非法`() {
+        assertTrue(PlayableUrl.check("https:///a.mp3") is PlayableUrl.Check.Invalid)
+        assertTrue(PlayableUrl.check("http://:8080/a.mp3") is PlayableUrl.Check.Invalid)
+    }
+
+    @Test
+    fun `rejectReason 只对自称成功却不可用的地址给原因`() {
+        assertNull(MusicUrlResult(code = -1, url = "\"$validUrl\"").rejectReason())
+        assertNull(MusicUrlResult(code = 200, url = validUrl).rejectReason())
+        assertNotNull(MusicUrlResult(code = 0, url = "ftp://example.com/a.mp3").rejectReason())
+    }
+
+    @Test
+    fun `forLog 不会静默截断长地址`() {
+        val long = "https://example.com/" + "a".repeat(400) + ".mp3"
+        val text = PlayableUrl.forLog(long)
+        assertTrue(text.contains("len="), text)
+        assertTrue(text.contains(".mp3"), text)
+        assertEquals("https://example.com/a.mp3", PlayableUrl.forLog("https://example.com/a.mp3"))
+    }
 }
