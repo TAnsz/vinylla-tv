@@ -495,7 +495,6 @@ private fun AppRoot() {
         launch(Dispatchers.IO) {
             val t0 = System.currentTimeMillis()
             val snap = cache.readHomeSnapshot(platform)
-            val tRead = System.currentTimeMillis()
             val playlists = snap?.toPlaylists()
             val featuredTracks = snap?.toFeaturedTracks().orEmpty()
             if (!playlists.isNullOrEmpty()) {
@@ -515,8 +514,9 @@ private fun AppRoot() {
             snapshotHit = !playlists.isNullOrEmpty()
             android.util.Log.i(
                 HomeWire.TAG,
-                "快照读取+解析 ${tRead - t0}ms 组装上屏 ${System.currentTimeMillis() - tRead}ms platform=${platform.id} " +
-                    "playlists=${playlists?.size ?: 0} ${if (playlists.isNullOrEmpty()) "无快照" else ""}",
+                "快照解析完成 ${System.currentTimeMillis() - t0}ms platform=${platform.id} " +
+                    "playlists=${playlists?.size ?: 0} 命中=$snapshotHit" +
+                    (if (snapshotHit) " → state 已置 Content（isLoading=false，骨架不应再显示）" else " → state=Loading（真空，骨架正确）"),
             )
         }
 

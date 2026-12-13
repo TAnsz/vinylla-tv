@@ -50,9 +50,12 @@ class LyricResolver private constructor(@Suppress("UNUSED_PARAMETER") context: C
         cache[key]?.let { return it }
 
         return try {
-            val lines = withContext(Dispatchers.IO) {
-                fetchAndParse(source, songmid, name, singer)
-            }
+            // 5 秒超时：超时按「无歌词」处理（emptyList），不让播放页歌词区一直转圈。
+            val lines = kotlinx.coroutines.withTimeoutOrNull(LYRIC_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    fetchAndParse(source, songmid, name, singer)
+                }
+            } ?: emptyList()
             if (lines.isNotEmpty()) cache[key] = lines
             lines
         } catch (e: CancellationException) {
@@ -85,6 +88,9 @@ class LyricResolver private constructor(@Suppress("UNUSED_PARAMETER") context: C
 
     companion object {
         private const val CACHE_LIMIT = 64
+
+        /** 歌词取数超时：超时按「无歌词」（emptyList）返回，播放页歌词区不留转圈。 */
+        const val LYRIC_TIMEOUT_MS = 5_000L
 
         @Volatile
         private var instance: LyricResolver? = null
