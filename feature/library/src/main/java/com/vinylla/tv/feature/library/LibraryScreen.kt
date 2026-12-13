@@ -363,7 +363,7 @@ private fun PlaylistDetailColumn(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = detail.playlist.name + if (detail.playlist.isFavorites) " ♥" else "",
+                    text = detail.playlist.name,
                     color = GlassTokens.Ink,
                     style = GlassTokens.TypeTitle,
                     maxLines = 1,
@@ -616,7 +616,8 @@ internal fun formatUpdatedAt(epochMs: Long): String {
     return SimpleDateFormat(pattern, Locale.getDefault()).format(date)
 }
 
-/** 不抢焦点层的点击（行内小按钮用，避免成为独立焦点目标打乱方向键链）。 */
+/** 行内小按钮的点击（♥/✕）。注意：clickable 节点本身仍是可聚焦目标，这里靠
+ *  行内图标尺寸小 + 外层行整行可点，方向键语义仍以整行为准；此写法不改变焦点能力。 */
 private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 
 

@@ -131,10 +131,7 @@ private fun ToplistListPage(
                 style = GlassTokens.TypeSection,
             )
             Text(
-                text = when (platformId) {
-                    "tx" -> "QQ音乐 · 热门榜单"
-                    else -> "酷我 · 热门榜单"
-                },
+                text = GlassTokens.platformLabel(platformId) + " · 热门榜单",
                 color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeCaption,
             )

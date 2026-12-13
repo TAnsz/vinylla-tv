@@ -16,12 +16,16 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.ArrowRightAlt
+import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SpaceBar
 
 /**
  * 图标封装层：内部引用官方 Material Icons（material-icons-extended，Apache 2.0），
@@ -50,4 +54,9 @@ object VinyllaIcons {
     val Search = Icons.Filled.Search
     val Settings = Icons.Filled.Settings
     val ErrorOutline = Icons.Rounded.ErrorOutline
+    // 界面二模块需要的 4 个（feature:search / feature:settings 调用点直连官方图标，统一从这里走）。
+    val QrCode2 = Icons.Rounded.QrCode2
+    val Backspace = Icons.Rounded.Backspace
+    val SpaceBar = Icons.Rounded.SpaceBar
+    val ChevronRight = Icons.Rounded.ChevronRight
 }

@@ -28,33 +28,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import coil.compose.AsyncImage
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassCover
 import com.vinylla.tv.designsystem.GlassMediaCard
-import com.vinylla.tv.designsystem.GlassPagerDots
-import com.vinylla.tv.designsystem.GlassSectionTitle
 import com.vinylla.tv.designsystem.GlassStateCard
-import com.vinylla.tv.designsystem.GlassSurface
-import com.vinylla.tv.designsystem.GlassTier
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassMediaCard
 import com.vinylla.tv.designsystem.VinyllaFilterChip
-import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.glassAccentOf
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaylistSummary
@@ -87,6 +77,8 @@ fun HomeScreen(
     val firstPlaylistFocus = remember { FocusRequester() }
     // 首页焦点入口 = 平台 chip 行第一颗；外层 entryFocus 仍接 chip 行（外部语义不变）。
     val firstChipFocus = entryFocus ?: remember { FocusRequester() }
+    // hero「播放全部」：稿里 hero 有这个主按钮（用户 12-14 拍板加回、不要收藏）。
+    val heroPlayAllFocus = remember { FocusRequester() }
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {
@@ -128,6 +120,8 @@ fun HomeScreen(
                             FeaturedHero(
                                 playlist = featured,
                                 onMoveDown = { runCatching { firstChipFocus.requestFocus() } },
+                                onPlayAll = { onOpenPlaylist(featured) },
+                                playAllFocus = heroPlayAllFocus,
                             )
                         }
                     }
@@ -219,15 +213,14 @@ private fun HomeSection(
             Text(
                 text = title,
                 color = GlassTokens.Ink,
-                // 规格 headline-sm 13sp → 区块标题下限 16sp。
-                style = GlassTokens.TypeTitle.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                // 规格 headline-sm 26px→13sp，TV 下限取区块档 TypeSection 16sp。
+                style = GlassTokens.TypeSection,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "向右浏览更多",
                 color = GlassTokens.InkMuted,
-                // 规格 label-lg 8sp → 元信息下限 11sp。
-                style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
+                style = GlassTokens.TypeCaption,
             )
         }
         content()
@@ -236,13 +229,17 @@ private fun HomeSection(
 
 /**
  * hero 主视觉（按 design-spec-from-html）：solid 卡片、圆角 6dp、内边距 16dp、
- * 左 112dp 正方形封面 + 右侧竖排（徽标 chip → 标题 20sp → 副标题 10sp）。
- * 按钮区按用户要求留空。整块纯展示不可聚焦。
+ * 左 112dp 正方形封面 + 右侧竖排（徽标 chip → 标题 → 副标题 → 播放全部）。
+ * 12-14 用户拍板：hero 加回「播放全部」主按钮、不放收藏；文案/徽标纯展示不可聚焦。
  */
 @Composable
 private fun FeaturedHero(
     playlist: PlaylistSummary,
     onMoveDown: () -> Unit,
+    /** 「播放全部」动作（走打开歌单语义，与整页点击一致）。 */
+    onPlayAll: () -> Unit,
+    /** 「播放全部」按钮焦点锚点：hero 区按 ↑ 回它，rail 按 → 进 hero 也落它。 */
+    playAllFocus: FocusRequester,
 ) {
     val accent = glassAccentOf(playlist.id)
 
@@ -275,31 +272,39 @@ private fun FeaturedHero(
                     .background(GlassTokens.SecondaryStart)
                     .padding(horizontal = GlassTokens.SpaceM, vertical = 2.dp),
             ) {
-                Text(
-                    text = "本周精选",
-                    color = Color(0xFF006A63),
-                    // 规格 label-md 7sp → TV 可读性下限 11sp。
-                    style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
+            Text(
+                text = "本周精选",
+                color = GlassTokens.OnPrimary,
+                style = GlassTokens.TypeCaption,
                 )
             }
             Text(
                 text = playlist.name,
                 color = GlassTokens.Ink,
-                // 规格 headline-lg 20sp → 按 TV 规则 hero 标题 24sp。
-                style = GlassTokens.TypeSection.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                // 规格 headline-lg 40px→20sp，TV 下限取 hero 档 TypeHero 24sp。
+                style = GlassTokens.TypeHero,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${playlist.author} · ${playlist.total} 首 · ${formatPlayCount(playlist.playCount)}次播放",
                 color = GlassTokens.InkMuted,
-                // 规格 body-lg 10sp → 下限 12sp。
-                style = GlassTokens.TypeBody.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                style = GlassTokens.TypeBody,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 按钮区留空（用户要求去掉播放/收藏按钮，保留行间距）。
-            Spacer(modifier = Modifier.height(6.dp))
+            // 按钮行：只留「播放全部」主按钮（用户 12-14 拍板：不要收藏）。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                GlassButton(
+                    label = "播放全部",
+                    kind = GlassButtonKind.Primary,
+                    focusRequester = playAllFocus,
+                    onClick = onPlayAll,
+                )
+            }
         }
     }
 }
@@ -360,5 +365,3 @@ internal fun formatPlayCount(num: Long): String = when {
     num >= 10_000 -> "${(num / 1_000) / 10.0}万"
     else -> num.toString()
 }
-
-

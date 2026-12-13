@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import android.util.Log
+import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassChip
@@ -127,9 +129,14 @@ fun PlayerScreen(
     val modeFocus = remember { FocusRequester() }
     val queueFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
+    // 顶部入口（设计稿）：「歌词」「队列」chip 的焦点锚点。
+    val lyricsChipFocus = remember { FocusRequester() }
+    val queueChipFocus = remember { FocusRequester() }
     val context0 = LocalContext.current
 
     var overlay by remember { mutableStateOf(PlayerOverlay.None) }
+    // 歌词面板显隐：顶部「歌词」chip 切换（设计稿可见入口；默认开）。
+    var lyricsVisible by remember { mutableStateOf(true) }
     val playerState by controller.state.collectAsState()
     val track = playerState.track
 
@@ -189,8 +196,38 @@ fun PlayerScreen(
                 }
                 .padding(GlassTokens.SafeMargin),
         ) {
+            // 顶部入口行（设计稿）：左「← 返回」胶囊，右「歌词/队列」chip。可聚焦、不挡播放键焦点链。
             Row(
-                modifier = Modifier.fillMaxSize().padding(bottom = PLAYER_DOCK_HEIGHT + GlassTokens.SpaceL),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassButton(
+                    label = "返回",
+                    kind = GlassButtonKind.Secondary,
+                    onClick = onBack,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                GlassButton(
+                    label = "歌词",
+                    kind = if (lyricsVisible) GlassButtonKind.Primary else GlassButtonKind.Secondary,
+                    focusRequester = lyricsChipFocus,
+                    onClick = { lyricsVisible = !lyricsVisible },
+                )
+                Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
+                GlassButton(
+                    label = "队列",
+                    kind = GlassButtonKind.Secondary,
+                    focusRequester = queueChipFocus,
+                    onClick = { overlay = PlayerOverlay.Queue },
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = PLAYER_DOCK_HEIGHT + GlassTokens.SpaceL),
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXl),
             ) {
                 // 左：封面 + 歌名 / 歌手 + 音质标签。
@@ -199,12 +236,34 @@ fun PlayerScreen(
                     modifier = Modifier.width(260.dp),
                     verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                 ) {
-                    GlassCover(
-                        url = track?.img,
-                        modifier = Modifier.size(180.dp),
-                        shape = RoundedCornerShape(GlassTokens.RadiusPanel),
-                        accent = glassAccentOf(track?.songmid ?: "empty"),
-                    )
+                    // 封面 + 右侧探出的黑胶唱片（设计稿）：唱片圆心在封面右缘附近，
+                    // 左半被封面盖住、右半露出。纯展示不可聚焦。
+                    Box(modifier = Modifier.width(236.dp)) {
+                        // 黑胶：直径 180dp，圆心比封面右缘靠右 28dp。
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(180.dp)
+                                .offset(x = 28.dp)
+                                .clip(CircleShape)
+                                .background(GlassTokens.Ink),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // 唱片中心标签：primary 小圆。
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(GlassTokens.PrimaryStart),
+                            )
+                        }
+                        GlassCover(
+                            url = track?.img,
+                            modifier = Modifier.size(180.dp),
+                            shape = RoundedCornerShape(GlassTokens.RadiusPanel),
+                            accent = glassAccentOf(track?.songmid ?: "empty"),
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -267,7 +326,7 @@ fun PlayerScreen(
                 // Buffering 态在播放中会持续出现，不能拿它当「转圈」盖住歌词区。
                 // 没有歌词时整个面板隐藏（用户要求：没歌词就直接隐藏，不留「暂无歌词」占位）。
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (lyricTexts.isNotEmpty()) {
+                    if (lyricsVisible && lyricTexts.isNotEmpty()) {
                         LyricsPanel(
                             lines = lyricTexts,
                             activeIndex = activeIndex,
@@ -872,4 +931,3 @@ private fun QualityOption(
         }
     }
 }
-

@@ -1019,20 +1019,12 @@ private fun TabsRoot(
                     style = GlassTokens.TypeTitle.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                // 搜索提示 chip：点击切到搜索页。
-                Box(
-                    modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill))
-                        .background(GlassTokens.SurfaceL2)
-                        .clickable { onTabSelected(TAB_SEARCH); pendingFocusContent = true }
-                        .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
-                ) {
-                    Text(
-                        text = "按搜索键查找音乐",
-                        color = GlassTokens.InkMuted,
-                        style = GlassTokens.TypeCaption,
-                    )
-                }
+                // 搜索提示 chip：点击切到搜索页（走 VinyllaFilterChip 组件口径，形状/描边/焦点一致）。
+                com.vinylla.tv.designsystem.VinyllaFilterChip(
+                    label = "按搜索键查找音乐",
+                    selected = false,
+                    onClick = { onTabSelected(TAB_SEARCH); pendingFocusContent = true },
+                )
                 // 状态 chip：播放中显示「正在播放」，否则「Hi-Fi 已连接」。
                 val playingNow = playerState.track != null && playerState.isPlaying
                 Box(

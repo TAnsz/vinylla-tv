@@ -142,4 +142,15 @@ object GlassTokens {
         letterSpacing = 0.3.sp,
         fontFeatureSettings = "tnum",
     )
+
+    // ---- 平台文案（全站唯一映射：所有页面的平台中文名都从这里取）----
+    /** 平台 id → 中文名（与音源契约一致；未知 id 回传原值兜底）。 */
+    fun platformLabel(id: String): String = when (id) {
+        "kw" -> "酷我"
+        "tx" -> "QQ音乐"
+        "kg" -> "酷狗"
+        "wy" -> "网易云"
+        "mg" -> "咪咕"
+        else -> id
+    }
 }
