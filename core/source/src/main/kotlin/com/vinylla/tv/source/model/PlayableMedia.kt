@@ -64,7 +64,8 @@ fun MusicUrlResult.failureReason(): String {
     return when (val checked = PlayableUrl.check(url)) {
         is PlayableUrl.Check.Valid -> "音源返回的地址不可播：${checked.url.take(60)}"
         is PlayableUrl.Check.Invalid ->
-            "音源返回的地址非法（${checked.reason}）：${PlayableUrl.preview(url)}"
+        "音源返回的地址非法（${checked.reason}）：原文=${PlayableUrl.preview(url)} " +
+            "→ 归一=${PlayableUrl.preview(PlayableUrl.normalize(url))}"
     }
 }
 
