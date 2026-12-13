@@ -208,10 +208,15 @@ fun SettingsScreen(
     val manageRowFocus = remember { FocusRequester() }
     // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
     val phoneImportButtonFocus = remember { FocusRequester() }
+    // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
+    val sourcePageAnchorFocus = remember { FocusRequester() }
     val entry = entryFocus ?: manageRowFocus
     val bannerFocus = remember { FocusRequester() }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
+    // 待确认删除的音源：非空 = 危险操作确认弹层打开。触发按钮的 requester 一起存下，取消后归还给它。
+    var pendingRemove by remember { mutableStateOf<SourceInfo?>(null) }
+    var pendingRemoveFocus by remember { mutableStateOf<FocusRequester?>(null) }
 
     DeviceScaleBox(modifier = modifier.fillMaxSize().background(GlassTokens.Canvas)) {
         if (showSourceManager) {
@@ -220,14 +225,16 @@ fun SettingsScreen(
                 onToggle = { info, enabled ->
                     scope.launch { sourceManager.setEnabled(info.id, enabled) }
                 },
-                onRemove = { info ->
-                    scope.launch { sourceManager.remove(info.id) }
+                onRemoveRequest = { info, triggerFocus ->
+                    pendingRemove = info
+                    pendingRemoveFocus = triggerFocus
                 },
                 onImportClick = {
                     importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
                 },
                 onPhoneImport = { openPhoneImport() },
                 phoneImportFocus = phoneImportButtonFocus,
+                importButtonFocus = sourcePageAnchorFocus,
                 onBack = { showSourceManager = false },
             )
         } else {
@@ -278,6 +285,24 @@ fun SettingsScreen(
                 errorText = serverError,
                 onDismiss = closePhoneImport,
                 restoreFocus = phoneImportButtonFocus,
+            )
+        }
+
+        // 删除音源：不可撤销，二次确认；默认焦点在「取消」。
+        pendingRemove?.let { info ->
+            ConfirmDialog(
+                title = "删除这个音源？",
+                body = "删除后该音源的脚本与配置会被移除，需要重新导入才能恢复。此操作不可撤销。",
+                confirmLabel = "删除",
+                confirmTone = ConfirmButtonTone.Danger,
+                onConfirm = {
+                    scope.launch { sourceManager.remove(info.id) }
+                    pendingRemove = null
+                },
+                onDismiss = { pendingRemove = null },
+                restoreFocus = pendingRemoveFocus,
+                // 确认后那一行连同触发按钮一起消失，焦点落音源页固定锚点。
+                confirmFocusAfter = sourcePageAnchorFocus,
             )
         }
     }
@@ -337,10 +362,16 @@ private fun SettingsGroupsPage(
     onBack: () -> Unit,
 ) {
     var cacheLimitPickerOpen by remember { mutableStateOf(false) }
+    // 两处清理动作的二次确认（稿：危险操作确认弹层的清淡版，主按钮走主色而非 error 色）。
+    var audioCacheConfirmOpen by remember { mutableStateOf(false) }
+    var addressCacheConfirmOpen by remember { mutableStateOf(false) }
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
     // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
     val cacheLimitRowFocus = remember { FocusRequester() }
     val checkUpdateFocus = remember { FocusRequester() }
+    // 清理 / 清空两行：确认弹层的焦点落点（取消与确认都回这一行）。
+    val audioCacheRowFocus = remember { FocusRequester() }
+    val addressCacheRowFocus = remember { FocusRequester() }
 
     Column(
         modifier = Modifier
@@ -351,7 +382,8 @@ private fun SettingsGroupsPage(
             .padding(bottom = GlassTokens.SafeMargin)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.Back &&
-                    !cacheLimitPickerOpen && !updateState.dialogVisible
+                    !cacheLimitPickerOpen && !updateState.dialogVisible &&
+                    !audioCacheConfirmOpen && !addressCacheConfirmOpen
                 ) {
                     onBack()
                     true
@@ -434,7 +466,8 @@ private fun SettingsGroupsPage(
                     title = "音频缓存",
                     meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
                     actionLabel = "清理",
-                    onClick = onClearAudioCache,
+                    focusRequester = audioCacheRowFocus,
+                    onClick = { audioCacheConfirmOpen = true },
                 )
                 SettingDivider()
                 SettingActionRow(
@@ -448,7 +481,8 @@ private fun SettingsGroupsPage(
                     title = "取址缓存",
                     meta = addressCacheSummary,
                     actionLabel = "清空",
-                    onClick = onClearAddressCache,
+                    focusRequester = addressCacheRowFocus,
+                    onClick = { addressCacheConfirmOpen = true },
                 )
             }
 
@@ -541,6 +575,37 @@ private fun SettingsGroupsPage(
                 }
             }
         }
+    }
+
+    // 清理动作的二次确认：主按钮走主色（可恢复的操作，不用危险色）。
+    if (audioCacheConfirmOpen) {
+        ConfirmDialog(
+            title = "清理音频缓存？",
+            body = "已缓存的音频会被清空，下次播放需要重新下载。",
+            confirmLabel = "清理",
+            confirmTone = ConfirmButtonTone.Primary,
+            onConfirm = {
+                onClearAudioCache()
+                audioCacheConfirmOpen = false
+            },
+            onDismiss = { audioCacheConfirmOpen = false },
+            restoreFocus = audioCacheRowFocus,
+        )
+    }
+
+    if (addressCacheConfirmOpen) {
+        ConfirmDialog(
+            title = "清空取址缓存？",
+            body = "清空后下次播放会重新获取播放地址，可能需要几秒。",
+            confirmLabel = "清空",
+            confirmTone = ConfirmButtonTone.Primary,
+            onConfirm = {
+                onClearAddressCache()
+                addressCacheConfirmOpen = false
+            },
+            onDismiss = { addressCacheConfirmOpen = false },
+            restoreFocus = addressCacheRowFocus,
+        )
     }
 }
 
@@ -921,16 +986,20 @@ private fun MessageBanner(
 /**
  * 音源管理二级页：整页滚动铺开每张音源卡（稿中无此页，沿用 lx 结构 + 本页 tokens）。
  * 每张卡是一个焦点目标，卡内自检 / 启用 / 删除三颗按钮各自可聚焦；返回键回设置主页。
+ * 「删除」不可撤销，经 [ConfirmDialog] 二次确认（默认焦点在取消），确认后才回调上层。
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
 private fun SourceManagerPage(
     sources: List<SourceInfo>,
     onToggle: (SourceInfo, Boolean) -> Unit,
-    onRemove: (SourceInfo) -> Unit,
+    /** 删除请求：带上触发按钮的 requester，确认弹层取消后焦点要回到它。 */
+    onRemoveRequest: (SourceInfo, FocusRequester) -> Unit,
     onImportClick: () -> Unit,
     onPhoneImport: () -> Unit,
     phoneImportFocus: FocusRequester,
+    /** 页面固定锚点：删掉一张卡后，焦点落这里而不是留在空处。 */
+    importButtonFocus: FocusRequester,
     onBack: () -> Unit,
 ) {
     Column(
@@ -962,6 +1031,7 @@ private fun SourceManagerPage(
                 label = "从本地导入脚本",
                 kind = GlassButtonKind.Primary,
                 onClick = onImportClick,
+                focusRequester = importButtonFocus,
             )
             GlassButton(
                 label = "手机导入",
@@ -989,7 +1059,7 @@ private fun SourceManagerPage(
                         info = info,
                         onToggle = { enabled -> onToggle(info, enabled) },
                         onCheck = { },
-                        onRemove = { onRemove(info) },
+                        onRemove = { triggerFocus -> onRemoveRequest(info, triggerFocus) },
                     )
                     SourceDivider()
                 }
@@ -1018,9 +1088,11 @@ private fun SourceRow(
     info: SourceInfo,
     onToggle: (Boolean) -> Unit,
     onCheck: () -> Unit,
-    onRemove: () -> Unit,
+    /** 删除按钮点击：把自己按钮的 requester 交给上层，供确认弹层取消后归还焦点。 */
+    onRemove: (FocusRequester) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val removeButtonFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
 
@@ -1110,7 +1182,11 @@ private fun SourceRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
                     GlassButton(label = "自检", onClick = onCheck)
                     GlassButton(label = if (info.enabled) "停用" else "启用", onClick = { onToggle(!info.enabled) })
-                    GlassButton(label = "删除", onClick = onRemove)
+                    GlassButton(
+                        label = "删除",
+                        onClick = { onRemove(removeButtonFocus) },
+                        focusRequester = removeButtonFocus,
+                    )
                 }
             }
         }
