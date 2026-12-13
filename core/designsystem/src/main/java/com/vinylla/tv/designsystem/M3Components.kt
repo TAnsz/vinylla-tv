@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -60,7 +61,7 @@ fun M3MediaCard(
     )
 }
 
-/** 16:9 横图卡片：歌单推荐用，左图右文。 */
+/** 16:9 横图卡片：tv-material3 Surface 实现，封面在上文字在下，同 shape 贯穿无方角。 */
 @Composable
 fun M3WideCard(
     title: String,
@@ -70,27 +71,32 @@ fun M3WideCard(
     subtitle: String? = null,
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> =
         GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
-    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
 
-    GlassSurface(
+    androidx.tv.material3.Surface(
+        onClick = onClick,
         modifier = modifier
             .width(200.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusScale(focused)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .clickable { onClick() }
-            .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
-        shape = shape,
-        focused = focused,
-        focusStyle = FocusStyle.BORDER,
-        contentPadding = 0.dp,
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
+            focusedContainerColor = GlassTokens.SurfaceL3,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Column {
             GlassCover(
@@ -105,7 +111,6 @@ fun M3WideCard(
             ) {
                 Text(
                     text = title,
-                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
                     style = GlassTokens.TypeCardTitle,
                     maxLines = 1,
                 )
@@ -132,54 +137,48 @@ fun M3NavItem(
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
-    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusPill)
 
-    Box(
+    androidx.tv.material3.Surface(
+        onClick = onClick,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .height(44.dp)
-            .focusScale(focused)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
-            .clip(shape)
-            .background(
-                when {
-                    focused -> GlassTokens.SurfaceL3
-                    selected -> GlassTokens.PrimaryStart
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                },
-            )
-            .clickable { onClick() }
-            .padding(horizontal = GlassTokens.SpaceL),
-        contentAlignment = Alignment.CenterStart,
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
+            focusedContainerColor = if (selected) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
+            focusedContentColor = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
         ) {
             // icon 位：小圆点标识（正式 icon 下轮补 Material Icons 依赖后换）。
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .clip(RoundedCornerShape(100)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
-                            RoundedCornerShape(100),
-                        ),
-                )
-            }
+                    .background(
+                        if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
+                        RoundedCornerShape(100),
+                    ),
+            )
             Text(
                 text = label,
-                color = if (selected && !focused) GlassTokens.OnPrimary else GlassTokens.Ink,
                 style = GlassTokens.TypeBodyLarge,
                 maxLines = 1,
             )

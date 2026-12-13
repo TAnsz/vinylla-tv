@@ -105,11 +105,16 @@ fun PlayerScreen(
     onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
     onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
     favoriteSongmids: Set<String> = emptySet(),
+    /** 当前播放模式（app 从 PlaybackModePrefs 读入并映射成 UiPlaybackMode）；UI 只显示与回调切换。 */
+    playbackMode: UiPlaybackMode = UiPlaybackMode.LIST_LOOP,
+    /** 切到下一种模式（列表循环→单曲循环→顺序→随机→列表循环）；纯回调不打断播放。 */
+    onCycleMode: () -> Unit = {},
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
     val qualityFocus = remember { FocusRequester() }
+    val modeFocus = remember { FocusRequester() }
     val queueFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val context0 = LocalContext.current
@@ -325,13 +330,32 @@ fun PlayerScreen(
                             label = "下一首",
                             focusRequester = nextFocus,
                             left = playPauseFocus,
-                            right = qualityFocus,
+                            right = modeFocus,
                             onClick = { controller.skipNext() },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceXl))
+                        // 播放模式：四态循环，当前模式 primary 着色。
                         Box(
                             modifier = Modifier.focusProperties {
                                 left = nextFocus
+                                right = qualityFocus
+                            },
+                        ) {
+                            GlassButton(
+                                label = playbackModeLabel(playbackMode),
+                                kind = if (playbackMode != UiPlaybackMode.LIST_LOOP) {
+                                    com.vinylla.tv.designsystem.GlassButtonKind.Primary
+                                } else {
+                                    com.vinylla.tv.designsystem.GlassButtonKind.Secondary
+                                },
+                                focusRequester = modeFocus,
+                                onClick = onCycleMode,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
+                        Box(
+                            modifier = Modifier.focusProperties {
+                                left = modeFocus
                                 right = queueFocus
                             },
                         ) {
@@ -408,6 +432,20 @@ private fun qualityLabel(type: String): String = when (type) {
     "320k" -> "320k"
     "128k" -> "标准"
     else -> type
+}
+
+/**
+ * 播放模式（feature 层同构枚举）：core:player 的 PlaybackMode（联调分支）合流前
+ * 先用本枚举渲染，app 层负责两套枚举的映射（总管批准的二选一方案，合流后可删）。
+ */
+enum class UiPlaybackMode { LIST_LOOP, SINGLE_LOOP, SEQUENTIAL, SHUFFLE }
+
+/** 播放模式的按钮标签：当前模式一眼可读（不用 icons-extended，文字即语义）。 */
+internal fun playbackModeLabel(mode: UiPlaybackMode): String = when (mode) {
+    UiPlaybackMode.LIST_LOOP -> "循环"
+    UiPlaybackMode.SINGLE_LOOP -> "单曲"
+    UiPlaybackMode.SEQUENTIAL -> "顺序"
+    UiPlaybackMode.SHUFFLE -> "随机"
 }
 
 /**
