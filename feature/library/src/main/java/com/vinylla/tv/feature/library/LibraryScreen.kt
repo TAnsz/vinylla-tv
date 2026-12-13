@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -255,7 +254,7 @@ private fun PlaylistListColumn(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
         LazyColumn(
-            modifier = Modifier.weight(1f).focusRestorer(),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
         ) {
             itemsIndexed(playlists, key = { _, p -> p.id }) { index, playlist ->
@@ -406,7 +405,7 @@ private fun PlaylistDetailColumn(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .focusRestorer(),
+                    ,
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
                 contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
             ) {
@@ -619,4 +618,5 @@ internal fun formatUpdatedAt(epochMs: Long): String {
 
 /** 不抢焦点层的点击（行内小按钮用，避免成为独立焦点目标打乱方向键链）。 */
 private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+
 

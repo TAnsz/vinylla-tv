@@ -27,7 +27,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -155,7 +154,7 @@ fun HomeScreen(
                             LazyRow(
                                 // focusRestorer：焦点离开这行时记住最后聚焦的卡片，
                                 // 再次进入时回到它。
-                                modifier = Modifier.focusRestorer(),
+                                modifier = Modifier,
                                 contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                             ) {
@@ -181,7 +180,7 @@ fun HomeScreen(
                         item(key = "tracks") {
                             HomeSection(title = "热门单曲") {
                                 LazyRow(
-                                    modifier = Modifier.focusRestorer(),
+                                    modifier = Modifier,
                                     contentPadding = PaddingValues(horizontal = GlassTokens.SafeMargin),
                                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                                 ) {
@@ -361,4 +360,5 @@ internal fun formatPlayCount(num: Long): String = when {
     num >= 10_000 -> "${(num / 1_000) / 10.0}万"
     else -> num.toString()
 }
+
 

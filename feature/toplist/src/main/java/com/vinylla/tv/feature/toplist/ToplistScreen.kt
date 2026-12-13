@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -169,7 +168,7 @@ private fun ToplistListPage(
                     // 设计稿：4×2 网格，卡片封面左上角 primary 圆形序号徽章，卡下两行文字。
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxSize().focusRestorer(),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                         contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
@@ -363,7 +362,7 @@ private fun ToplistDetailPage(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .focusRestorer(),
+                                ,
                             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
                             contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
                         ) {
@@ -422,4 +421,5 @@ private fun Modifier.onBackPress(onBack: () -> Unit): Modifier = this.then(
         }
     },
 )
+
 
