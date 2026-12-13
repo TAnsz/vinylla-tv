@@ -102,6 +102,9 @@ fun PlayerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     controller: PlayerController = PlayerController.get(LocalContext.current),
+    onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    favoriteSongmids: Set<String> = emptySet(),
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
@@ -366,6 +369,9 @@ fun PlayerScreen(
                         focusRequester = overlayFocus,
                         onDismiss = { closeOverlay(queueFocus) },
                         modifier = Modifier.fillMaxSize(),
+                        onAddFavorite = onAddFavorite,
+                        onAddToPlaylist = onAddToPlaylist,
+                        favoriteSongmids = favoriteSongmids,
                     )
                 }
             }
