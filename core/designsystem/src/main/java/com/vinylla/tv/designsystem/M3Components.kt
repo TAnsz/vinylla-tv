@@ -334,8 +334,10 @@ fun M3NowPlayingBar(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = GlassTokens.SpaceL),
+                // P0 热修：fillMaxSize 会让 Surface 在 Column 里吃掉整段可用高度（rail/内容被压成 0），
+                // 这里只 fillMaxWidth，高度由内容（28dp 封面）撑起。
+                .fillMaxWidth()
+                .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
