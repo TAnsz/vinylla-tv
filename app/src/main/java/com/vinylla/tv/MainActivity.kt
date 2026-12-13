@@ -101,9 +101,11 @@ import kotlinx.coroutines.Job
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 帧诊断打点：只在 debug 构建挂 JankStats，release 不装（省电与日志噪音）
+        // 帧诊断打点：只在 debug 构建挂 JankStats，release 不装（省电与日志噪音）。
+        // 必须 DecorView 建立后再装（0.12.3 在 onCreate 同步调用导致启动即崩），
+        // 且 Installer 内部全程 runCatching，诊断失败绝不影响主流程。
         if (BuildConfig.DEBUG) {
-            PerfWireInstaller.install(this)
+            window.decorView.post { PerfWireInstaller.install(this) }
         }
         // P6 打点：进程冷启动 → onCreate，装机后与「首屏上屏」对账（PerfWire 口径）。
         if (BuildConfig.DEBUG) {
@@ -135,10 +137,12 @@ class MainActivity : ComponentActivity() {
                 view.post {
                     runCatching { window.setBackgroundDrawable(null) }
                     // P6 打点：首帧上屏（decorView 首次 draw 完成 post 回调）。
-                    android.util.Log.i(
-                        "PerfWire",
-                        "firstFrame ${android.os.SystemClock.elapsedRealtime()}ms",
-                    )
+                    if (BuildConfig.DEBUG) {
+                        android.util.Log.i(
+                            "PerfWire",
+                            "firstFrame ${android.os.SystemClock.elapsedRealtime()}ms",
+                        )
+                    }
                 }
                 CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
                     Surface(modifier = Modifier.fillMaxSize()) {

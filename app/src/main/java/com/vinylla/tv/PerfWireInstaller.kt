@@ -24,23 +24,32 @@ object PerfWireInstaller {
     private val handlerRef = AtomicReference<Handler?>()
 
     fun install(activity: Activity) {
-        if (jankStats != null) return // 幂等：singleTask 只装一次
-        val window = activity.window
-        val stats = JankStats.createAndTrack(window) { frameInfo ->
-            val durNs = frameInfo.frameDurationUiNanos
-            PerfWire.recordFrame(durNs / 1_000_000.0)
-        }
-        // 统计侧用 PerfWire.JANK_THRESHOLD_MS（33ms）自行判定 janky，无需改启发式
-        jankStats = stats
-
-        val handler = Handler(Looper.getMainLooper())
-        handlerRef.set(handler)
-        handler.postDelayed(object : Runnable {
-            override fun run() {
-                PerfWire.flushLine()?.let { Log.i(TAG, it) }
-                handler.postDelayed(this, FLUSH_INTERVAL_MS)
+        // 硬要求：诊断代码绝不能影响主流程。任何异常只打一行日志后放弃。
+        runCatching {
+            if (jankStats != null) return // 幂等：singleTask 只装一次
+            // JankStats 要求 DecorView 已建立，必须在 setContentView 之后调用
+            // （调用方用 decorView.post 保证时机）。
+            val window = activity.window
+            val stats = JankStats.createAndTrack(window) { frameInfo ->
+                val durNs = frameInfo.frameDurationUiNanos
+                PerfWire.recordFrame(durNs / 1_000_000.0)
             }
-        }, FLUSH_INTERVAL_MS)
+            // 统计侧用 PerfWire.JANK_THRESHOLD_MS（33ms）自行判定 janky，无需改启发式
+            jankStats = stats
+
+            val handler = Handler(Looper.getMainLooper())
+            handlerRef.set(handler)
+            handler.postDelayed(object : Runnable {
+                override fun run() {
+                    PerfWire.flushLine()?.let { Log.i(TAG, it) }
+                    handler.postDelayed(this, FLUSH_INTERVAL_MS)
+                }
+            }, FLUSH_INTERVAL_MS)
+            Log.i(TAG, "installed")
+        }.onFailure {
+            Log.w(TAG, "install failed: ${it.message}")
+            jankStats = null
+        }
     }
 
     fun teardown() {
