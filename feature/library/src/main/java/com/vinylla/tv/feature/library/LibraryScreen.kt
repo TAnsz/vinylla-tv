@@ -246,19 +246,36 @@ private fun PlaylistListColumn(
                     onClick = { onSelect(playlist.id) },
                     leading = {
                         Text(
-                            text = if (playlist.isFavorites) "♥" else "♫",
+                            text = when {
+                                playlist.isFavorites -> "♥"
+                                playlist.isTemp -> "▶"
+                                else -> "♫"
+                            },
                             color = if (playlist.isFavorites) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
                             style = GlassTokens.TypeTitle,
                         )
                     },
                     trailing = {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(GlassTokens.PrimaryStart),
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
+                        ) {
+                            if (playlist.isTemp) {
+                                // 临时播放列表的「播放中」位标记。
+                                Text(
+                                    text = "播放中",
+                                    color = GlassTokens.PrimaryStart,
+                                    style = GlassTokens.TypeCaption,
+                                )
+                            }
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(GlassTokens.PrimaryStart),
+                                )
+                            }
                         }
                     },
                 )
@@ -312,8 +329,8 @@ private fun PlaylistDetailColumn(
                     style = GlassTokens.TypeCaption,
                 )
             }
-            // 重命名 / 删除 chip：收藏列表不显示。
-            if (!detail.playlist.isFavorites) {
+            // 重命名 / 删除 chip：收藏与临时播放列表不显示。
+            if (!detail.playlist.isFavorites && !detail.playlist.isTemp) {
                 GlassButton(label = "重命名", onClick = { onRename(detail.playlist) })
                 GlassButton(label = "删除", onClick = { onDelete(detail.playlist) })
             }

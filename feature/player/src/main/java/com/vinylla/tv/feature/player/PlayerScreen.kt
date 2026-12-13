@@ -105,10 +105,14 @@ fun PlayerScreen(
     onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
     onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
     favoriteSongmids: Set<String> = emptySet(),
-    /** 当前播放模式（app 从 PlaybackModePrefs 读入并映射成 UiPlaybackMode）；UI 只显示与回调切换。 */
-    playbackMode: UiPlaybackMode = UiPlaybackMode.LIST_LOOP,
+    /** 当前播放模式（app 从 PlaybackModePrefs 读入）；UI 只显示与回调切换。 */
+    playbackMode: com.vinylla.tv.player.PlaybackMode = com.vinylla.tv.player.PlaybackMode.LIST_LOOP,
     /** 切到下一种模式（列表循环→单曲循环→顺序→随机→列表循环）；纯回调不打断播放。 */
     onCycleMode: () -> Unit = {},
+    /** 当前曲是否已在收藏（app 从 LibraryStore.isFavorite 读入）。 */
+    isFavorite: Boolean = false,
+    /** 收藏切换（加入/移出收藏），app 层接线 LibraryStore.toggleFavorite。 */
+    onToggleFavorite: () -> Unit = {},
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
@@ -196,13 +200,42 @@ fun PlayerScreen(
                         accent = glassAccentOf(track?.songmid ?: "empty"),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
-                        Text(
-                            text = track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
-                            color = GlassTokens.Ink,
-                            style = GlassTokens.TypeHeadline,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                        ) {
+                            Text(
+                                text = track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
+                                color = GlassTokens.Ink,
+                                style = GlassTokens.TypeHeadline,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            // 收藏心形：实心 primary=已收藏，描边 muted=未收藏；app 层接线 LibraryStore。
+                            androidx.tv.material3.Surface(
+                                onClick = onToggleFavorite,
+                                shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(
+                                    androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill),
+                                ),
+                                colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+                                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    contentColor = GlassTokens.InkMuted,
+                                    focusedContainerColor = GlassTokens.SurfaceL3,
+                                    focusedContentColor = GlassTokens.Ink,
+                                ),
+                                scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(
+                                    focusedScale = GlassTokens.FocusScale,
+                                ),
+                            ) {
+                                Text(
+                                    text = if (isFavorite) "♥" else "♡",
+                                    color = if (isFavorite) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
+                                    style = GlassTokens.TypeHeadline,
+                                    modifier = Modifier.padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceXs),
+                                )
+                            }
+                        }
                         Text(
                             text = listOfNotNull(
                                 track?.singer?.takeIf { it.isNotBlank() },
@@ -343,7 +376,7 @@ fun PlayerScreen(
                         ) {
                             GlassButton(
                                 label = playbackModeLabel(playbackMode),
-                                kind = if (playbackMode != UiPlaybackMode.LIST_LOOP) {
+                                kind = if (playbackMode != com.vinylla.tv.player.PlaybackMode.LIST_LOOP) {
                                     com.vinylla.tv.designsystem.GlassButtonKind.Primary
                                 } else {
                                     com.vinylla.tv.designsystem.GlassButtonKind.Secondary
@@ -435,17 +468,16 @@ private fun qualityLabel(type: String): String = when (type) {
 }
 
 /**
- * 播放模式（feature 层同构枚举）：core:player 的 PlaybackMode（联调分支）合流前
- * 先用本枚举渲染，app 层负责两套枚举的映射（总管批准的二选一方案，合流后可删）。
+ * 播放模式：直接用 core:player 的 PlaybackMode（feature:player 本就依赖 core:player，
+ * 不再保留 feature 层同构枚举）。
  */
-enum class UiPlaybackMode { LIST_LOOP, SINGLE_LOOP, SEQUENTIAL, SHUFFLE }
 
 /** 播放模式的按钮标签：当前模式一眼可读（不用 icons-extended，文字即语义）。 */
-internal fun playbackModeLabel(mode: UiPlaybackMode): String = when (mode) {
-    UiPlaybackMode.LIST_LOOP -> "循环"
-    UiPlaybackMode.SINGLE_LOOP -> "单曲"
-    UiPlaybackMode.SEQUENTIAL -> "顺序"
-    UiPlaybackMode.SHUFFLE -> "随机"
+internal fun playbackModeLabel(mode: com.vinylla.tv.player.PlaybackMode): String = when (mode) {
+    com.vinylla.tv.player.PlaybackMode.LIST_LOOP -> "循环"
+    com.vinylla.tv.player.PlaybackMode.SINGLE_LOOP -> "单曲"
+    com.vinylla.tv.player.PlaybackMode.SEQUENTIAL -> "顺序"
+    com.vinylla.tv.player.PlaybackMode.SHUFFLE -> "随机"
 }
 
 /**
