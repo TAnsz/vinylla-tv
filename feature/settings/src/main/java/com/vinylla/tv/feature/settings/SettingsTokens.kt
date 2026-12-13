@@ -1,5 +1,6 @@
 package com.vinylla.tv.feature.settings
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,29 @@ import androidx.compose.ui.unit.sp
  * 设置页的说明文字**必须完整换行**（不许 maxLines=1 裁掉），行间距 12dp。
  */
 internal object SettingsTokens {
+    // ---- 色板（设计稿七色，按稿取色）----
+    /** 画布：偏白蓝。 */
+    val Canvas = Color(0xFFF9F9FF)
+    /** 分组卡片 / 弹层底色：浅蓝紫。 */
+    val CardSurface = Color(0xFFEEF0FF)
+    /** 组内行底色：白。 */
+    val RowSurface = Color(0xFFFFFFFF)
+    /** 焦点态底色。 */
+    val FocusedSurface = Color(0xFFDFE8FF)
+    /** 主色：焦点环、主按钮、选中 chip。 */
+    val Primary = Color(0xFF5B6BFF)
+    /** 次色。 */
+    val Secondary = Color(0xFF2ED3C6)
+    /** 主文字。 */
+    val Ink = Color(0xFF121C2D)
+    /** 次级文字（说明、元信息）。 */
+    val InkMuted = Color(0xFF5A6478)
+    /** 反白文字。 */
+    val OnPrimary = Color(0xFFFFFFFF)
+    /** 成功 / 失败状态色（沿用 designsystem 语义色）。 */
+    val Success = Color(0xFF21C08B)
+    val Danger = Color(0xFFF0506E)
+
     /** 四周安全边：24dp。 */
     val SafeMargin = 24.dp
     /** 卡片 / 行 / 弹层面板圆角：12dp（clip + 背景 + 波纹同一 shape）。 */
@@ -23,6 +47,9 @@ internal object SettingsTokens {
     val FocusRingWidth = 2.dp
     /** 焦点环外偏：2dp（画在元素边界外，父级留 4dp 槽位保证不被裁）。 */
     val FocusRingOffset = 2.dp
+
+    /** 焦点环槽位：外偏 + 描边 = 4dp。 */
+    val FocusSlot = FocusRingOffset + FocusRingWidth
     /** 同一分组内「主标题 + 说明」行之间：12dp。 */
     val RowSpacing = 12.dp
     /** 区块（分组卡片）之间：16dp。 */
@@ -80,3 +107,4 @@ internal fun notesParagraphs(text: String): List<String> {
 
 /** [notesParagraphs] 的逆操作：用于单测核对「切分后不丢字」。 */
 internal fun joinParagraphs(paragraphs: List<String>): String = paragraphs.joinToString("\n\n")
+

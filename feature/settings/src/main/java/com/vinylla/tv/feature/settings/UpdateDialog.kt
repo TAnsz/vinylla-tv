@@ -40,8 +40,7 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.GlassTokens
-
+import com.vinylla.tv.designsystem.focusIndicatorOuter
 /**
  * 更新弹层：居中面板，状态机随 [state] 变。
  *
@@ -74,21 +73,21 @@ fun UpdateDialog(
             modifier = modifier.width(640.dp),
             shape = RoundedCornerShape(SettingsTokens.Radius),
             colors = SurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
+                containerColor = SettingsTokens.CardSurface,
+                contentColor = SettingsTokens.Ink,
             ),
         ) {
             Column(
                 modifier = Modifier.padding(SettingsTokens.BlockGap),
                 verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
             ) {
-                Text(text = "软件更新", color = GlassTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
+                Text(text = "软件更新", color = SettingsTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
 
                 when {
                     state.checking -> {
                         Text(
                             text = "正在检查更新…",
-                            color = GlassTokens.InkMuted,
+                            color = SettingsTokens.InkMuted,
                             style = SettingsTokens.TypeMeta,
                         )
                         DialogButtonRow {
@@ -114,7 +113,7 @@ fun UpdateDialog(
                     state.downloading -> {
                         Text(
                             text = "正在下载新版本… ${state.progressPercent}%",
-                            color = GlassTokens.Ink,
+                            color = SettingsTokens.Ink,
                             style = SettingsTokens.TypeMeta,
                         )
                         DownloadProgress(percent = state.progressPercent)
@@ -126,13 +125,13 @@ fun UpdateDialog(
                     state.readyToInstall -> {
                         Text(
                             text = "下载完成，可以安装",
-                            color = GlassTokens.Ink,
+                            color = SettingsTokens.Ink,
                             style = SettingsTokens.TypeRowTitle,
                         )
                         // 安装引导：不承诺静默，遥控器用户自己确认。
                         Text(
                             text = "系统会弹出安装确认，用遥控器选择「安装」。",
-                            color = GlassTokens.InkMuted,
+                            color = SettingsTokens.InkMuted,
                             style = SettingsTokens.TypeMeta,
                         )
                         DialogButtonRow {
@@ -151,7 +150,7 @@ fun UpdateDialog(
                         Text(
                             text = "发现新版本 ${state.availableVersion}" +
                                 (state.sizeText?.let { " · $it" } ?: ""),
-                            color = GlassTokens.Ink,
+                            color = SettingsTokens.Ink,
                             style = SettingsTokens.TypeRowTitle,
                         )
                         NotesPanel(text = state.notes.orEmpty())
@@ -202,15 +201,15 @@ private fun NotesPanel(text: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SettingsTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+            .padding(SettingsTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 260.dp)
                 .clip(shape)
-                .background(GlassTokens.SurfaceL1)
+                .background(SettingsTokens.RowSurface)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .onPreviewKeyEvent { event ->
@@ -248,7 +247,7 @@ private fun NotesPanel(text: String) {
                 paragraphs.forEach { paragraph ->
                     Text(
                         text = paragraph,
-                        color = GlassTokens.InkMuted,
+                        color = SettingsTokens.InkMuted,
                         style = SettingsTokens.TypeMeta,
                     )
                 }
@@ -267,7 +266,7 @@ private fun DownloadProgress(percent: Int) {
             .fillMaxWidth()
             .height(6.dp)
             .clip(shape)
-            .background(GlassTokens.SurfaceL1),
+            .background(SettingsTokens.RowSurface),
     ) {
         Box(
             modifier = Modifier
@@ -276,7 +275,7 @@ private fun DownloadProgress(percent: Int) {
                 .clip(shape)
                 .background(
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(GlassTokens.PrimaryStart, GlassTokens.SecondaryStart),
+                        listOf(SettingsTokens.Primary, SettingsTokens.Secondary),
                     ),
                 ),
         )

@@ -71,8 +71,8 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.VinyllaFilterChip
+import com.vinylla.tv.designsystem.focusIndicatorOuter
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -199,7 +199,7 @@ fun SettingsScreen(
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
 
-    DeviceScaleBox(modifier = modifier) {
+    DeviceScaleBox(modifier = modifier.fillMaxSize().background(SettingsTokens.Canvas)) {
         if (showSourceManager) {
             SourceManagerPage(
                 sources = sources,
@@ -332,11 +332,11 @@ private fun SettingsGroupsPage(
                 }
             },
     ) {
-        Text(text = "设置", color = GlassTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
+        Text(text = "设置", color = SettingsTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
         Spacer(modifier = Modifier.height(SettingsTokens.RowSpacing))
         Text(
             text = "上下移动焦点，确定键执行操作；说明文字完整显示，不裁行。",
-            color = GlassTokens.InkMuted,
+            color = SettingsTokens.InkMuted,
             style = SettingsTokens.TypeMeta,
         )
         Spacer(modifier = Modifier.height(SettingsTokens.BlockGap))
@@ -346,7 +346,7 @@ private fun SettingsGroupsPage(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // 上下各留 4dp：首尾行的外偏焦点环不被滚动容器裁切。
-                .padding(vertical = SettingsTokens.FocusRingWidth),
+                .padding(vertical = SettingsTokens.FocusSlot),
             verticalArrangement = Arrangement.spacedBy(SettingsTokens.BlockGap),
         ) {
             if (bannerText != null) {
@@ -471,15 +471,15 @@ private fun SettingsGroupsPage(
                 modifier = Modifier.width(360.dp),
                 shape = RoundedCornerShape(SettingsTokens.Radius),
                 colors = androidx.tv.material3.SurfaceDefaults.colors(
-                    containerColor = GlassTokens.SurfaceL2,
-                    contentColor = GlassTokens.Ink,
+                    containerColor = SettingsTokens.CardSurface,
+                    contentColor = SettingsTokens.Ink,
                 ),
             ) {
                 Column(
                     modifier = Modifier.padding(SettingsTokens.BlockGap),
                     verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
                 ) {
-                    Text(text = "缓存上限", color = GlassTokens.Ink, style = SettingsTokens.TypeSection)
+                    Text(text = "缓存上限", color = SettingsTokens.Ink, style = SettingsTokens.TypeSection)
                     cacheLimitOptions.forEach { option ->
                         VinyllaFilterChip(
                             label = option.label,
@@ -507,15 +507,15 @@ private fun SettingsCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(SettingsTokens.Radius),
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = GlassTokens.SurfaceL2,
-            contentColor = GlassTokens.Ink,
+            containerColor = SettingsTokens.CardSurface,
+            contentColor = SettingsTokens.Ink,
         ),
     ) {
         Column(
             modifier = Modifier.padding(SettingsTokens.CardPadding),
             verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
         ) {
-            Text(text = title, color = GlassTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
+            Text(text = title, color = SettingsTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
             content()
         }
     }
@@ -546,8 +546,8 @@ private fun SettingsRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SettingsTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+            .padding(SettingsTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape),
     ) {
         Surface(
             onClick = onClick,
@@ -563,16 +563,18 @@ private fun SettingsRow(
                 },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL1,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
-                disabledContainerColor = GlassTokens.SurfaceL1,
-                disabledContentColor = GlassTokens.InkMuted,
+                containerColor = SettingsTokens.RowSurface,
+                contentColor = SettingsTokens.Ink,
+                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContentColor = SettingsTokens.Ink,
+                disabledContainerColor = SettingsTokens.RowSurface,
+                disabledContentColor = SettingsTokens.InkMuted,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
-            Row(
+            // 标题行（标题 + 右侧控件/箭头与标题基线对齐），说明另起一行铺满整行宽度：
+            // 这样长说明能完整换行，右侧控件也不会因为说明变两行而被挤到中间。
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = SettingsTokens.RowMinHeight)
@@ -580,31 +582,35 @@ private fun SettingsRow(
                         horizontal = SettingsTokens.RowSpacing,
                         vertical = SettingsTokens.RowPaddingVertical,
                     ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.TitleMetaGap),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
+                ) {
                     Text(
                         text = title,
-                        color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                        color = if (focused) SettingsTokens.Primary else SettingsTokens.Ink,
                         style = SettingsTokens.TypeRowTitle,
+                        modifier = Modifier.weight(1f),
                     )
-                    if (desc != null) {
-                        Spacer(modifier = Modifier.height(SettingsTokens.TitleMetaGap))
-                        Text(
-                            text = desc,
-                            color = GlassTokens.InkMuted,
-                            style = SettingsTokens.TypeMeta,
-                        )
-                    }
+                    ActionLabel(text = actionLabel, focused = focused, enabled = enabled)
+                    // 图标本体 24dp，行内垂直居中（图标偏上/偏左的老问题在这里定死）。
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (enabled) SettingsTokens.InkMuted else SettingsTokens.InkMuted.copy(alpha = 0.4f),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
-                ActionLabel(text = actionLabel, focused = focused, enabled = enabled)
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = if (enabled) GlassTokens.InkMuted else GlassTokens.StrokeColor,
-                    modifier = Modifier.size(20.dp),
-                )
+                if (desc != null) {
+                    Text(
+                        text = desc,
+                        color = SettingsTokens.InkMuted,
+                        style = SettingsTokens.TypeMeta,
+                    )
+                }
             }
         }
     }
@@ -617,16 +623,16 @@ private fun ActionLabel(text: String, focused: Boolean, enabled: Boolean) {
         modifier = Modifier
             .defaultMinSize(minHeight = 36.dp)
             .clip(RoundedCornerShape(SettingsTokens.Radius))
-            .background(if (focused && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3)
+            .background(if (focused && enabled) SettingsTokens.Primary else SettingsTokens.FocusedSurface)
             .padding(horizontal = SettingsTokens.RowSpacing, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = when {
-                !enabled -> GlassTokens.InkMuted
-                focused -> GlassTokens.OnPrimary
-                else -> GlassTokens.PrimaryStart
+                !enabled -> SettingsTokens.InkMuted
+                focused -> SettingsTokens.OnPrimary
+                else -> SettingsTokens.Primary
             },
             style = SettingsTokens.TypeMeta,
             maxLines = 1,
@@ -648,7 +654,7 @@ private fun ChipRow(
         horizontalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
     ) {
         if (leading != null) {
-            Text(text = leading, color = GlassTokens.Ink, style = SettingsTokens.TypeRowTitle, maxLines = 1)
+            Text(text = leading, color = SettingsTokens.Ink, style = SettingsTokens.TypeRowTitle, maxLines = 1)
         }
         options.forEach { option ->
             VinyllaFilterChip(
@@ -666,7 +672,7 @@ private data class PlatformChip(val id: String, val label: String)
 /** 说明行小字：14sp，完整换行。 */
 @Composable
 private fun SettingsHint(text: String) {
-    Text(text = text, color = GlassTokens.InkMuted, style = SettingsTokens.TypeMeta)
+    Text(text = text, color = SettingsTokens.InkMuted, style = SettingsTokens.TypeMeta)
 }
 
 /**
@@ -695,8 +701,8 @@ private fun MessageBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SettingsTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+            .padding(SettingsTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape),
     ) {
         Surface(
             onClick = onDismiss,
@@ -730,10 +736,10 @@ private fun MessageBanner(
                 .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (isError) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
+                containerColor = if (isError) SettingsTokens.FocusedSurface else SettingsTokens.RowSurface,
+                contentColor = SettingsTokens.Ink,
+                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContentColor = SettingsTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
@@ -745,13 +751,13 @@ private fun MessageBanner(
             ) {
                 Text(
                     text = if (isError) "导入失败" else "提示",
-                    color = GlassTokens.Ink,
+                    color = SettingsTokens.Ink,
                     style = SettingsTokens.TypeRowTitle,
                     maxLines = 1,
                 )
                 Text(
                     text = text,
-                    color = GlassTokens.InkMuted,
+                    color = SettingsTokens.InkMuted,
                     style = SettingsTokens.TypeMeta,
                     modifier = Modifier
                         .heightIn(max = 120.dp)
@@ -759,7 +765,7 @@ private fun MessageBanner(
                 )
                 Text(
                     text = "确定键 · 知道了",
-                    color = GlassTokens.InkMuted,
+                    color = SettingsTokens.InkMuted,
                     style = SettingsTokens.TypeMeta,
                     maxLines = 1,
                 )
@@ -797,12 +803,12 @@ private fun SourceManagerPage(
                 }
             },
     ) {
-        Text(text = "音源管理", color = GlassTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
+        Text(text = "音源管理", color = SettingsTokens.Ink, style = SettingsTokens.TypePageTitle, maxLines = 1)
         Spacer(modifier = Modifier.height(SettingsTokens.RowSpacing))
         Text(
             text = "已导入 ${sources.size} 个 · 启用 ${sources.count { it.enabled }} 个；" +
                 "每张卡可聚焦，卡内按钮左右移动，返回键回设置。",
-            color = GlassTokens.InkMuted,
+            color = SettingsTokens.InkMuted,
             style = SettingsTokens.TypeMeta,
         )
         Spacer(modifier = Modifier.height(SettingsTokens.BlockGap))
@@ -826,7 +832,7 @@ private fun SourceManagerPage(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = SettingsTokens.FocusRingWidth),
+                    .padding(vertical = SettingsTokens.FocusSlot),
                 verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
             ) {
                 sources.forEach { info ->
@@ -864,8 +870,8 @@ private fun SourceRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SettingsTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+            .padding(SettingsTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape),
     ) {
         Surface(
             onClick = { onToggle(!info.enabled) },
@@ -879,10 +885,10 @@ private fun SourceRow(
                 },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
+                containerColor = SettingsTokens.CardSurface,
+                contentColor = SettingsTokens.Ink,
+                focusedContainerColor = SettingsTokens.FocusedSurface,
+                focusedContentColor = SettingsTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
@@ -896,19 +902,19 @@ private fun SourceRow(
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = info.name,
-                            color = GlassTokens.Ink,
+                            color = SettingsTokens.Ink,
                             style = SettingsTokens.TypeRowTitle,
                         )
                         Spacer(modifier = Modifier.height(SettingsTokens.TitleMetaGap))
                         Text(
                             text = "v${info.version} · ${info.author}",
-                            color = GlassTokens.InkMuted,
+                            color = SettingsTokens.InkMuted,
                             style = SettingsTokens.TypeMeta,
                         )
                     }
                     Text(
                         text = if (info.enabled) "已启用" else "已停用",
-                        color = if (info.enabled) GlassTokens.Success else GlassTokens.InkMuted,
+                        color = if (info.enabled) SettingsTokens.Success else SettingsTokens.InkMuted,
                         style = SettingsTokens.TypeMeta,
                         maxLines = 1,
                     )
@@ -917,7 +923,7 @@ private fun SourceRow(
                 if (info.registeredSources.isNotEmpty()) {
                     Text(
                         text = "平台：${info.registeredSources.joinToString(" / ")}",
-                        color = GlassTokens.InkMuted,
+                        color = SettingsTokens.InkMuted,
                         style = SettingsTokens.TypeMeta,
                     )
                 }
@@ -929,7 +935,7 @@ private fun SourceRow(
                         } else {
                             "自检：失败\n${result.errorMessage ?: "未知错误"}"
                         },
-                        color = if (result.ok) GlassTokens.Success else GlassTokens.Danger,
+                        color = if (result.ok) SettingsTokens.Success else SettingsTokens.Danger,
                         style = SettingsTokens.TypeMeta,
                         modifier = Modifier
                             .heightIn(max = 120.dp)
@@ -992,15 +998,15 @@ private fun PhoneImportOverlay(
                 .semantics { contentDescription = "手机导入音源弹层，按返回键关闭" },
             shape = shape,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
+                containerColor = SettingsTokens.CardSurface,
+                contentColor = SettingsTokens.Ink,
             ),
         ) {
             Column(
                 modifier = Modifier.padding(SettingsTokens.BlockGap),
                 verticalArrangement = Arrangement.spacedBy(SettingsTokens.RowSpacing),
             ) {
-                Text(text = "手机导入音源", style = SettingsTokens.TypeSection, color = GlassTokens.Ink)
+                Text(text = "手机导入音源", style = SettingsTokens.TypeSection, color = SettingsTokens.Ink)
                 if (info != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(SettingsTokens.BlockGap)) {
                         Image(
@@ -1012,13 +1018,13 @@ private fun PhoneImportOverlay(
                             Text(
                                 text = "手机连同一 Wi-Fi，扫码或输入网址：",
                                 style = SettingsTokens.TypeMeta,
-                                color = GlassTokens.Ink,
+                                color = SettingsTokens.Ink,
                             )
-                            Text(text = info.url, style = SettingsTokens.TypeMeta, color = GlassTokens.InkMuted)
+                            Text(text = info.url, style = SettingsTokens.TypeMeta, color = SettingsTokens.InkMuted)
                             Text(
                                 text = "上传成功后本弹层自动关闭。按返回键关闭并停止服务。",
                                 style = SettingsTokens.TypeMeta,
-                                color = GlassTokens.InkMuted,
+                                color = SettingsTokens.InkMuted,
                             )
                         }
                     }
@@ -1026,7 +1032,7 @@ private fun PhoneImportOverlay(
                     Text(
                         text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
                         style = SettingsTokens.TypeMeta,
-                        color = GlassTokens.Ink,
+                        color = SettingsTokens.Ink,
                     )
                 }
             }
@@ -1058,3 +1064,4 @@ private val QUALITY_OPTIONS = listOf(
     "320k" to "320k",
     "128k" to "128k",
 )
+
