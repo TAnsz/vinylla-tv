@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 // 焦点跟随：列表是 Column+verticalScroll，焦点移动不会自动滚，需手动 bringIntoView。
@@ -49,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.tv.material3.Text
 import androidx.compose.foundation.Image
 import android.graphics.Bitmap
@@ -62,6 +65,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassListPlaceholder
+import com.vinylla.tv.designsystem.GlassOverlay
+import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassSectionHeader
 import com.vinylla.tv.designsystem.GlassSurface
 import com.vinylla.tv.designsystem.GlassTokens
@@ -97,6 +102,19 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
+    quality: String = "auto",
+    onQualityChange: (String) -> Unit = {},
+    addressCacheSummary: String = "30 分钟 · 只缓存成功",
+    onClearAddressCache: () -> Unit = {},
+    audioCacheSizeText: String = "0 MB",
+    cacheLimitOptions: List<CacheLimitOption> = DEFAULT_CACHE_LIMITS,
+    cacheLimitBytes: Long = DEFAULT_CACHE_LIMIT_BYTES,
+    onCacheLimitChange: (Long) -> Unit = {},
+    onClearAudioCache: () -> Unit = {},
+    appVersionName: String = "",
+    appVersionCode: Long = 0,
+    availablePlatformCount: Int = 5,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -172,108 +190,53 @@ fun SettingsScreen(
 
     val firstFocus = remember { FocusRequester() }
     val bannerFocus = remember { FocusRequester() }
+    // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
+    var showSourceManager by remember { mutableStateOf(false) }
     // 入口焦点：外层（Tab 行 Down 键）传入的 entryFocus 优先，否则用页内兜底。
     val entry = entryFocus ?: firstFocus
 
     DeviceScaleBox(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(GlassTokens.SafeMargin)
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
-                        onBack()
-                        true
-                    } else {
-                        false
-                    }
+        if (showSourceManager) {
+            // 二级页：音源管理，整页滚动铺开，不折叠。
+            SourceManagerPage(
+                sources = sources,
+                entryFocus = entry,
+                onToggle = { info, enabled ->
+                    scope.launch { sourceManager.setEnabled(info.id, enabled) }
                 },
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-        ) {
-        GlassSectionHeader(
-            title = "设置 · 音源管理",
-            subtitle = "上下移动焦点，左右切换启用，确定键执行操作",
-        )
-
-        bannerText?.let { text ->
-            MessageBanner(
-                text = text,
-                isError = bannerIsError,
-                focusRequester = bannerFocus,
-                focused = bannerFocused,
-                onFocusChanged = { bannerFocused = it },
-                onDismiss = dismissBanner,
-            )
-        }
-
-        if (sources.isEmpty()) {
-            // 占位不能吃满整屏：GlassListPlaceholder 默认 fillMaxSize()，在 Column 里会把
-            // 下面的导入按钮行挤出屏幕。这里只给一个固定高度，按钮始终留在可见区内。
-            GlassListPlaceholder(
-                text = "还没有已安装的音源，按下方按钮添加",
-                modifier = Modifier.fillMaxWidth().height(120.dp),
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-            ) {
-                sources.forEachIndexed { index, info ->
-                    SourceRow(
-                        index = index,
-                        info = info,
-                        focusRequester = if (index == 0) entry else null,
-                        onToggle = { enabled ->
-                            scope.launch { sourceManager.setEnabled(info.id, enabled) }
-                        },
-                        onCheck = {
-                            // check() 是挂起函数，结果写回 SourceInfo.checkResult，行内直接展示原文。
-                            scope.launch { sourceManager.check(info.id) }
-                        },
-                        onRemove = {
-                            scope.launch { sourceManager.remove(info.id) }
-                        },
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // 音乐平台分组：单选。切换后首页、歌单、排行榜按所选平台取数。
-        GlassSectionHeader(
-            title = "音乐平台",
-            subtitle = "切换后首页、歌单、排行榜按所选平台取数",
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-            VinyllaFilterChip(
-                label = "酷我",
-                selected = platformId == "kw",
-                onClick = { onPlatformChange("kw") },
-            )
-            VinyllaFilterChip(
-                label = "QQ音乐",
-                selected = platformId == "tx",
-                onClick = { onPlatformChange("tx") },
-            )
-            VinyllaFilterChip(label = "酷狗", selected = false, enabled = false, badge = "即将支持", onClick = {})
-            VinyllaFilterChip(label = "网易云", selected = false, enabled = false, badge = "即将支持", onClick = {})
-            VinyllaFilterChip(label = "咪咕", selected = false, enabled = false, badge = "即将支持", onClick = {})
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-            ImportButton(
-                focusRequester = if (sources.isEmpty()) entry else null,
-                onClick = {
+                onRemove = { info ->
+                    scope.launch { sourceManager.remove(info.id) }
+                },
+                onImportClick = {
                     importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
                 },
-                enabled = !importing,
+                onPhoneImport = { openPhoneImport() },
+                onBack = { showSourceManager = false },
             )
-            GlassActionButton(text = "手机导入", onClick = { openPhoneImport() })
+        } else {
+            SettingsGroupsPage(
+                platformId = platformId,
+                onPlatformChange = onPlatformChange,
+                sourceCount = sources.size,
+                enabledSourceCount = sources.count { it.enabled },
+                quality = quality,
+                onQualityChange = onQualityChange,
+                addressCacheSummary = addressCacheSummary,
+                onClearAddressCache = onClearAddressCache,
+                audioCacheSizeText = audioCacheSizeText,
+                cacheLimitOptions = cacheLimitOptions,
+                cacheLimitBytes = cacheLimitBytes,
+                onCacheLimitChange = onCacheLimitChange,
+                onClearAudioCache = onClearAudioCache,
+                onOpenLibrary = onOpenLibrary,
+                appVersionName = appVersionName,
+                appVersionCode = appVersionCode,
+                availablePlatformCount = availablePlatformCount,
+                onManageSources = { showSourceManager = true },
+                entry = entry,
+                onBack = onBack,
+            )
         }
-    }
 
     if (phoneImportOpen) {
         val serverInfo = (serverState as? ImportServerState.Running)?.info
@@ -286,10 +249,6 @@ fun SettingsScreen(
     // 请求焦点做异常兜底（composable 尚未上屏时 requestFocus 会抛）。
     LaunchedEffect(Unit) {
         runCatching { entry.requestFocus() }
-    }
-    LaunchedEffect(bannerText, bannerIsError) {
-        // 出现失败原因时把焦点交给横幅，保证遥控器用户第一时间可读到并可确认。
-        if (bannerIsError) runCatching { bannerFocus.requestFocus() }
     }
 }
 
@@ -631,4 +590,301 @@ private fun PhoneImportOverlay(
             }
         }
     }
+}
+
+// ===== 12-13 设置页重排（lx 结构）：分组卡片 + 音源管理二级页 =====
+
+/** 缓存上限选项：label 用于显示，bytes 为字节数（0 = 不限）。 */
+data class CacheLimitOption(val label: String, val bytes: Long)
+
+/** 缓存上限候选：与 AudioCache.availableLimits 对齐（app 层会传真值）。 */
+val DEFAULT_CACHE_LIMITS = listOf(
+    CacheLimitOption("300 MB", 300L * 1024 * 1024),
+    CacheLimitOption("1 GB", 1024L * 1024 * 1024),
+    CacheLimitOption("2 GB", 2L * 1024 * 1024 * 1024),
+    CacheLimitOption("5 GB", 5L * 1024 * 1024 * 1024),
+    CacheLimitOption("不限", 0L),
+)
+
+/** 默认缓存上限：1 GB（与 AudioCache.DEFAULT_LIMIT_BYTES 对齐）。 */
+const val DEFAULT_CACHE_LIMIT_BYTES: Long = 1024L * 1024 * 1024
+
+/** 音质档位选项。 */
+private val QUALITY_OPTIONS = listOf(
+    "auto" to "自动",
+    "flac" to "FLAC",
+    "320k" to "320k",
+    "128k" to "128k",
+)
+
+/**
+ * 设置主页：lx 结构的分组卡片，整页纵向滚动。
+ * 所有值从参数进，写操作只回调，本组件不读存储。
+ */
+@Composable
+@OptIn(ExperimentalComposeUiApi::class)
+private fun SettingsGroupsPage(
+    platformId: String,
+    onPlatformChange: (String) -> Unit,
+    sourceCount: Int,
+    enabledSourceCount: Int,
+    quality: String,
+    onQualityChange: (String) -> Unit,
+    addressCacheSummary: String,
+    onClearAddressCache: () -> Unit,
+    audioCacheSizeText: String,
+    cacheLimitOptions: List<CacheLimitOption>,
+    cacheLimitBytes: Long,
+    onCacheLimitChange: (Long) -> Unit,
+    onClearAudioCache: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    appVersionName: String,
+    appVersionCode: Long,
+    availablePlatformCount: Int,
+    onManageSources: () -> Unit,
+    entry: FocusRequester,
+    onBack: () -> Unit,
+) {
+    var cacheLimitPickerOpen by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(GlassTokens.SafeMargin)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                    onBack()
+                    true
+                } else {
+                    false
+                }
+            },
+    ) {
+        GlassSectionHeader(
+            title = "设置",
+            subtitle = "上下移动焦点，确定键执行操作",
+        )
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+        ) {
+            // 音乐平台：五平台 chips 单选（kg/wy/mg 已全部可用）。
+            SettingsCard(title = "音乐平台") {
+                Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                    VinyllaFilterChip("酷我", platformId == "kw", onClick = { onPlatformChange("kw") })
+                    VinyllaFilterChip("QQ音乐", platformId == "tx", onClick = { onPlatformChange("tx") })
+                    VinyllaFilterChip("酷狗", platformId == "kg", onClick = { onPlatformChange("kg") })
+                    VinyllaFilterChip("网易云", platformId == "wy", onClick = { onPlatformChange("wy") })
+                    VinyllaFilterChip("咪咕", platformId == "mg", onClick = { onPlatformChange("mg") })
+                }
+                SettingsHint("切换后首页、歌单、排行榜按所选平台取数")
+            }
+
+            // 音源管理：总览行 + 管理按钮（详情在二级页整页铺开）。
+            SettingsCard(title = "音源管理") {
+                SettingsActionRow(
+                    text = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
+                    actionLabel = "管理",
+                    focusRequester = entry,
+                    onClick = onManageSources,
+                )
+            }
+
+            // 音质与缓存：音质单选 + 音频缓存 + 取址缓存。
+            SettingsCard(title = "音质与缓存") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = "音质", color = GlassTokens.Ink, style = GlassTokens.TypeBodyLarge)
+                    QUALITY_OPTIONS.forEach { (value, label) ->
+                        VinyllaFilterChip(
+                            label = label,
+                            selected = quality == value,
+                            onClick = { onQualityChange(value) },
+                        )
+                    }
+                }
+                SettingsActionRow(
+                    text = "音频缓存：已用 $audioCacheSizeText · 上限 ${
+                        cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
+                    }",
+                    actionLabel = "缓存上限",
+                    focusRequester = null,
+                    onClick = { cacheLimitPickerOpen = true },
+                )
+                SettingsActionRow(
+                    text = "清理音频缓存（播放过的文件不再重新联网）",
+                    actionLabel = "清理音频缓存",
+                    focusRequester = null,
+                    onClick = onClearAudioCache,
+                )
+                SettingsActionRow(
+                    text = "取址缓存：$addressCacheSummary",
+                    actionLabel = "清空取址缓存",
+                    focusRequester = null,
+                    onClick = onClearAddressCache,
+                )
+            }
+
+            // 播放列表与收藏：入口行。
+            SettingsCard(title = "播放列表与收藏") {
+                SettingsActionRow(
+                    text = "我的收藏与自建播放列表",
+                    actionLabel = "打开",
+                    focusRequester = null,
+                    onClick = onOpenLibrary,
+                )
+            }
+
+            // 关于。
+            SettingsCard(title = "关于") {
+                SettingsHint("版本 $appVersionName（$appVersionCode） · 已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
+            }
+        }
+    }
+
+    if (cacheLimitPickerOpen) {
+        val pickerFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { pickerFocus.requestFocus() } }
+        GlassOverlay(visible = true, onDismiss = { cacheLimitPickerOpen = false }) {
+            Column(
+                modifier = Modifier
+                    .width(320.dp)
+                    .background(
+                        color = GlassTokens.SurfaceL2,
+                        shape = RoundedCornerShape(GlassTokens.RadiusPanel),
+                    )
+                    .padding(GlassTokens.SpaceXl),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                Text(text = "缓存上限", color = GlassTokens.Ink, style = GlassTokens.TypeTitle)
+                cacheLimitOptions.forEach { option ->
+                    VinyllaFilterChip(
+                        label = option.label,
+                        selected = option.bytes == cacheLimitBytes,
+                        onClick = {
+                            onCacheLimitChange(option.bytes)
+                            cacheLimitPickerOpen = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 音源管理二级页：整页滚动铺开每张音源卡，不折叠、不藏在「展开」后面。
+ * 返回键回设置主页（onBack）。
+ */
+@Composable
+@OptIn(ExperimentalComposeUiApi::class)
+private fun SourceManagerPage(
+    sources: List<SourceInfo>,
+    entryFocus: FocusRequester,
+    onToggle: (SourceInfo, Boolean) -> Unit,
+    onRemove: (SourceInfo) -> Unit,
+    onImportClick: () -> Unit,
+    onPhoneImport: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(GlassTokens.SafeMargin)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back) {
+                    onBack()
+                    true
+                } else {
+                    false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+    ) {
+        GlassSectionHeader(
+            title = "音源管理",
+            subtitle = "已导入 ${sources.size} 个 · 启用 ${sources.count { it.enabled }} 个",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+            ImportButton(
+                focusRequester = entryFocus,
+                onClick = onImportClick,
+                enabled = true,
+            )
+            GlassActionButton(text = "手机导入", onClick = onPhoneImport)
+        }
+        if (sources.isEmpty()) {
+            GlassListPlaceholder(
+                text = "还没有已安装的音源，按上方按钮添加",
+                modifier = Modifier.fillMaxWidth().height(120.dp),
+            )
+        } else {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                sources.forEach { info ->
+                    SourceRow(
+                        index = sources.indexOf(info),
+                        info = info,
+                        focusRequester = null,
+                        onToggle = { enabled -> onToggle(info, enabled) },
+                        onCheck = { },
+                        onRemove = { onRemove(info) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 分组卡片：白底 + 细描边 + 标题 + 内容槽。 */
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(GlassTokens.RadiusCard),
+        tier = com.vinylla.tv.designsystem.GlassTier.L2,
+        contentPadding = GlassTokens.SpaceXl,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+            Text(text = title, color = GlassTokens.Ink, style = GlassTokens.TypeTitle)
+            content()
+        }
+    }
+}
+
+/** 左说明 + 右按钮的行。 */
+@Composable
+private fun SettingsActionRow(
+    text: String,
+    actionLabel: String,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
+        Text(
+            text = text,
+            color = GlassTokens.InkMuted,
+            style = GlassTokens.TypeBody,
+            modifier = Modifier.weight(1f),
+        )
+        GlassButton(label = actionLabel, focusRequester = focusRequester, onClick = onClick)
+    }
+}
+
+/** 说明行小字。 */
+@Composable
+private fun SettingsHint(text: String) {
+    Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
 }
