@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Text
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -138,10 +137,10 @@ fun M3WideCard(
 }
 
 /**
- * 左侧导航 rail 项（按稿 HTML）：整条 rail 宽药丸（w-full min-h 24dp、px 10dp），
- * 图标 24dp + 标签 11sp。选中态 = bg primary + 外框（稿 ring-2 offset-2）：
- * 药丸外 1dp 间隙（rail 底色）+ 1dp primary 描边；未选中无边框。
- * 焦点态 = 同一外框 + 1.04 缩放（与选中视觉区分开）。
+ * 左侧导航 rail 项（12-13 修正稿口径）：rail 164dp、项高 48dp、
+ * 图标 24dp + 标签 Row 14sp 单行不换行不省略。
+ * 选中态 = bg primary + 反白字 + 2dp primary 环外偏 1dp（稿 ring-2 ring-offset-2）；
+ * TV「焦点即切换」，被焦点项即选中项，同一视觉；未选中项无任何环。
  */
 @Composable
 fun M3NavItem(
@@ -185,7 +184,7 @@ fun M3NavItem(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 24.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(pillShape)
                 .background(
                     when {
@@ -216,9 +215,10 @@ fun M3NavItem(
             }
             Text(
                 text = label,
-                style = GlassTokens.TypeRow.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                // TV 下限：Row 档 14sp；单行不换行不省略（用户 12-13 拍板）。
+                style = GlassTokens.TypeRow,
                 color = if (selected) GlassTokens.OnPrimary else GlassTokens.Ink,
-                maxLines = 2,
+                maxLines = 1,
             )
         }
     }
@@ -457,16 +457,16 @@ fun VinyllaBrandHeader(modifier: Modifier = Modifier) {
             Text(
                 text = "VINYLLA TV",
                 color = GlassTokens.PrimaryStart,
-                // 规格 headline-sm 13sp 粗体；可换行但不省略（rail 110dp 内「VINYLLA TV」会折两行，允许）。
-                style = GlassTokens.TypeTitle.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
+                // 规格 headline-sm 13sp 粗体；164dp rail 内单行放下。
+                style = GlassTokens.TypeRow,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             Text(
                 text = "Hi-Fi Music",
                 color = GlassTokens.InkMuted,
-                // 规格 label-md 7sp → 元信息下限 11sp。
-                style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
+                // 规格 label-md 7sp → 元信息下限 11sp（Caption 档）。
+                style = GlassTokens.TypeCaption,
                 maxLines = 1,
             )
         }
@@ -474,9 +474,9 @@ fun VinyllaBrandHeader(modifier: Modifier = Modifier) {
 }
 
 /**
- * 左侧 M3 Navigation Rail（TV 版，按 design-spec-from-html）：
- * 宽 110dp、整列到底、surface-container-low 底；导航项 min-h 24dp、药丸、label 8sp；
- * 选中 bg primary + 1dp 环外偏 1dp。品牌区槽 [header] 在顶端（20dp 圆 + VINYLLA TV 13sp + Hi-Fi Music 7sp）。
+ * 左侧 M3 Navigation Rail（TV 版，12-13 修正）：
+ * 宽 164dp、整列到底、surface-container-low 底；导航项高 48dp、药丸、label 14sp；
+ * 选中 bg primary + 2dp 环外偏 1dp。品牌区槽 [header] 在顶端。
  * 焦点即切换：焦点移到某项立即回调 [onSelected]。
  */
 @Composable
@@ -494,7 +494,8 @@ fun M3NavigationRail(
 ) {
     Column(
         modifier = modifier
-            .width(110.dp)
+            // 稿 17.2% 画布 ≈165dp，取 4 的倍数 164dp（用户反馈太窄、标签换行）。
+            .width(164.dp)
             .fillMaxHeight()
             .background(GlassTokens.SurfaceL1)
             .padding(horizontal = 10.dp)
@@ -529,4 +530,3 @@ fun M3NavigationRail(
         }
     }
 }
-

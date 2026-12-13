@@ -23,6 +23,17 @@ import androidx.compose.ui.unit.Density
 /** 手机端缩放倍率：1080p 逻辑布局 × 0.65，内容在常见手机宽度内可见。 */
 const val DeviceScaleFactor = 0.65f
 
+/** 设计基准 density：全部布局常量按 1080p/1dp=2px（320dpi → density 2.0）落地。 */
+const val DesignDensity = 2.0f
+
+/**
+ * TV 密度补偿系数（纯函数，可单测、幂等）：设计按 density 2.0 落地，
+ * 真机 density 不同时把 density 覆盖到 [DesignDensity]，让布局与命中测试
+ * 回到同一坐标系（此前真机 240dpi 视觉比稿小约 25%，tap 要 ×0.75 才点中）。
+ * 2.0（320dpi 真机/已补偿树）返回 1，嵌套不叠加；1.5（240dpi）返回 4/3。
+ */
+fun tvDensityFactor(baseDensity: Float): Float = DesignDensity / baseDensity
+
 /** 当前设备是否 TV（缩放策略依据）。 */
 class DeviceScale(val isTv: Boolean) {
     /** 非 TV 设备才需要缩。 */
@@ -44,7 +55,7 @@ fun rememberDeviceScale(): DeviceScale {
 }
 
 /**
- * 包一层设备缩放：TV 直接透传 children（零变化）；非 TV 用缩小后的
+ * 包一层设备缩放：TV 把 density 补到设计基准 2.0（幂等）；非 TV 用缩小后的
  * density 覆盖，树内 dp/sp 全部按 [DeviceScaleFactor] 缩放。
  */
 @Composable
@@ -53,15 +64,12 @@ fun DeviceScaleBox(
     content: @Composable () -> Unit,
 ) {
     val scale = rememberDeviceScale()
-    if (scale.needsScale) {
-        val base = LocalDensity.current
-        val scaled = remember(base) {
-            Density(base.density * DeviceScaleFactor, base.fontScale)
-        }
-        CompositionLocalProvider(LocalDensity provides scaled) {
-            androidx.compose.foundation.layout.Box(modifier = modifier) { content() }
-        }
-    } else {
+    val base = LocalDensity.current
+    val factor = if (scale.needsScale) DeviceScaleFactor else tvDensityFactor(base.density)
+    val scaled = remember(base, factor) {
+        Density(base.density * factor, base.fontScale)
+    }
+    CompositionLocalProvider(LocalDensity provides scaled) {
         androidx.compose.foundation.layout.Box(modifier = modifier) { content() }
     }
 }
