@@ -408,12 +408,13 @@ fun PlayerScreen(
                 }
             }
 
-            // 队列抽屉：右侧 620dp 全高。
+            // 队列抽屉：右侧 620dp 全高；Back 关抽屉并还焦点给「播放列表」按钮（GlassOverlay restoreFocus）。
             if (overlay == PlayerOverlay.Queue) {
                 GlassOverlay(
                     visible = true,
                     onDismiss = { closeOverlay(queueFocus) },
                     alignEnd = true,
+                    restoreFocus = queueFocus,
                 ) {
                     QueueDrawer(
                         controller = controller,
@@ -432,6 +433,7 @@ fun PlayerScreen(
                 GlassOverlay(
                     visible = true,
                     onDismiss = { closeOverlay(qualityFocus) },
+                    restoreFocus = qualityFocus,
                 ) {
                     QualityDialog(
                         options = track?.types?.map { qualityLabel(it.type) }.orEmpty(),

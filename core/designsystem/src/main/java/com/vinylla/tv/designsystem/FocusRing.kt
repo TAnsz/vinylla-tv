@@ -89,6 +89,46 @@ fun Modifier.focusIndicator(
 }
 
 /**
+ * 外偏焦点环：2dp 主色描边画在组件外沿外 2dp（用 drawWithContent 的 size 扩 4dp 平移实现）。
+ * 供列表行/卡片这种「环贴内侧会被 clip 吃半根线」的场景用。
+ * 注意：feature/search 与 feature/settings 暂保留各自的 PageFocusRing（合并期统一到本封装），
+ * 新代码一律用这里。
+ */
+@Composable
+fun Modifier.focusIndicatorOuter(
+    focused: Boolean,
+    shape: Shape,
+    outerOffset: androidx.compose.ui.unit.Dp = GlassTokens.SpaceXs,
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val density = LocalDensity.current
+    val progress by animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = tween(GlassTokens.MotionMillis, easing = GlassMotionEasing),
+        label = "focusIndicatorOuter",
+    )
+    val ringPx = with(density) { GlassTokens.FocusRingWidth.toPx() }
+    val outerPx = with(density) { outerOffset.toPx() }
+
+    return this.drawWithContent {
+        drawContent()
+        if (progress <= 0f) return@drawWithContent
+
+        // 画布外扩 outer*2，path 平移 outer，环画在外沿之外，不会被 clip 裁。
+        val expandedSize = Size(
+            width = size.width + outerPx * 2f,
+            height = size.height + outerPx * 2f,
+        )
+        val outerPath = shape.toPath(expandedSize, layoutDirection, density)
+        val ringColor = GlassTokens.FocusRingColors.first().copy(alpha = progress)
+        translate(left = -outerPx, top = -outerPx) {
+            drawPath(path = outerPath, color = ringColor, style = Stroke(width = ringPx))
+        }
+    }
+}
+
+/**
  * 焦点缩放：获得焦点放大到 [GlassTokens.FocusScale]（1.04），150ms ease-out。
  * 只放大，不位移、不缩小反选。
  */
