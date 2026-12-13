@@ -21,4 +21,10 @@ sealed interface HomeUiState {
     data object Loading : HomeUiState
     data class Error(val message: String) : HomeUiState
     data class Content(val content: HomeContent) : HomeUiState
+
+    /**
+     * UI 层的 isLoading 判定（联调口径）：只有无缓存的真空（Loading）才是 true；
+     * Content = 快照已上屏（哪怕后台还在刷新）→ false，骨架不盖住真实内容。
+     */
+    val isLoading: Boolean get() = this is Loading
 }

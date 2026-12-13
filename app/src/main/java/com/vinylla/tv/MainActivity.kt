@@ -552,7 +552,11 @@ private fun AppRoot() {
                                 tracks = cache.readPlaylist(platform, featured.id)?.tracks.orEmpty().take(12),
                             ),
                         )
-                        android.util.Log.i(HomeWire.TAG, "推荐歌单上屏 ${System.currentTimeMillis() - t0}ms（缓存 or 网络）")
+                        android.util.Log.i(
+                            HomeWire.TAG,
+                            "推荐歌单上屏 ${System.currentTimeMillis() - t0}ms " +
+                                "(快照命中=${snap?.playlists?.isNotEmpty() == true} → 此值=网络刷新完成时间; 快照未命中 → 此值=首帧网络取数)",
+                        )
                     }
                     val detail = async {
                         runCatching { p.playlistDetail(featured.id, page = 1) }
