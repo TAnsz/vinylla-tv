@@ -27,43 +27,50 @@ import androidx.compose.ui.unit.sp
  */
 object GlassTokens {
 
-    // ---- 画布 ----
-    /** 画布基色：珍珠白（略偏蓝）。 */
-    val Canvas = Color(0xFFF6F7FC)
+    // ---- 画布（唯一来源：GlassTokens；值来自 Stitch 设计系统，旧名保留只换值）----
+    /** 画布基色：稿 surface #f9f9ff。 */
+    val Canvas = Color(0xFFF9F9FF)
 
     // ---- 品牌色 ----
-    /** 主色：焦点框、主按钮、进度已完成段。 */
-    val PrimaryStart = Color(0xFF5B6BFF)
-    val PrimaryEnd = Color(0xFF8B7BFF)
-    /** 次色：波形、薄荷状态、进度渐变尾。 */
-    val SecondaryStart = Color(0xFF2ED3C6)
-    val SecondaryEnd = Color(0xFF7BE8D8)
-    /** 强调色：正在播放标记、收藏、告警横幅底。 */
+    /** 主色：稿 primary #3848de（旧 #5B6BFF 废弃）。焦点框、主按钮、进度已完成段。 */
+    val PrimaryStart = Color(0xFF3848DE)
+    /** 主色容器：稿 primary-container #5363f7（渐变尾）。 */
+    val PrimaryEnd = Color(0xFF5363F7)
+    /** 次色：稿 secondary #006a63（旧 teal 废弃）。 */
+    val SecondaryStart = Color(0xFF006A63)
+    /** 次色容器：稿 secondary-container #63f9eb。 */
+    val SecondaryEnd = Color(0xFF63F9EB)
+    /** 强调色：正在播放标记、收藏、告警横幅底（设计系统未定义，沿用旧值）。 */
     val Accent = Color(0xFFFF8A6B)
 
     // ---- 文字 ----
-    /** 墨色：主文字，对比度 ≥ 12:1。 */
-    val Ink = Color(0xFF1B2233)
-    /** 次级文字：副标题、时长、说明，对比度 ≥ 4.5:1。 */
-    val InkMuted = Color(0xFF5A6478)
-    /** 反白文字：主色实心按钮、波形等深色底上的文字。 */
+    /** 墨色：主文字，稿 on-surface #121c2d（旧 #1B2233 废弃）。 */
+    val Ink = Color(0xFF121C2D)
+    /** 次级文字：稿 on-surface-variant #454655（旧 #5A6478 废弃）。 */
+    val InkMuted = Color(0xFF454655)
+    /** 反白文字：主色实心按钮上的文字。 */
     val OnPrimary = Color(0xFFFFFFFF)
 
-    // ---- 状态色 ----
+    // ---- 状态色（设计系统未定义，沿用旧值）----
     val Success = Color(0xFF21C08B)
     val Warning = Color(0xFFF5A524)
-    val Danger = Color(0xFFF0506E)
+    val Danger = Color(0xFFBA1A1A)
 
-    // ---- 层面底色（原玻璃三层，改为不透明浅灰分层）----
-    /** L1 衬底：分组容器、Tab 底、提示条。 */
-    val SurfaceL1 = Color(0xFFEDF0F8)
-    /** L2 卡片：歌单卡、横条、设置分组。 */
-    val SurfaceL2 = Color(0xFFFFFFFF)
-    /** L3 聚焦底：焦点元素、主视觉大卡。 */
-    val SurfaceL3 = Color(0xFFE4E8F6)
+    // ---- 层面底色 ----
+    /** L1 衬底：rail、Tab 底。稿 surface-container-low #f0f3ff。 */
+    val SurfaceL1 = Color(0xFFF0F3FF)
+    /** L2 卡片：稿 surface-container #e8eeff（旧白 #FFFFFF 废弃）。 */
+    val SurfaceL2 = Color(0xFFE8EEFF)
+    /** L3 聚焦/高亮底：稿 surface-container-high #dfe8ff（旧 #E4E8F6 废弃）。 */
+    val SurfaceL3 = Color(0xFFDFE8FF)
+    /** 最低面：稿 surface-container-lowest #ffffff。 */
+    val SurfaceLowest = Color(0xFFFFFFFF)
+    /** 最高面：稿 surface-container-highest #d9e3fa。 */
+    val SurfaceHighest = Color(0xFFD9E3FA)
 
     // ---- 描边 ----
-    val StrokeColor = Color(0xFFD8DDEA)
+    /** 稿 outline-variant #c5c5d8（旧 #D8DDEA 废弃）。 */
+    val StrokeColor = Color(0xFFC5C5D8)
     val StrokeWidth = 1.dp
 
     // ---- 焦点 ----
