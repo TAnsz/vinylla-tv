@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -1040,7 +1041,12 @@ private fun TabsRoot(
 
             // 左 rail + 内容区 + 底部常驻播放条。
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.weight(1f)) {
+                // rail+内容行：weight(1f) 吃掉顶栏与底条之间的全部高度。
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
@@ -1063,7 +1069,7 @@ private fun TabsRoot(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxSize(),
+                        .fillMaxHeight(),
                 ) {
                     when (selectedTab) {
                         TAB_HOME -> HomeScreen(
