@@ -72,7 +72,7 @@ fun VinyllaFilterChip(
         ) {
             Text(
                 text = label,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
                 maxLines = 1,
             )
             if (badge != null) {
@@ -91,3 +91,4 @@ private val RoundedCornerShapeFull = androidx.compose.foundation.shape.RoundedCo
 
 /** 零宽描边：选中态用，视觉上无边框。 */
 private val None = 0.dp
+

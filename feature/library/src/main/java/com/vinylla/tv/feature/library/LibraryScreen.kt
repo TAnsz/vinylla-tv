@@ -108,7 +108,7 @@ fun LibraryScreen(
                 Text(
                     text = "正在加载播放列表…",
                     color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TypeRow,
                 )
             }
 
@@ -152,7 +152,7 @@ fun LibraryScreen(
                     Text(
                         text = "播放列表",
                         color = GlassTokens.Ink,
-                        style = GlassTokens.TypeHeadline,
+                        style = GlassTokens.TypeSection,
                     )
                     Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
                     Row(
@@ -528,7 +528,7 @@ private fun NameEditDialog(
                 Text(
                     text = name.ifBlank { "输入名称…" },
                     color = if (name.isBlank()) GlassTokens.InkMuted else GlassTokens.Ink,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TypeRow,
                     maxLines = 1,
                 )
             }
@@ -620,3 +620,4 @@ internal fun formatUpdatedAt(epochMs: Long): String {
 
 /** 不抢焦点层的点击（行内小按钮用，避免成为独立焦点目标打乱方向键链）。 */
 private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+

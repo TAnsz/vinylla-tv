@@ -79,7 +79,7 @@ fun PlaylistDetailScreen(
                 Text(
                     text = "正在加载歌单…",
                     color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TypeRow,
                 )
             }
 
@@ -221,3 +221,4 @@ private fun PlaylistInfoPanel(
         }
     }
 }
+

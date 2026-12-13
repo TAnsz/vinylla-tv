@@ -130,7 +130,7 @@ private fun DemoHeader(capabilities: GlassCapabilities, currentLevel: GlassLevel
         Text(
             text = "液态玻璃 · designsystem 演示",
             color = GlassTokens.Ink,
-            style = GlassTokens.TypeHeadline,
+            style = GlassTokens.TypeSection,
         )
         Text(
             text = "当前档位 ${currentLevel.label}｜设备上限 ${capabilities.maxLevel().label}",
@@ -229,7 +229,7 @@ private fun DowngradeButton(
             Text(
                 text = if (nextLevel == null) "已是最低档" else "手动降档 → ${nextLevel.label}",
                 color = GlassTokens.Ink,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
             )
             Text(
                 text = if (probeOn) "帧预算探针：开" else "帧预算探针：关",
@@ -239,3 +239,4 @@ private fun DowngradeButton(
         }
     }
 }
+

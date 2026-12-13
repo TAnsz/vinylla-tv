@@ -207,7 +207,7 @@ fun PlayerScreen(
                             Text(
                                 text = track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
                                 color = GlassTokens.Ink,
-                                style = GlassTokens.TypeHeadline,
+                                style = GlassTokens.TypeSection,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -229,7 +229,7 @@ fun PlayerScreen(
                                 track?.albumName?.takeIf { it.isNotBlank() }?.let { "专辑《$it》" },
                             ).joinToString(" · "),
                             color = GlassTokens.InkMuted,
-                            style = GlassTokens.TypeBodyLarge,
+                            style = GlassTokens.TypeRow,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -538,7 +538,7 @@ private fun LyricsPanel(
                     } else {
                         GlassTokens.Ink.copy(alpha = alpha)
                     },
-                    style = if (active) GlassTokens.TypeHeadline else GlassTokens.TypeTitle,
+                    style = if (active) GlassTokens.TypeSection else GlassTokens.TypeTitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -661,7 +661,7 @@ private fun QueueDrawer(
                 Text(
                     text = "播放列表",
                     color = GlassTokens.Ink,
-                    style = GlassTokens.TypeHeadline,
+                    style = GlassTokens.TypeSection,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -765,7 +765,7 @@ private fun QualityDialog(
         contentPadding = GlassTokens.SpaceXl,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-            Text(text = "音质", color = GlassTokens.Ink, style = GlassTokens.TypeHeadline)
+            Text(text = "音质", color = GlassTokens.Ink, style = GlassTokens.TypeSection)
             Text(
                 text = if (options.isEmpty()) {
                     "音源未提供可选音质，按标准音质播放"
@@ -818,7 +818,7 @@ private fun QualityOption(
             Text(
                 text = label,
                 color = if (selected || focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
                 modifier = Modifier.weight(1f),
             )
             if (selected) {
@@ -827,3 +827,4 @@ private fun QualityOption(
         }
     }
 }
+

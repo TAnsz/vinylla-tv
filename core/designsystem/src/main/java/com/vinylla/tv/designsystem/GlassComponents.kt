@@ -132,7 +132,7 @@ fun GlassTabPill(
         Text(
             text = label,
             color = if (selected) GlassTokens.PrimaryStart else GlassTokens.Ink,
-            style = GlassTokens.TypeBodyLarge,
+            style = GlassTokens.TypeRow,
             modifier = Modifier.padding(horizontal = GlassTokens.SpaceXl),
         )
     }
@@ -174,7 +174,7 @@ fun GlassButton(
             Text(
                 text = label,
                 color = if (enabled) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
                 modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
             )
         }
@@ -222,7 +222,7 @@ fun GlassButton(
             Text(
                 text = label,
                 color = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
                 maxLines = 1,
             )
         }
@@ -368,7 +368,7 @@ fun GlassMiniPlayer(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
     ) {
-        GlassCover(url = coverUrl, modifier = Modifier.size(22.dp), shape = CircleShape)
+        GlassCover(url = coverUrl, modifier = Modifier.size(GlassTokens.IconMd), shape = CircleShape)
         Column(modifier = Modifier.width(100.dp)) {
             Text(
                 text = title,
@@ -387,7 +387,7 @@ fun GlassMiniPlayer(
         }
         GlassWaveform(playing = isPlaying)
         Box(
-            modifier = Modifier.size(22.dp).clip(CircleShape).background(PrimaryGradient),
+            modifier = Modifier.size(GlassTokens.IconMd).clip(CircleShape).background(PrimaryGradient),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -435,12 +435,12 @@ fun GlassStateCard(
             modifier = Modifier.size(48.dp).clip(CircleShape).background(PrimaryGradient),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = glyph, color = GlassTokens.OnPrimary, style = GlassTokens.TypeHeadline)
+            Text(text = glyph, color = GlassTokens.OnPrimary, style = GlassTokens.TypeSection)
         }
         Text(
             text = title,
             color = GlassTokens.Ink,
-            style = GlassTokens.TypeHeadline,
+            style = GlassTokens.TypeSection,
             textAlign = TextAlign.Center,
         )
         Text(
@@ -473,3 +473,5 @@ fun GlassSectionTitle(
         trailing?.invoke()
     }
 }
+
+
