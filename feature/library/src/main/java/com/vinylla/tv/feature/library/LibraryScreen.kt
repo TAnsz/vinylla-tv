@@ -101,15 +101,14 @@ fun LibraryScreen(
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {
-            LibraryUiState.Loading -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "正在加载播放列表…",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeRow,
-                )
+            LibraryUiState.Loading -> {
+                // 状态规范稿骨架：左栏 4 行占位。
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = GlassTokens.SafeMargin),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                ) {
+                    repeat(4) { com.vinylla.tv.designsystem.SkeletonListRow() }
+                }
             }
 
             is LibraryUiState.Error -> Box(

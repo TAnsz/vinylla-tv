@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.ArrowRightAlt
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Subtitles
@@ -48,4 +49,5 @@ object VinyllaIcons {
     val Leaderboard = Icons.Filled.Leaderboard
     val Search = Icons.Filled.Search
     val Settings = Icons.Filled.Settings
+    val ErrorOutline = Icons.Rounded.ErrorOutline
 }

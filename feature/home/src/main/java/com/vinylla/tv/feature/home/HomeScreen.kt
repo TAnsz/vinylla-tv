@@ -91,15 +91,20 @@ fun HomeScreen(
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {
-            HomeUiState.Loading -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "正在加载首页…",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeRow,
-                )
+            HomeUiState.Loading -> {
+                // 状态规范稿骨架：hero 一块 + 两行各 4 个卡片位（无缓存真空时才显示）。
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = GlassTokens.SafeMargin),
+                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+                ) {
+                    com.vinylla.tv.designsystem.SkeletonHero()
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                        repeat(4) { com.vinylla.tv.designsystem.SkeletonMediaCard() }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
+                        repeat(4) { com.vinylla.tv.designsystem.SkeletonMediaCard() }
+                    }
+                }
             }
 
             is HomeUiState.Error -> Box(

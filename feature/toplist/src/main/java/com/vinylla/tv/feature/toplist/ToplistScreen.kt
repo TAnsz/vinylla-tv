@@ -141,7 +141,12 @@ private fun ToplistListPage(
             )
         }
         when (state) {
-            ToplistUiState.Loading -> GlassListPlaceholder(text = "正在加载榜单…")
+            ToplistUiState.Loading -> {
+                // 状态规范稿骨架：4 个 96dp 卡片位（无动画）。
+                Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
+                    repeat(4) { com.vinylla.tv.designsystem.SkeletonMediaCard() }
+                }
+            }
             is ToplistUiState.Error -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -289,15 +294,14 @@ private fun ToplistDetailPage(
     }
 
     when (state) {
-        ToplistDetailUiState.Loading -> Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "正在加载榜单曲目…",
-                color = GlassTokens.InkMuted,
-                style = GlassTokens.TypeRow,
-            )
+        ToplistDetailUiState.Loading -> {
+            // 曲目页骨架：3 行 72dp 占位。
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = GlassTokens.SafeMargin),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            ) {
+                repeat(3) { com.vinylla.tv.designsystem.SkeletonListRow() }
+            }
         }
 
         is ToplistDetailUiState.Error -> Box(

@@ -260,12 +260,15 @@ fun M3IconButton(
     buttonSize: androidx.compose.ui.unit.Dp = 48.dp,
     /** 图标本体边长：默认 24dp；小键配 16dp。 */
     iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+    /** 禁用态：不可触发、主色 40% 不透明度（加载中防连按）。 */
+    enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
 
     androidx.tv.material3.Surface(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .size(buttonSize)

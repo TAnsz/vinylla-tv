@@ -113,6 +113,12 @@ fun PlayerScreen(
     isFavorite: Boolean = false,
     /** 收藏切换（加入/移出收藏），app 层接线 LibraryStore.toggleFavorite。 */
     onToggleFavorite: () -> Unit = {},
+    /** 取址中或缓冲中（app 从 controller state 映射，Loading/Buffering 皆为 true）。 */
+    isLoading: Boolean = false,
+    /** 播放失败原文（app 从 controller state.error 映射）。 */
+    errorText: String? = null,
+    /** 错误重试（重新取址当前曲）。 */
+    onRetry: () -> Unit = {},
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
@@ -256,12 +262,41 @@ fun PlayerScreen(
                     }
                 }
 
-                // 右：歌词区。
-                LyricsPanel(
-                    lines = lyricTexts,
-                    activeIndex = activeIndex,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
+                // 右：歌词区；取址/缓冲与错误提示覆盖其上（状态规范稿）。
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    LyricsPanel(
+                        lines = lyricTexts,
+                        activeIndex = activeIndex,
+                        modifier = Modifier.fillMaxHeight(),
+                    )
+                    when {
+                        isLoading -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // 取址中/缓冲中：24dp 主色环 + 12sp 文案（app 已区分两态文案）。
+                            com.vinylla.tv.designsystem.LoadingHint(
+                                text = if (playerState.state == com.vinylla.tv.player.model.PlaybackState.Buffering) {
+                                    "缓冲中…"
+                                } else {
+                                    "正在准备播放…"
+                                },
+                            )
+                        }
+
+                        errorText != null -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // 错误原文 + 重试（状态规范稿错误卡）。
+                            com.vinylla.tv.designsystem.ErrorCard(
+                                title = "播放失败",
+                                message = errorText,
+                                onRetry = onRetry,
+                            )
+                        }
+                    }
+                }
             }
 
             // 底部：进度条 + 控制条。
@@ -344,6 +379,8 @@ fun PlayerScreen(
                             focusRequester = playPauseFocus,
                             left = prevFocus,
                             right = nextFocus,
+                            // 加载中禁用防连按（状态规范稿：主色 40% 不透明度、不可触发）。
+                            enabled = !isLoading,
                             onClick = {
                                 controller.togglePlay()
                             },
@@ -569,6 +606,7 @@ private fun PlayerControl(
     right: FocusRequester?,
     onClick: () -> Unit,
     primary: Boolean = false,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = Modifier.focusProperties {
@@ -581,6 +619,7 @@ private fun PlayerControl(
             contentDescription = label,
             onClick = onClick,
             primary = primary,
+            enabled = enabled,
             focusRequester = focusRequester,
         )
     }
