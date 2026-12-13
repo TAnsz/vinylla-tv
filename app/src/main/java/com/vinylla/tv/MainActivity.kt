@@ -98,6 +98,10 @@ import kotlinx.coroutines.Job
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 帧诊断打点：只在 debug 构建挂 JankStats，release 不装（省电与日志噪音）
+        if (BuildConfig.DEBUG) {
+            PerfWireInstaller.install(this)
+        }
         // P1：启动前台媒体会话服务（媒体键/通知栏/蓝牙耳机键经它分发）。
         runCatching {
             startForegroundService(
@@ -293,6 +297,20 @@ private fun AppRoot() {
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
+    // 帧诊断场景标注：切 Tab 即切场景（PerfWire.scene 是 volatile 赋值，零开销）
+    LaunchedEffect(selectedTab) {
+        PerfWire.scene(
+            when (selectedTab) {
+                TAB_HOME -> "home"
+                TAB_LIBRARY -> "library"
+                TAB_PLAYLIST -> "queue"
+                TAB_RANK -> "scroll-grid"
+                TAB_SEARCH -> "search"
+                TAB_SETTINGS -> "settings"
+                else -> "home"
+            },
+        )
+    }
 
     // 播放列表/收藏（core/library）：LibraryStore 单例 + UI state 映射。
     val library = remember { LibraryStore.get(context) }
