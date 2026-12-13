@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -206,7 +205,7 @@ private fun ToplistGridCard(
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = GlassTokens.SurfaceL2,
             contentColor = GlassTokens.Ink,
-            focusedContainerColor = Color(0xFFDFE8FF),
+            focusedContainerColor = GlassTokens.SurfaceL3,
         ),
         border = androidx.tv.material3.ClickableSurfaceDefaults.border(
             border = androidx.tv.material3.Border(

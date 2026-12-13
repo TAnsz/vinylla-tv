@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -1015,8 +1014,8 @@ private fun TabsRoot(
                 Text(
                     text = "VINYLLA TV",
                     color = GlassTokens.Ink,
-                    // 规格 headline-md 32px → 16sp 粗体（TV 下限 20sp 区块标题不适用于顶栏字标，按稿 16sp 起，取下限 20sp 规则外——按稿）。
-                    style = GlassTokens.TypeTitle.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    // 规格 headline-md 32px → 16sp 粗体，TV 下限取区块档 TypeSection 16sp。
+                    style = GlassTokens.TypeSection,
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 // 搜索提示 chip：点击切到搜索页（走 VinyllaFilterChip 组件口径，形状/描边/焦点一致）。

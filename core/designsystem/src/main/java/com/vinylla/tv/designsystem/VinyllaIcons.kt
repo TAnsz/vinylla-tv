@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.ArrowRightAlt
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
@@ -56,7 +56,8 @@ object VinyllaIcons {
     val ErrorOutline = Icons.Rounded.ErrorOutline
     // 界面二模块需要的 4 个（feature:search / feature:settings 调用点直连官方图标，统一从这里走）。
     val QrCode2 = Icons.Rounded.QrCode2
-    val Backspace = Icons.Rounded.Backspace
+    // 方向性图标必须 AutoMirrored（RTL 镜像），官方推荐口径。
+    val Backspace = Icons.AutoMirrored.Rounded.Backspace
     val SpaceBar = Icons.Rounded.SpaceBar
     val ChevronRight = Icons.Rounded.ChevronRight
 }

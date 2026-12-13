@@ -814,16 +814,22 @@ private fun QueueDrawer(
                             onFocused = { selectedIndex = index },
                             onClick = { controller.playAt(index) },
                             trailing = {
-                                // 收藏心形：实心=已在收藏。点击直接 toggle（app 层接线 LibraryStore）。
-                                Text(
-                                    text = if (track.songmid in favoriteSongmids) "♥" else "♡",
-                                    color = if (track.songmid in favoriteSongmids) {
+                                // 收藏心形图标：实心=已在收藏。点击直接 toggle（app 层接线 LibraryStore）。
+                                androidx.compose.material3.Icon(
+                                    imageVector = if (track.songmid in favoriteSongmids) {
+                                        com.vinylla.tv.designsystem.VinyllaIcons.FavoriteFilled
+                                    } else {
+                                        com.vinylla.tv.designsystem.VinyllaIcons.FavoriteBorder
+                                    },
+                                    contentDescription = if (track.songmid in favoriteSongmids) "取消收藏" else "加入收藏",
+                                    tint = if (track.songmid in favoriteSongmids) {
                                         GlassTokens.PrimaryStart
                                     } else {
                                         GlassTokens.InkMuted
                                     },
-                                    style = GlassTokens.TypeBody,
-                                    modifier = Modifier.padding(end = GlassTokens.SpaceM),
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .padding(end = GlassTokens.SpaceM),
                                 )
                             },
                         )

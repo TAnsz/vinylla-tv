@@ -140,6 +140,7 @@ fun HomeScreen(
                                 onPlatformChange = onPlatformChange,
                                 firstChipFocus = firstChipFocus,
                                 onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
+                                onMoveUp = { runCatching { heroPlayAllFocus.requestFocus() } },
                             )
                         }
 
@@ -230,15 +231,18 @@ private fun HomeSection(
 /**
  * hero 主视觉（按 design-spec-from-html）：solid 卡片、圆角 6dp、内边距 16dp、
  * 左 112dp 正方形封面 + 右侧竖排（徽标 chip → 标题 → 副标题 → 播放全部）。
- * 12-14 用户拍板：hero 加回「播放全部」主按钮、不放收藏；文案/徽标纯展示不可聚焦。
+ * 12-14 用户拍板：hero 加回「播放全部」主按钮、不放收藏。
+ * 显式焦点链：chip 行按 ↑ 落「播放全部」（外层 requestFocus），
+ * 「播放全部」按 ↓ 回 chip 行首颗（onMoveDown）。文案/徽标纯展示不可聚焦。
  */
 @Composable
 private fun FeaturedHero(
     playlist: PlaylistSummary,
+    /** hero「播放全部」按 ↓ 的落点回调：回平台 chip 行。 */
     onMoveDown: () -> Unit,
     /** 「播放全部」动作（走打开歌单语义，与整页点击一致）。 */
     onPlayAll: () -> Unit,
-    /** 「播放全部」按钮焦点锚点：hero 区按 ↑ 回它，rail 按 → 进 hero 也落它。 */
+    /** 「播放全部」按钮焦点锚点：chip 行按 ↑ 的落点（外层 requestFocus）。 */
     playAllFocus: FocusRequester,
 ) {
     val accent = glassAccentOf(playlist.id)
@@ -295,6 +299,15 @@ private fun FeaturedHero(
             )
             // 按钮行：只留「播放全部」主按钮（用户 12-14 拍板：不要收藏）。
             Row(
+                modifier = Modifier.onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                        // 显式链：hero → 平台 chip 行。
+                        onMoveDown()
+                        true
+                    } else {
+                        false
+                    }
+                },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
@@ -311,7 +324,8 @@ private fun FeaturedHero(
 
 /**
  * 平台 chip 行：五个平台（kg/wy/mg 已由音源线补齐，全部可选）。
- * UI 层只回显 platformId，切换回调外层。↑ 无上一区（hero 不可聚焦），留给外层。
+ * UI 层只回显 platformId，切换回调外层。
+ * 显式焦点链：首颗 chip 按 ↑ 进 hero「播放全部」（onMoveUp），↓ 回推荐歌单行（onMoveDown）。
  */
 @Composable
 private fun PlatformChipRow(
@@ -319,6 +333,8 @@ private fun PlatformChipRow(
     onPlatformChange: (String) -> Unit,
     firstChipFocus: FocusRequester,
     onMoveDown: () -> Unit,
+    /** 首颗 chip 按 ↑ 的落点回调：hero「播放全部」。 */
+    onMoveUp: () -> Unit,
 ) {
     // 与音源契约一致的平台清单；全部可选。
     data class PlatformOption(val id: String, val label: String)
@@ -339,6 +355,11 @@ private fun PlatformChipRow(
                 when (event.key) {
                     Key.DirectionDown -> {
                         onMoveDown()
+                        true
+                    }
+
+                    Key.DirectionUp -> {
+                        onMoveUp()
                         true
                     }
 
