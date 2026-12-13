@@ -392,6 +392,40 @@ fun M3NowPlayingBar(
 }
 
 /**
+ * rail 品牌区（按规格）：20dp primary 圆 + 「VINYLLA TV」13sp 粗体 primary + 「Hi-Fi Music」11sp（稿 7sp 按元信息下限抬）。
+ */
+@Composable
+fun VinyllaBrandHeader(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.padding(vertical = GlassTokens.SpaceM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(GlassTokens.PrimaryStart, RoundedCornerShape(100)),
+        )
+        Column {
+            Text(
+                text = "VINYLLA TV",
+                color = GlassTokens.PrimaryStart,
+                // 规格 headline-sm 13sp 粗体。
+                style = GlassTokens.TypeTitle.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                maxLines = 1,
+            )
+            Text(
+                text = "Hi-Fi Music",
+                color = GlassTokens.InkMuted,
+                // 规格 label-md 7sp → 元信息下限 11sp。
+                style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
  * 左侧 M3 Navigation Rail（TV 版，按 design-spec-from-html）：
  * 宽 110dp、整列到底、surface-container-low 底；导航项 min-h 24dp、药丸、label 8sp；
  * 选中 bg primary + 1dp 环外偏 1dp。品牌区槽 [header] 在顶端（20dp 圆 + VINYLLA TV 13sp + Hi-Fi Music 7sp）。

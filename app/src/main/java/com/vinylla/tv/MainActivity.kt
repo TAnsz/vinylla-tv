@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -942,9 +943,10 @@ private fun TabsRoot(
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Text(
-                    text = "vinyl♬",
+                    text = "VINYLLA TV",
                     color = GlassTokens.Ink,
-                    style = GlassTokens.TypeTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    // 规格 headline-md 32px → 16sp 粗体（TV 下限 20sp 区块标题不适用于顶栏字标，按稿 16sp 起，取下限 20sp 规则外——按稿）。
+                    style = GlassTokens.TypeTitle.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 // 搜索提示 chip：点击切到搜索页。
@@ -988,13 +990,12 @@ private fun TabsRoot(
                     onMoveToContent = { runCatching { contentFocus.requestFocus() } },
                     itemFocusRequesters = tabFocusList,
                     onItemFocused = { focusOnTabs = it },
+                    header = { com.vinylla.tv.designsystem.VinyllaBrandHeader() },
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxSize()
-                        // 底部安全区：给右下角提示条留高度，最后一行不被压住。
-                        .padding(bottom = 56.dp),
+                        .fillMaxSize(),
                 ) {
                     when (selectedTab) {
                         TAB_HOME -> HomeScreen(
@@ -1097,6 +1098,14 @@ private fun TabsRoot(
                             onInstallUpdate = onInstallUpdate,
                         )
                     }
+
+                    // 遥控器提示条：内容区右下角（在底条上方，不与底条重叠）、不抢焦点。
+                    GlassRemoteHint(
+                        text = "← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = GlassTokens.SpaceL, bottom = GlassTokens.SpaceS),
+                    )
                 }
                 }
                 // 底部常驻 now-playing 条（设计稿：全页常驻，未播放灰态）。
@@ -1120,12 +1129,6 @@ private fun TabsRoot(
                 )
             }
         }
-
-        // 遥控器提示条：右下角常驻，不抢焦点。
-        GlassRemoteHint(
-            text = "← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级",
-            modifier = Modifier.align(Alignment.BottomEnd).padding(GlassTokens.SpaceL),
-        )
     }
 }
 /** 轻量路由：Tabs 是首页容器；播放页为全屏页，返回回 Tab 首页。 */
