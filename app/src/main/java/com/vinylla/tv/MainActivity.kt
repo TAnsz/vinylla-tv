@@ -900,18 +900,18 @@ private fun TabsRoot(
     // 内容区确定性入口：Tab 行按 Down 时把焦点送进内容区首个可聚焦控件。
     val contentFocus = remember { FocusRequester() }
     val miniPlayerFocus = remember { FocusRequester() }
-    // 焦点是否在顶部 Tab 行上：决定返回键是「退到 Tab」还是「退出应用」。
+    // 焦点是否在 rail 上：决定返回键是「退到 rail」还是「退出应用」。
     var focusOnTabs by remember { mutableStateOf(false) }
-    // 左右键切 Tab 时焦点要留在 Tab 行上；页面自身会抢初始焦点，
-    // 切换后把焦点要回来（等两帧，让页面侧的 LaunchedEffect 先跑完）。
-    var keepFocusOnTabs by remember { mutableStateOf(false) }
+    // 电视规则：rail 焦点即切换。切页后焦点交给新页面内容区首个可聚焦元素
+    // （不是留在 rail），等两帧让页面侧 LaunchedEffect 先跑完再交。
+    var pendingFocusContent by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
-        if (keepFocusOnTabs) {
+        if (pendingFocusContent) {
             repeat(2) { withFrameNanos { } }
-            if (keepFocusOnTabs) {
-                runCatching { tabFocusList[selectedTab].requestFocus() }
-                keepFocusOnTabs = false
+            if (pendingFocusContent) {
+                runCatching { contentFocus.requestFocus() }
+                pendingFocusContent = false
             }
         }
     }
@@ -965,10 +965,11 @@ private fun TabsRoot(
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
-                    onSelected = { onTabSelected(it); keepFocusOnTabs = true },
+                    // 焦点即切换：focusMoved 在 rail 内 ↑↓ 移动时立即切页；点击（确定键）同样切。
+                    onSelected = { onTabSelected(it); pendingFocusContent = true },
+                    onMoveToContent = { runCatching { contentFocus.requestFocus() } },
                     itemFocusRequesters = tabFocusList,
                     onItemFocused = { focusOnTabs = it },
-                    onMoveToContent = { runCatching { contentFocus.requestFocus() } },
                 )
                 Box(
                     modifier = Modifier
@@ -983,7 +984,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onPlayTrack = onPlayTrack,
                             onOpenPlaylist = onOpenPlaylist,
-                            onOpenSearch = { onTabSelected(TAB_SEARCH); keepFocusOnTabs = true },
+                            onOpenSearch = { onTabSelected(TAB_SEARCH); pendingFocusContent = true },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
                         )
@@ -1050,7 +1051,7 @@ private fun TabsRoot(
                             onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
-                            onOpenLibrary = { onTabSelected(TAB_LIBRARY); keepFocusOnTabs = true },
+                            onOpenLibrary = { onTabSelected(TAB_LIBRARY); pendingFocusContent = true },
                             quality = quality,
                             onQualityChange = onQualityChange,
                             onClearAddressCache = onClearAddressCache,
