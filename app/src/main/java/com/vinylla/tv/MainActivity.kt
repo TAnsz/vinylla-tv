@@ -276,6 +276,10 @@ private fun AppRoot() {
     val scope = rememberCoroutineScope()
     val cache = remember { MetadataCache.get(context) }
     val platformPrefs = remember { PlatformPrefs.get(context) }
+    // 播放器单例：Route.Player 与 TabsRoot 共用（attachModePrefs 恢复上次播放模式）。
+    val controller = remember {
+        PlayerController.get(context).also { it.attachModePrefs(context) }
+    }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
@@ -670,6 +674,9 @@ private fun AppRoot() {
                 playAll(context, metas, scope) { route = Route.Player }
             },
             onBackFromRankDetail = { rankDetailId = null },
+            
+            focusTrackKey = lastPlayedKey,
+            controller = controller,
             libraryState = libraryState,
             librarySelectedId = librarySelectedId,
             onLibrarySelect = { librarySelectedId = it },
@@ -786,6 +793,26 @@ private fun AppRoot() {
                 // 打开「加入播放列表」选择弹层：由下方 ChoosePlaylistDialog 承接。
                 addToListTarget = track
             },
+            playbackMode = controller.mode.collectAsState().value,
+            onCycleMode = {
+                val modes = com.vinylla.tv.player.PlaybackMode.entries
+                val next = modes[(modes.indexOf(controller.mode.value) + 1) % modes.size]
+                controller.setMode(next)
+            },
+            isFavorite = library.isFavorite(
+                controller.state.value.track?.songmid.orEmpty(),
+                controller.state.value.track?.source.orEmpty(),
+            ).let { liked -> if (controller.state.value.track == null) false else liked },
+            onToggleFavorite = {
+                controller.state.value.track?.let { t ->
+                    library.toggleFavorite(
+                        LibraryStore.LibraryTrack(
+                            songmid = t.songmid, source = t.source, name = t.name, singer = t.singer,
+                        ),
+                    )
+                    LibraryRef.bump()
+                }
+            },
         )    }
 
     // 「加入播放列表」选择弹层：播放页抽屉与播放列表页共用。
@@ -848,6 +875,7 @@ private fun TabsRoot(
     onToplistClick: (String) -> Unit,
     onPlayAllRank: (String, List<MusicMetadata>) -> Unit,
     onBackFromRankDetail: () -> Unit,
+    focusTrackKey: String?,
     quality: String,
     onQualityChange: (String) -> Unit,
     onClearAddressCache: () -> Unit,
@@ -862,11 +890,9 @@ private fun TabsRoot(
     onStartDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallUpdate: () -> Unit,
+    controller: PlayerController,
 ) {
     val context = LocalContext.current
-    val controller = remember {
-        PlayerController.get(context).also { it.attachModePrefs(context) }
-    }
     val playerState by controller.state.collectAsState()
 
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
@@ -974,6 +1000,7 @@ private fun TabsRoot(
                             onRemoveTrack = onLibraryRemoveTrack,
                             onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             entryFocus = contentFocus,
+                            
                         )
 
                         TAB_PLAYLIST -> PlaylistDetailScreen(
@@ -992,6 +1019,7 @@ private fun TabsRoot(
                             onTrackClick = onPlayTrack,
                             onBack = onBackFromRankDetail,
                             entryFocus = contentFocus,
+                            
                         )
 
                         TAB_SEARCH -> SearchScreen(
@@ -1013,6 +1041,8 @@ private fun TabsRoot(
                                     badge = if (it.platform.supported) null else "即将支持",
                                 )
                             },
+                            entryFocus = contentFocus,
+                            onFocusPlayerBar = { runCatching { miniPlayerFocus.requestFocus() } },
                         )
 
                         TAB_SETTINGS -> SettingsScreen(
@@ -1034,7 +1064,14 @@ private fun TabsRoot(
                             lastCheckText = lastCheckText,
                             updateState = updateState,
                             onCheckUpdate = onCheckUpdate,
-                            onShowUpdate = { },
+                            onShowUpdate = {
+                                // 打开更新弹层：无可用更新时先触发一次检查，有则弹 Available。
+                                if (updateState.availableVersion != null) {
+                                    updateState.copy() // 已有状态直接显示（dialogVisible 已 true）
+                                } else {
+                                    onCheckUpdate()
+                                }
+                            },
                             onDismissUpdate = onDismissUpdate,
                             onStartDownload = onStartDownload,
                             onCancelDownload = onCancelDownload,
