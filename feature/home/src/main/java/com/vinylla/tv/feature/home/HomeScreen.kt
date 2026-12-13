@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,8 @@ fun HomeScreen(
     val firstChipFocus = entryFocus ?: remember { FocusRequester() }
     // hero「播放全部」：稿里 hero 有这个主按钮（用户 12-14 拍板加回、不要收藏）。
     val heroPlayAllFocus = remember { FocusRequester() }
+    // perf: debug counter —— 首页根内容每次重组 +1（release 由 enabled 开关短路）
+    SideEffect { com.vinylla.tv.designsystem.perf.PerfCounters.bump(com.vinylla.tv.designsystem.perf.PerfCounters.Counter.HOME) }
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {

@@ -122,6 +122,10 @@ fun PlayerScreen(
     /** 错误重试（重新取址当前曲）。 */
     onRetry: () -> Unit = {},
 ) {
+    // perf: debug counter —— 播放页根内容每次重组 +1（release 由 enabled 开关短路）
+    androidx.compose.runtime.SideEffect {
+        com.vinylla.tv.designsystem.perf.PerfCounters.bump(com.vinylla.tv.designsystem.perf.PerfCounters.Counter.PLAYER)
+    }
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }

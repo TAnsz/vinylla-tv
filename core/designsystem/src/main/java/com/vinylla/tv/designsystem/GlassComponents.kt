@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipPath
+import com.vinylla.tv.designsystem.perf.PerfCounters
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,8 +88,16 @@ fun GlassCover(
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
     contentDescription: String? = null,
 ) {
+    // perf: debug counter —— 封面每次重组 +1（release 由 enabled 开关短路）
+    SideEffect { PerfCounters.bump(PerfCounters.Counter.COVER) }
     Box(
         modifier = modifier
+            // perf: debug counter —— 封面每次绘制 +1（区分重组 vs 绘制；先计数再画，
+            // 不改绘制路径本身）
+            .drawWithContent {
+                PerfCounters.bump(PerfCounters.Counter.COVER_DRAW)
+                drawContent()
+            }
             .drawWithCache {
                 // 缓存段：尺寸/shape/accent 不变只执行一次（P3 预烘，对照 Aerial AppTile）。
                 // toPath 是 designsystem 同包共用 helper（FocusRing.kt:183）。

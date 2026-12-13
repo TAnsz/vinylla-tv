@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.vinylla.tv.designsystem.perf.PerfCounters
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -237,6 +239,8 @@ fun GlassMediaCard(
     onClick: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
+    // perf: debug counter —— 卡片每次重组 +1（卡顿定位用，release 由 enabled 开关短路）
+    SideEffect { PerfCounters.bump(PerfCounters.Counter.CARD) }
 
     GlassSurface(
         modifier = modifier
