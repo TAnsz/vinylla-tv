@@ -4,6 +4,7 @@ import com.vinylla.tv.designsystem.GlassTokens
 import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -97,5 +98,28 @@ class SettingsContractTest {
         val paragraphs = notesParagraphs("A\r\n\r\n\r\nB")
         assertEquals(listOf("A", "B"), paragraphs)
         assertEquals("A\n\nB", joinParagraphs(paragraphs))
+    }
+
+    /**
+     * 行点击的接线：这里只能测「弹层占用状态」这一层纯逻辑。
+     *
+     * UI 派发（tap / 确定键真的打到某个 Surface 上）在 JVM 单测里测不到：
+     * 需要 Compose UI 测试 + 设备（或 Robolectric），本项目两模块都没有那套依赖，
+     * 也不允许为了本轮临时加依赖。所以「行能不能被点开」的验证拆成两半：
+     * ①库侧真因已用字节码确认（tv-material3 1.0.0 的可点 Surface 无 pointerInput，
+     *   见 SettingsScreen.kt 里 SettingActionRow 的 KDoc）；
+     * ②本页的接线逻辑（有弹层时行点击/返回键不接力）由下面这条守住。
+     */
+    @Test
+    fun `弹层占用状态拦下行点击与返回键`() {
+        assertFalse(SettingsOverlayState().anyOpen, "无弹层时行点击必须能接力")
+        assertTrue(SettingsOverlayState(cacheLimitPicker = true).anyOpen)
+        assertTrue(SettingsOverlayState(audioCacheConfirm = true).anyOpen)
+        assertTrue(SettingsOverlayState(addressCacheConfirm = true).anyOpen)
+        assertTrue(SettingsOverlayState(updateDialog = true).anyOpen)
+        // 多个弹层同时标记也只算「占用」，不叠加、不互相抵消。
+        assertTrue(
+            SettingsOverlayState(audioCacheConfirm = true, updateDialog = true).anyOpen,
+        )
     }
 }

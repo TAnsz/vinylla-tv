@@ -6,8 +6,11 @@
 package com.vinylla.tv.feature.search
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,7 +62,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -462,7 +465,6 @@ private fun TrackResultRow(
             .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
-            onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = SearchRowMinHeight)
@@ -476,6 +478,8 @@ private fun TrackResultRow(
                 )
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(onClick = onClick)
                 // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
@@ -493,14 +497,11 @@ private fun TrackResultRow(
                         if (!track.interval.isNullOrBlank()) append("，${track.interval}")
                     }
                 },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            shape = shape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Row(
                 modifier = Modifier
@@ -643,20 +644,18 @@ private fun TonalIconChip(
             .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
-            onClick = onClick,
             modifier = Modifier
                 .height(44.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.02f)
+                .clickable(onClick = onClick)
                 .semantics { contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
@@ -687,19 +686,17 @@ private fun ClearTextButton(
             .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
-            onClick = onClick,
             modifier = Modifier
                 .height(44.dp)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.02f)
+                .clickable(onClick = onClick)
                 .semantics { contentDescription = "清空搜索词" },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            shape = shape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Box(
                 modifier = Modifier.padding(horizontal = GlassTokens.SpaceM),
@@ -708,6 +705,27 @@ private fun ClearTextButton(
                 Text(text = "清空", color = GlassTokens.Ink, style = GlassTokens.TypeRow, maxLines = 1)
             }
         }
+    }
+}
+
+/**
+ * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`。
+ *
+ * 本模块的可点控件一律「非可点 `Surface` + `Modifier.clickable`」：
+ * tv-material3 1.0.0 的可点 Surface 只实现遥控器路径（库字节码 `SurfaceKt.tvClickable`
+ * = `handleDPadEnter + focusable + semantics`，相关三个类里 `pointerInput` /
+ * `ClickableKt.clickable` 引用数为 0），真机上 tap 不响应，所以焦点缩放也要自己给。
+ */
+@Composable
+internal fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
+    val value by animateFloatAsState(
+        targetValue = if (focused) scale else 1f,
+        animationSpec = tween(GlassTokens.MotionMillis),
+        label = "focusScaleAt",
+    )
+    return this.graphicsLayer {
+        scaleX = value
+        scaleY = value
     }
 }
 
