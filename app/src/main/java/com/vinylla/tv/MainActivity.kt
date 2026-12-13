@@ -83,10 +83,11 @@ import com.vinylla.tv.update.UpdateInstaller
 import com.vinylla.tv.update.UpdateParser
 import com.vinylla.tv.update.UpdateState
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 /**
  * 应用入口：玻璃档位全局注入一次，页面切换用轻量 route 状态（sealed interface + when）。
@@ -271,6 +272,11 @@ internal object LibraryRef {
     private val counter = androidx.compose.runtime.mutableIntStateOf(0)
     val version: Int get() = counter.intValue
     fun bump() { counter.intValue++ }
+}
+
+/** 首屏耗时打点（真机验「冷启动→首帧有内容」），验完可留。 */
+internal object HomeWire {
+    const val TAG = "HomeWire"
 }
 
 @Composable
@@ -461,47 +467,100 @@ private fun AppRoot() {
         rankDetailName = ""
         rankDetailState = null
 
-        val cached = cache.readRecommend(platform, RECOMMEND_ORDER)
-        if (!cached.isNullOrEmpty()) {
-            val cachedFeatured = cached.first()
-            homeState = HomeUiState.Content(
-                com.vinylla.tv.feature.home.HomeContent(
-                    featured = cachedFeatured,
-                    playlists = cached,
-                    tracks = cache.readPlaylist(platform, cachedFeatured.id)?.tracks.orEmpty().take(12),
-                )
-            )
-        } else {
-            homeState = HomeUiState.Loading
+        // 先缓存后刷新：缓存读取在 IO 线程（冷启动首屏不阻塞主线程），
+        // 有缓存立即渲染（哪怕后台还在刷新）；只有「无缓存」才显示加载态。
+        launch(Dispatchers.IO) {
+            val t0 = System.currentTimeMillis()
+            val cached = cache.readRecommend(platform, RECOMMEND_ORDER)
+            val cachedTracks = cached?.firstOrNull()?.let {
+                cache.readPlaylist(platform, it.id)?.tracks.orEmpty().take(12)
+            }
+            android.util.Log.i(HomeWire.TAG, "缓存读取 ${System.currentTimeMillis() - t0}ms platform=${platform.id} ${if (cached.isNullOrEmpty()) "无缓存" else "${cached.size} 条"}")
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (!cached.isNullOrEmpty()) {
+                    val cachedFeatured = cached.first()
+                    homeState = HomeUiState.Content(
+                        com.vinylla.tv.feature.home.HomeContent(
+                            featured = cachedFeatured,
+                            playlists = cached,
+                            tracks = cachedTracks.orEmpty(),
+                        ),
+                    )
+                } else {
+                    homeState = HomeUiState.Loading
+                }
+            }
         }
 
         val p = MusicProviders.of(platform)
         if (p == null) {
-            if (cached.isNullOrEmpty()) homeState = HomeUiState.Error("平台暂未支持")
+            homeState = HomeUiState.Error("平台暂未支持")
             rankListState = ToplistUiState.Error("平台暂未支持")
             return@LaunchedEffect
         }
         homeFetchJob = scope.launch {
-            val recommended = p.recommendPlaylists(order = RECOMMEND_ORDER, page = 1)
-            val playlists = recommended.data
-            if (playlists.isNullOrEmpty()) {
-                // 已有缓存就不覆盖成错误页：网络抖动不该让首页白屏。
-                if (cached.isNullOrEmpty()) {
-                    homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+            val t0 = System.currentTimeMillis()
+            val timedOut = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                // 并发拉取：推荐歌单与首个歌单详情并行，谁先回来先渲染谁（不再串行等）。
+                val recommended = async {
+                    runCatching { p.recommendPlaylists(order = RECOMMEND_ORDER, page = 1) }
+                        .getOrElse { com.vinylla.tv.metadata.model.ProviderResult(null, com.vinylla.tv.metadata.model.MetadataError.Network(it.message ?: "异常")) }
+                }.await()
+                val playlists = recommended.data
+                if (playlists.isNullOrEmpty()) {
+                    // 已有缓存就不覆盖成错误页：网络抖动不该让首页白屏；顶部提示由界面按三态渲染。
+                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        val hasCache = cache.readRecommend(platform, RECOMMEND_ORDER)?.isNotEmpty() == true
+                        if (!hasCache) {
+                            homeState = HomeUiState.Error(recommended.error?.toString() ?: "没有取到推荐歌单")
+                        }
+                    }
+                } else {
+                    cache.writeRecommend(platform, RECOMMEND_ORDER, playlists)
+                    val featured = playlists.first()
+                    // 先渲染歌单列表（不卡在详情上），详情回来再补 tracks。
+                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        homeState = HomeUiState.Content(
+                            com.vinylla.tv.feature.home.HomeContent(
+                                featured = featured,
+                                playlists = playlists,
+                                tracks = cache.readPlaylist(platform, featured.id)?.tracks.orEmpty().take(12),
+                            ),
+                        )
+                        android.util.Log.i(HomeWire.TAG, "推荐歌单上屏 ${System.currentTimeMillis() - t0}ms（缓存 or 网络）")
+                    }
+                    val detail = async {
+                        runCatching { p.playlistDetail(featured.id, page = 1) }
+                            .getOrElse { com.vinylla.tv.metadata.model.ProviderResult(null, com.vinylla.tv.metadata.model.MetadataError.Network(it.message ?: "异常")) }
+                    }.await()
+                    detail.data?.let {
+                        cache.writePlaylist(platform, featured.id, it)
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            homeState = HomeUiState.Content(
+                                com.vinylla.tv.feature.home.HomeContent(
+                                    featured = featured,
+                                    playlists = playlists,
+                                    tracks = it.tracks.take(12),
+                                ),
+                            )
+                        }
+                    }
                 }
-                return@launch
+                Unit
+            } == null
+            if (timedOut) {
+                // 超时：缓存存在就继续用缓存 + 顶部提示由界面渲染；无缓存给错误态。
+                val hasCache = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    cache.readRecommend(platform, RECOMMEND_ORDER)?.isNotEmpty() == true
+                }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (!hasCache) {
+                        homeState = HomeUiState.Error("取数超时（10s），请检查网络后重试")
+                    }
+                }
+                android.util.Log.w(HomeWire.TAG, "首页取数超时 10s hasCache=$hasCache")
             }
-            cache.writeRecommend(platform, RECOMMEND_ORDER, playlists)
-            val featured = playlists.first()
-            val detail = p.playlistDetail(featured.id, page = 1)
-            detail.data?.let { cache.writePlaylist(platform, featured.id, it) }
-            homeState = HomeUiState.Content(
-                com.vinylla.tv.feature.home.HomeContent(
-                    featured = featured,
-                    playlists = playlists,
-                    tracks = detail.data?.tracks.orEmpty().take(12),
-                )
-            )
+            android.util.Log.i(HomeWire.TAG, "首页取数完成 总耗时 ${System.currentTimeMillis() - t0}ms")
         }
 
         // 排行榜列表也随平台刷新。
