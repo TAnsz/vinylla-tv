@@ -5,39 +5,37 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 设置页契约单测：数值、字号下限、说明行不会裁字、发布说明按段落切分不丢字。
+ * 设置页契约单测：数值按设计导出 HTML 的 tokens（px ÷ 2 = dp/sp）、
+ * 说明行不会裁字、发布说明按段落切分不丢字。
  */
 class SettingsContractTest {
 
     @Test
-    fun `安全边 圆角 焦点环 行间距符合契约`() {
+    fun `安全边 圆角 焦点环 间距按 HTML tokens 收敛`() {
         assertEquals(24, SETTINGS_SAFE_MARGIN_DP)
-        assertEquals(12, SETTINGS_RADIUS_DP)
-        assertEquals(2, SETTINGS_FOCUS_RING_DP)
-        assertEquals(12, SETTINGS_ROW_SPACING_DP)
+        assertEquals(6, SETTINGS_RADIUS_DP)
+        assertEquals(1, SETTINGS_FOCUS_RING_DP)
+        assertEquals(10, SETTINGS_ROW_SPACING_DP)
         assertEquals(24f, SettingsTokens.SafeMargin.value)
-        assertEquals(12f, SettingsTokens.Radius.value)
-        assertEquals(2f, SettingsTokens.FocusRingWidth.value)
-        assertEquals(2f, SettingsTokens.FocusRingOffset.value)
-        assertEquals(12f, SettingsTokens.RowSpacing.value)
+        assertEquals(6f, SettingsTokens.Radius.value)
+        assertEquals(1f, SettingsTokens.FocusRingWidth.value)
+        assertEquals(1f, SettingsTokens.FocusRingOffset.value)
+        assertEquals(10f, SettingsTokens.RowSpacing.value)
         assertEquals(16f, SettingsTokens.BlockGap.value)
+        assertEquals(6f, SettingsTokens.RowPaddingVertical.value)
     }
 
     @Test
-    fun `字号不低于14sp且按契约分级`() {
-        assertEquals(14, MIN_FONT_SP)
-        assertEquals(24f, SettingsTokens.TypePageTitle.fontSize.value)
-        assertEquals(20f, SettingsTokens.TypeSection.fontSize.value)
-        assertEquals(18f, SettingsTokens.TypeRowTitle.fontSize.value)
-        assertEquals(14f, SettingsTokens.TypeMeta.fontSize.value)
-        listOf(
-            SettingsTokens.TypePageTitle,
-            SettingsTokens.TypeSection,
-            SettingsTokens.TypeRowTitle,
-            SettingsTokens.TypeMeta,
-        ).forEach { style ->
-            assertTrue(style.fontSize.value >= MIN_FONT_SP, "字号 ${style.fontSize.value} 小于 14sp")
-        }
+    fun `字号按 HTML fontSize 收敛（px 除 2）`() {
+        // headline-md 32px → 16sp；headline-sm 26px → 13sp；title-md 20px → 10sp；body-md 18px → 9sp
+        assertEquals(16f, SettingsTokens.TypePageTitle.fontSize.value)
+        assertEquals(20f, SettingsTokens.TypePageTitle.lineHeight.value)
+        assertEquals(13f, SettingsTokens.TypeSection.fontSize.value)
+        assertEquals(17f, SettingsTokens.TypeSection.lineHeight.value)
+        assertEquals(10f, SettingsTokens.TypeRowTitle.fontSize.value)
+        assertEquals(14f, SettingsTokens.TypeRowTitle.lineHeight.value)
+        assertEquals(9f, SettingsTokens.TypeMeta.fontSize.value)
+        assertEquals(13f, SettingsTokens.TypeMeta.lineHeight.value)
     }
 
     @Test

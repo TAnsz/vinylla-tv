@@ -13,9 +13,9 @@ class SearchContractTest {
     @Test
     fun `安全边 圆角 焦点环符合契约`() {
         assertEquals(24f, SearchTokens.SafeMargin.value)
-        assertEquals(12f, SearchTokens.Radius.value)
-        assertEquals(2f, SearchTokens.FocusRingWidth.value)
-        assertEquals(2f, SearchTokens.FocusRingOffset.value)
+        assertEquals(6f, SearchTokens.Radius.value)
+        assertEquals(1f, SearchTokens.FocusRingWidth.value)
+        assertEquals(1f, SearchTokens.FocusRingOffset.value)
     }
 
     @Test
@@ -28,16 +28,18 @@ class SearchContractTest {
                 SearchTokens.TitleMetaGap.value +
                 SearchTokens.TypeMeta.lineHeight.value
         assertTrue(contentHeight <= SearchTokens.RowMinHeight.value, "行内容 $contentHeight 超出 72dp")
-        assertTrue(contentHeight >= 68f, "行内容 $contentHeight 过矮，两行文本会被挤")
+        // 字号按 HTML 规格收敛后行内容变矮，但两行文本（标题 + 副标题）必须放得下。
+        val twoLines = SearchTokens.TypeRowTitle.lineHeight.value + SearchTokens.TypeMeta.lineHeight.value
+        assertTrue(contentHeight >= twoLines, "行内容 $contentHeight 放不下两行文本 $twoLines")
     }
 
     @Test
     fun `字号不低于14sp且标题按契约分级`() {
-        assertEquals(24f, SearchTokens.TypePageTitle.fontSize.value)
-        assertEquals(20f, SearchTokens.TypeSection.fontSize.value)
-        assertEquals(18f, SearchTokens.TypeRowTitle.fontSize.value)
-        assertEquals(14f, SearchTokens.TypeMeta.fontSize.value)
-        assertTrue(SearchTokens.TypeKey.fontSize.value >= 14f)
+        assertEquals(16f, SearchTokens.TypePageTitle.fontSize.value)
+        assertEquals(13f, SearchTokens.TypeSection.fontSize.value)
+        assertEquals(10f, SearchTokens.TypeRowTitle.fontSize.value)
+        assertEquals(9f, SearchTokens.TypeMeta.fontSize.value)
+        assertEquals(8f, SearchTokens.TypeKey.fontSize.value)
     }
 
     @Test

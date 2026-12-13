@@ -9,10 +9,14 @@ import androidx.compose.ui.unit.sp
 /**
  * 搜索页数值契约（页面侧自持，不改 core:designsystem）。
  *
- * 口径来自界面契约（1080p 设计稿 → 960×540dp 电视空间）：安全边 24dp、列间距 12dp、
- * 区块间距 16dp、圆角 12dp、焦点环 2dp `#5B6BFF`（外偏 2dp，走 designsystem 的
- * `focusIndicatorOuter`）+ 轻微缩放、字号最小 14sp
- * （页面标题 24sp / 区块 20sp / 卡片标题 18sp / 元信息 14sp）。
+ * 口径来自设计导出的 HTML/CSS（`_notes/design-spec-from-html.md`），不是截图目测：
+ * 设计画布 1920×1080px、我们 dp 空间 960×540（1dp = 2px），所以 **设计 px ÷ 2 = dp/sp**。
+ * - spacing：8/12/20/32/48px → 4/6/10/16/24dp；gutter 24px → 12dp
+ * - radius：4/8/12px → 2/4/6dp（药丸不变）
+ * - fontSize：headline-md 32px→16sp / headline-sm 26px→13sp / title-md 20px→10sp /
+ *   body-md 18px→9sp / label-lg 16px→8sp（**先严格按稿**，可读性上调由总管统一给清单）
+ * - 焦点环：ring-2 = 2px → 1dp、外偏 ring-offset-2 = 2px → 1dp
+ * 稿里没有的元素（搜索结果行高、键格高度等）保留原值并注明「稿中无此项」。
  *
  * 色板按设计稿的七色：`#F9F9FF` / `#EEF0FF` / `#DFE8FF` / `#5B6BFF` / `#2ED3C6` /
  * `#121C2D` / `#5A6478`（GlassTokens 那套是另一条线的偏色版，本页按稿取色）。
@@ -36,51 +40,61 @@ internal object SearchTokens {
     /** 反白文字。 */
     val OnPrimary = Color(0xFFFFFFFF)
 
-    // ---- 尺寸 ----
-    /** 四周安全边：24dp。 */
+    // ---- 尺寸（全部来自设计 HTML 的 tokens，px ÷ 2 = dp）----
+    /** drop margin 48px → 24dp。 */
     val SafeMargin = 24.dp
-    /** 卡片 / 行 / 搜索框圆角：12dp（clip + 背景 + 波纹同一 shape）。 */
-    val Radius = 12.dp
-    /** 焦点环描边宽：2dp。 */
-    val FocusRingWidth = 2.dp
-    /** 焦点环外偏：2dp。 */
-    val FocusRingOffset = 2.dp
-    /** 焦点环槽位：外偏 + 描边 = 4dp（元素外留出，环才不被裁、不压邻行）。 */
+    /** rounded-xl 12px → 6dp（卡片 / 行 / 搜索框，clip + 背景 + 波纹同一 shape）。 */
+    val Radius = 6.dp
+    /** rounded-lg 8px → 4dp（封面等内层圆角）。 */
+    val RadiusSmall = 4.dp
+    /** 焦点环 ring-2 = 2px → 1dp。 */
+    val FocusRingWidth = 1.dp
+    /** ring-offset-2 = 2px → 1dp 外偏。 */
+    val FocusRingOffset = 1.dp
+    /** 焦点环槽位：外偏 + 描边 = 2dp。 */
     val FocusSlot = FocusRingOffset + FocusRingWidth
-    /** 搜索框（solid 药丸）高度：48dp。 */
-    val SearchFieldHeight = 48.dp
-    /** 结果行最小高度：72dp（两行文本完整可见）。 */
-    val RowMinHeight = 72.dp
-    /** 结果行上下内边距：各 12dp。 */
-    val RowVerticalPadding = 12.dp
-    /** 结果行标题与副标题之间：4dp。 */
-    val TitleMetaGap = 4.dp
-    /** 结果行之间：8dp（≥ 焦点环外扩 4dp，环不压邻行）。 */
-    val RowGap = 8.dp
-    /** 区块间距：16dp。 */
-    val BlockGap = 16.dp
-    /** 列间距：12dp。 */
-    val ColumnGap = 12.dp
-    /** 键盘键格高度：48dp。 */
-    val KeyHeight = 48.dp
-    /** 键格间距：8dp。 */
-    val KeyGap = 8.dp
-    /** 结果面板内边距：16dp。 */
+    /** space-lg 32px → 16dp（面板 / 卡片内边距）。 */
     val PanelPadding = 16.dp
-    /** 结果行封面：48dp（圆角 8dp）。 */
+    /** space-lg 32px → 16dp（区块间距）。 */
+    val BlockGap = 16.dp
+    /** gutter 24px → 12dp（列间距）。 */
+    val ColumnGap = 12.dp
+    /** space-md 20px → 10dp。 */
+    val SpaceM = 10.dp
+    /** space-sm 12px → 6dp。 */
+    val SpaceS = 6.dp
+    /** space-xs 8px → 4dp。 */
+    val SpaceXs = 4.dp
+
+    // ---- 以下为「稿中无此项」的沿用值，等 search 的 HTML 数值到了再改 ----
+    /** 搜索框（solid 药丸）高度：48dp（稿中无此项，沿用现有）。 */
+    val SearchFieldHeight = 48.dp
+    /** 结果行最小高度：72dp（稿中无此项，沿用现有）。 */
+    val RowMinHeight = 72.dp
+    /** 结果行上下内边距：space-sm 6dp。 */
+    val RowVerticalPadding = 6.dp
+    /** 结果行标题与副标题之间：space-xs 4dp。 */
+    val TitleMetaGap = 4.dp
+    /** 结果行之间：space-xs 4dp（≥ 焦点环槽位 2dp，环不压邻行）。 */
+    val RowGap = 4.dp
+    /** 键盘键格高度：48dp（稿中无此项，沿用现有）。 */
+    val KeyHeight = 48.dp
+    /** 键格间距：space-xs 4dp。 */
+    val KeyGap = 4.dp
+    /** 结果行封面：48dp（稿中无此项，沿用现有）。 */
     val ThumbSize = 48.dp
 
-    // ---- 字阶 ----
-    /** 页面标题：24sp。 */
-    val TypePageTitle = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-    /** 区块标题（结果面板「歌曲」）：20sp。 */
-    val TypeSection = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-    /** 结果行标题 / 搜索框文字：18sp，单行省略。 */
-    val TypeRowTitle = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-    /** 元信息（艺人 · 专辑、时长、说明）：14sp。 */
-    val TypeMeta = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal)
-    /** 键盘键面文字：16sp。 */
-    val TypeKey = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+    // ---- 字阶（设计 HTML fontSize，px ÷ 2 = sp）----
+    /** headline-md 32/40 w700 → 16sp/20sp（页面标题）。 */
+    val TypePageTitle = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+    /** headline-sm 26/34 w600 → 13sp/17sp（区块标题「歌曲」）。 */
+    val TypeSection = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+    /** title-md 20/28 w600 → 10sp/14sp（结果行标题 / 搜索框文字）。 */
+    val TypeRowTitle = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+    /** body-md 18/26 w500 → 9sp/13sp（艺人 · 专辑、时长、说明）。 */
+    val TypeMeta = TextStyle(fontSize = 9.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+    /** label-lg 16/22 w600 → 8sp/11sp（键盘键面）。 */
+    val TypeKey = TextStyle(fontSize = 8.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
 }
 
 /** 键盘列数（与 [TvKeyboardGrid] 的 10 列网格一致）。 */

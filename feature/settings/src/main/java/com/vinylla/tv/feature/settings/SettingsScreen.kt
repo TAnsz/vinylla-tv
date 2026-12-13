@@ -547,7 +547,7 @@ private fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = onClick,
@@ -621,10 +621,10 @@ private fun SettingsRow(
 private fun ActionLabel(text: String, focused: Boolean, enabled: Boolean) {
     Box(
         modifier = Modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 24.dp)
             .clip(RoundedCornerShape(SettingsTokens.Radius))
             .background(if (focused && enabled) SettingsTokens.Primary else SettingsTokens.FocusedSurface)
-            .padding(horizontal = SettingsTokens.RowSpacing, vertical = 8.dp),
+            .padding(horizontal = SettingsTokens.RowSpacing, vertical = SettingsTokens.TitleMetaGap),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -702,7 +702,7 @@ private fun MessageBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = onDismiss,
@@ -871,7 +871,7 @@ private fun SourceRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = { onToggle(!info.enabled) },

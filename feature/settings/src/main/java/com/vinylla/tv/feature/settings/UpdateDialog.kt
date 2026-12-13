@@ -202,7 +202,7 @@ private fun NotesPanel(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
     ) {
         Box(
             modifier = Modifier
@@ -281,3 +281,4 @@ private fun DownloadProgress(percent: Int) {
         )
     }
 }
+

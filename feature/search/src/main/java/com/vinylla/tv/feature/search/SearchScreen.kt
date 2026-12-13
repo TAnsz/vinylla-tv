@@ -372,7 +372,7 @@ private fun TrackResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = onClick,
@@ -429,7 +429,7 @@ private fun TrackResultRow(
                 GlassCover(
                     url = track.img.takeIf { it.isNotBlank() },
                     modifier = Modifier.size(SearchTokens.ThumbSize),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(SearchTokens.RadiusSmall),
                     accent = SearchTokens.Primary to SearchTokens.Secondary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -543,13 +543,14 @@ private fun TonalIconChip(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(20.dp)
+    // 药丸（rounded-full）：规格里药丸不随 radius tokens 变。
+    val shape = RoundedCornerShape(percent = 50)
     val desc = label
 
     Box(
         modifier = Modifier
             .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = onClick,

@@ -140,7 +140,7 @@ internal fun TvSearchField(
         modifier = modifier
             .fillMaxWidth()
             .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape),
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
     ) {
         BasicTextField(
             value = state.value,
@@ -404,7 +404,7 @@ private fun KeyCell(
         modifier = Modifier
             .height(SearchTokens.KeyHeight + SearchTokens.FocusSlot * 2)
             .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset)
             .focusProperties { applyKeyboardBoundary(row, column, fieldFocus, resultsFocus) },
     ) {
         Surface(
@@ -442,3 +442,4 @@ private fun KeyCell(
         }
     }
 }
+

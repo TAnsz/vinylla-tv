@@ -9,11 +9,14 @@ import androidx.compose.ui.unit.sp
 /**
  * 设置页数值契约（页面侧自持，不改 core:designsystem）。
  *
- * 口径来自界面契约：安全边 24dp、列间距 12dp、区块间距 16dp、圆角 12dp、
- * 焦点环 2dp `#5B6BFF`（外偏 2dp）+ 轻微缩放、字号最小 14sp
- * （页面标题 24sp / 区块 20sp / 卡片标题 18sp / 元信息 14sp）。
+ * 口径来自设计导出的 HTML/CSS（`_notes/design-spec-from-html.md`）：画布 1920×1080px、
+ * dp 空间 960×540（1dp = 2px），**设计 px ÷ 2 = dp/sp**。
+ * - spacing：8/12/20/32/48px → 4/6/10/16/24dp；margin 48px → 24dp
+ * - radius：4/8/12px → 2/4/6dp（药丸不变）
+ * - fontSize：headline-md→16sp / headline-sm→13sp / title-md→10sp / body-md→9sp
+ * - 焦点环：ring-2 → 1dp、外偏 ring-offset-2 → 1dp
  *
- * 设置页的说明文字**必须完整换行**（不许 maxLines=1 裁掉），行间距 12dp。
+ * 设置页的说明文字**必须完整换行**（不许 maxLines=1 裁掉），行间距 space-md 10dp。
  */
 internal object SettingsTokens {
     // ---- 色板（设计稿七色，按稿取色）----
@@ -39,57 +42,59 @@ internal object SettingsTokens {
     val Success = Color(0xFF21C08B)
     val Danger = Color(0xFFF0506E)
 
-    /** 四周安全边：24dp。 */
+    // ---- 尺寸（设计 HTML tokens，px ÷ 2 = dp）----
+    /** drop margin 48px → 24dp。 */
     val SafeMargin = 24.dp
-    /** 卡片 / 行 / 弹层面板圆角：12dp（clip + 背景 + 波纹同一 shape）。 */
-    val Radius = 12.dp
-    /** 焦点环描边宽：2dp。 */
-    val FocusRingWidth = 2.dp
-    /** 焦点环外偏：2dp（画在元素边界外，父级留 4dp 槽位保证不被裁）。 */
-    val FocusRingOffset = 2.dp
-
-    /** 焦点环槽位：外偏 + 描边 = 4dp。 */
+    /** rounded-xl 12px → 6dp（卡片 / 行 / 弹层面板，clip + 背景 + 波纹同一 shape）。 */
+    val Radius = 6.dp
+    /** rounded-lg 8px → 4dp（内层小圆角）。 */
+    val RadiusSmall = 4.dp
+    /** 焦点环 ring-2 = 2px → 1dp。 */
+    val FocusRingWidth = 1.dp
+    /** ring-offset-2 = 2px → 1dp 外偏。 */
+    val FocusRingOffset = 1.dp
+    /** 焦点环槽位：外偏 + 描边 = 2dp。 */
     val FocusSlot = FocusRingOffset + FocusRingWidth
-    /** 同一分组内「主标题 + 说明」行之间：12dp。 */
-    val RowSpacing = 12.dp
-    /** 区块（分组卡片）之间：16dp。 */
+    /** space-md 20px → 10dp：同一分组内「主标题 + 说明」行之间。 */
+    val RowSpacing = 10.dp
+    /** space-lg 32px → 16dp：区块（分组卡片）之间。 */
     val BlockGap = 16.dp
-    /** 分组卡片内边距：16dp。 */
+    /** space-lg 32px → 16dp：分组卡片内边距。 */
     val CardPadding = 16.dp
-    /** 设置行上下内边距：12dp。 */
-    val RowPaddingVertical = 12.dp
-    /** 行内标题与说明之间：4dp。 */
+    /** space-sm 12px → 6dp：设置行上下内边距。 */
+    val RowPaddingVertical = 6.dp
+    /** space-xs 8px → 4dp：行内标题与说明之间。 */
     val TitleMetaGap = 4.dp
-    /** 设置行最小高度：72dp（两行完整可见）。 */
+    /** space-xl 48px → 24dp（弹层按钮区间距等大间距）。 */
+    val SpaceXl = 24.dp
+    /** 设置行最小高度：72dp（稿中无此项，沿用现有）。 */
     val RowMinHeight = 72.dp
 
-    /** 页面标题：24sp。 */
-    val TypePageTitle = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-    /** 区块标题：20sp。 */
-    val TypeSection = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-    /** 行标题 / 卡片标题：18sp。 */
-    val TypeRowTitle = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-    /** 说明 / 元信息：14sp，可换行（设置页说明不裁字）。 */
-    val TypeMeta = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+    // ---- 字阶（设计 HTML fontSize，px ÷ 2 = sp）----
+    /** headline-md 32/40 w700 → 16sp/20sp（页面标题）。 */
+    val TypePageTitle = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+    /** headline-sm 26/34 w600 → 13sp/17sp（区块标题）。 */
+    val TypeSection = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+    /** title-md 20/28 w600 → 10sp/14sp（行标题 / 卡片标题）。 */
+    val TypeRowTitle = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+    /** body-md 18/26 w500 → 9sp/13sp（说明 / 元信息，可换行不裁字）。 */
+    val TypeMeta = TextStyle(fontSize = 9.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
 }
-
-/** 字号下限（sp 整数，给契约单测核对）。 */
-internal const val MIN_FONT_SP = 14
 
 /** 设置行最小高度（dp 整数，给契约单测核对）。 */
 internal const val SETTINGS_ROW_MIN_HEIGHT_DP = 72
 
-/** 行间距（dp 整数，给契约单测核对）。 */
-internal const val SETTINGS_ROW_SPACING_DP = 12
+/** 行间距（dp 整数，space-md 20px ÷ 2）。 */
+internal const val SETTINGS_ROW_SPACING_DP = 10
 
 /** 安全边（dp 整数，给契约单测核对）。 */
 internal const val SETTINGS_SAFE_MARGIN_DP = 24
 
-/** 圆角（dp 整数，给契约单测核对）。 */
-internal const val SETTINGS_RADIUS_DP = 12
+/** 圆角（dp 整数，rounded-xl 12px ÷ 2）。 */
+internal const val SETTINGS_RADIUS_DP = 6
 
-/** 焦点环宽（dp 整数，给契约单测核对）。 */
-internal const val SETTINGS_FOCUS_RING_DP = 2
+/** 焦点环宽（dp 整数，ring-2 = 2px ÷ 2）。 */
+internal const val SETTINGS_FOCUS_RING_DP = 1
 
 /**
  * 发布说明 / 失败原文按段落切分：空行分段，段内换行保留。
@@ -107,4 +112,3 @@ internal fun notesParagraphs(text: String): List<String> {
 
 /** [notesParagraphs] 的逆操作：用于单测核对「切分后不丢字」。 */
 internal fun joinParagraphs(paragraphs: List<String>): String = paragraphs.joinToString("\n\n")
-
