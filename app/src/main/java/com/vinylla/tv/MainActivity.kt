@@ -53,6 +53,7 @@ import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.M3NavigationRail
+import com.vinylla.tv.designsystem.perf.PerfCounters
 import com.vinylla.tv.designsystem.M3NowPlayingBar
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.VinyllaTopBar
@@ -147,9 +148,8 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
                     // 重组计数（debug only）：根内容每次重组 +1，R8 在 release 删掉死分支
-                    if (BuildConfig.DEBUG) {
-                        SideEffect { PerfCounters.bump(PerfCounters.Counter.ROOT) }
-                    }
+                    // perf: debug counter
+                    SideEffect { PerfCounters.bump(PerfCounters.Counter.ROOT) }
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AuroraBackground {
                             AppRoot()
@@ -1158,9 +1158,8 @@ private fun TabsRoot(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                if (BuildConfig.DEBUG) {
-                    SideEffect { PerfCounters.bump(PerfCounters.Counter.RAIL) }
-                }
+                // perf: debug counter
+                SideEffect { PerfCounters.bump(PerfCounters.Counter.RAIL) }
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
@@ -1312,9 +1311,8 @@ private fun TabsRoot(
                 }
                 // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
                 // 打开播放页语义保留在条整体（onOpenPlayer 走点击封面/文字区外的兜底入口时用）。
-                if (BuildConfig.DEBUG) {
-                    SideEffect { PerfCounters.bump(PerfCounters.Counter.BAR) }
-                }
+                // perf: debug counter
+                SideEffect { PerfCounters.bump(PerfCounters.Counter.BAR) }
                 M3NowPlayingBar(
                     modifier = Modifier.padding(
                         horizontal = GlassTokens.SafeMargin,
