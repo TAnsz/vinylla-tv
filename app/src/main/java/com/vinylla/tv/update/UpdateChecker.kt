@@ -1,5 +1,7 @@
 package com.vinylla.tv.update
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -145,7 +147,9 @@ class UpdateChecker(private val context: android.content.Context) {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun fetch(url: String, part: File, onProgress: (Float) -> Unit) {
+    private suspend fun fetch(url: String, part: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) { fetchImpl(url, part, onProgress) }
+
+    private fun fetchImpl(url: String, part: File, onProgress: (Float) -> Unit) {
         part.delete()
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
@@ -179,23 +183,25 @@ class UpdateChecker(private val context: android.content.Context) {
     }
 
     /** 带 UA 的 GET；失败返回 null，日志格式 `异常类名+状态码+主机名`（不打 query）。 */
-    private fun fetchText(url: String, timeouts: Pair<Int, Int>): String? = try {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = timeouts.first
-        c.readTimeout = timeouts.second
-        c.setRequestProperty("User-Agent", "vinylla-tv")
+    private suspend fun fetchText(url: String, timeouts: Pair<Int, Int>): String? = withContext(Dispatchers.IO) {
         try {
-            if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
-            c.inputStream.use { it.readBytes().decodeToString() }
-        } finally {
-            c.disconnect()
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = timeouts.first
+            c.readTimeout = timeouts.second
+            c.setRequestProperty("User-Agent", "vinylla-tv")
+            try {
+                if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+                c.inputStream.use { it.readBytes().decodeToString() }
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "fetch 失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
+            null
         }
-    } catch (e: Exception) {
-        android.util.Log.w(TAG, "fetch 失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
-        null
     }
 
-    private suspend fun fetchTextWithRetry(url: String, retries: Int): String? {
+    private suspend fun fetchTextWithRetry(url: String, retries: Int): String? = withContext(Dispatchers.IO) {
         repeat(retries + 1) { attempt ->
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
@@ -204,7 +210,7 @@ class UpdateChecker(private val context: android.content.Context) {
                 c.setRequestProperty("User-Agent", "vinylla-tv")
                 try {
                     if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
-                    return c.inputStream.use { it.readBytes().decodeToString() }
+                    return@withContext c.inputStream.use { it.readBytes().decodeToString() }
                 } finally {
                     c.disconnect()
                 }
@@ -212,7 +218,7 @@ class UpdateChecker(private val context: android.content.Context) {
                 android.util.Log.w(TAG, "版本检查第 ${attempt + 1} 次失败: ${e.javaClass.simpleName} ${hostOf(url)} ${e.message}")
             }
         }
-        return null
+        null
     }
 
     private fun localVersion(): String = "v" + com.vinylla.tv.BuildConfig.VERSION_NAME
