@@ -58,6 +58,18 @@ class PlayerController private constructor(
     private val _queueState = MutableStateFlow(QueueSnapshot())
     val queueState: StateFlow<QueueSnapshot> = _queueState.asStateFlow()
 
+    /**
+     * 播放模式（列表循环/单曲循环/顺序/随机）。切换不打断当前播放、不重新取址；
+     * 「播完自动下一首」的行为按模式走（见 onPlaybackStateChanged 的 STATE_ENDED 分支）。
+     */
+    private val _mode = MutableStateFlow(PlaybackModePrefs.DEFAULT)
+    val mode: StateFlow<PlaybackMode> = _mode.asStateFlow()
+
+    /** 切模式；当前曲继续播。 */
+    fun setMode(mode: PlaybackMode) {
+        _mode.value = mode
+    }
+
     /** 当前队列视图：恒等于 [queueState] 的 items（feature 层用于上一首/下一首与通知栏）。 */
     val queue: List<Track> get() = _queueState.value.items
 
@@ -347,8 +359,16 @@ class PlayerController private constructor(
                     )
                 }
                 Player.STATE_ENDED -> {
-                    // 还有下一首就自动切；最后一首播完停住（契约 B：停住语义）。
-                    if (currentIndex + 1 < queue.size) skipNext() else stop()
+                    // 「播完自动下一首」按模式走（手动 skipNext 不受 SINGLE_LOOP 限制，见 skipNext）。
+                    when (val decision = nextOnEnd(_mode.value, queue.size, currentIndex)) {
+                        NextOnEnd.ReplayCurrent -> {
+                            // 同一首从头再播：不走取址、命中现有媒体。
+                            player.seekTo(0)
+                            player.play()
+                        }
+                        is NextOnEnd.PlayAt -> playAt(decision.index)
+                        NextOnEnd.Stop -> stop()
+                    }
                 }
                 Player.STATE_IDLE -> _state.update { it.copy(state = PlaybackState.Idle) }
             }

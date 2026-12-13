@@ -68,6 +68,7 @@ class LibraryStore private constructor(private val file: File) {
     fun playlists(): List<UserPlaylist> = synchronized(lock) {
         load().sortedWith(
             compareByDescending<UserPlaylist> { it.id == FAVORITES_ID }
+                .thenByDescending { it.id == TEMP_ID } // 收藏第一、临时列表第二、其余按 updatedAt
                 .thenByDescending { it.updatedAt },
         )
     }
@@ -75,6 +76,34 @@ class LibraryStore private constructor(private val file: File) {
     fun playlist(id: String): UserPlaylist? = synchronized(lock) {
         load().firstOrNull { it.id == id }
     }
+
+    // ---- 临时播放列表（常驻，与播放队列同步；照 lx 的「试听列表」语义） ----
+
+    fun temp(): UserPlaylist = synchronized(lock) {
+        load().firstOrNull { it.id == TEMP_ID }
+            ?: UserPlaylist(TEMP_ID, TEMP_NAME, 0, System.currentTimeMillis(), emptyList()).also {
+                val all = load().toMutableList()
+                all.add(it)
+                save(all)
+            }
+    }
+
+    fun isTemp(id: String): Boolean = id == TEMP_ID
+
+    /** 用 [tracks] 整体替换临时列表（歌单「播放全部」语义，顺序保持）。 */
+    fun replaceTemp(tracks: List<LibraryTrack>) = synchronized(lock) {
+        val all = load()
+        val existing = all.firstOrNull { it.id == TEMP_ID }
+        val replaced = (existing ?: UserPlaylist(TEMP_ID, TEMP_NAME, 0, System.currentTimeMillis(), emptyList()))
+            .copy(tracks = tracks, updatedAt = System.currentTimeMillis())
+        save(
+            if (existing != null) all.map { if (it.id == TEMP_ID) replaced else it }
+            else all + replaced,
+        )
+    }
+
+    /** 单曲加入临时列表尾部；已存在（songmid+source）则复用不重复、不动位置。 */
+    fun addToTemp(track: LibraryTrack): Boolean = add(TEMP_ID, track)
 
     // ---- 写 ----
 
@@ -94,12 +123,12 @@ class LibraryStore private constructor(private val file: File) {
     }
 
     fun rename(id: String, name: String): Boolean = synchronized(lock) {
-        if (id == FAVORITES_ID) return false // 收藏固定名，不许改
+        if (id == FAVORITES_ID || id == TEMP_ID) return false // 固定列表不改名
         mutate(id) { it.copy(name = name, updatedAt = System.currentTimeMillis()) }
     }
 
     fun delete(id: String): Boolean = synchronized(lock) {
-        if (id == FAVORITES_ID) return false
+        if (id == FAVORITES_ID || id == TEMP_ID) return false // 固定列表不可删
         val all = load().toMutableList()
         val removed = all.removeAll { it.id == id }
         if (removed) save(all)
@@ -228,10 +257,20 @@ class LibraryStore private constructor(private val file: File) {
     }
 
     private fun ensureFavorites(list: MutableList<UserPlaylist>): UserPlaylist {
-        list.firstOrNull { it.id == FAVORITES_ID }?.let { return it }
+        list.firstOrNull { it.id == FAVORITES_ID }?.let { favorites ->
+            // 存量用户升级：临时列表不存在就补建（首次初始化/坏文件降级同样生效）。
+            if (list.none { it.id == TEMP_ID }) {
+                list.add(
+                    1.coerceAtMost(list.size),
+                    UserPlaylist(TEMP_ID, TEMP_NAME, 0, System.currentTimeMillis(), emptyList()),
+                )
+            }
+            return favorites
+        }
         val now = System.currentTimeMillis()
         val fav = UserPlaylist(FAVORITES_ID, FAVORITES_NAME, now, now, emptyList())
         list.add(0, fav)
+        list.add(1, UserPlaylist(TEMP_ID, TEMP_NAME, 0, now, emptyList()))
         return fav
     }
 
@@ -253,6 +292,12 @@ class LibraryStore private constructor(private val file: File) {
 
         /** 「我的收藏」默认名。 */
         const val FAVORITES_NAME = "我的收藏"
+
+        /** 「临时播放列表」固定 id：不可删、不可改名，固定排在收藏之后、自建列表之前。 */
+        const val TEMP_ID = "temp"
+
+        /** 「临时播放列表」默认名。 */
+        const val TEMP_NAME = "临时播放列表"
 
         @Volatile
         private var instance: LibraryStore? = null
