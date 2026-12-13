@@ -16,9 +16,9 @@ enum class Platform(
 ) {
     KW("kw", "酷我", true),
     TX("tx", "QQ音乐", true),
-    KG("kg", "酷狗", false),
-    WY("wy", "网易云", false),
-    MG("mg", "咪咕", false),
+    KG("kg", "酷狗", true),
+    WY("wy", "网易云", true),
+    MG("mg", "咪咕", true),
     ;
 
     companion object {

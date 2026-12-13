@@ -1,7 +1,10 @@
 package com.vinylla.tv.metadata.platform
 
+import com.vinylla.tv.metadata.kg.KgProvider
 import com.vinylla.tv.metadata.kw.KwProvider
+import com.vinylla.tv.metadata.mg.MgProvider
 import com.vinylla.tv.metadata.tx.TxProvider
+import com.vinylla.tv.metadata.wy.WyProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,11 +23,13 @@ class MusicProvidersTest {
     }
 
     @Test
-    fun `首期只开酷我与QQ音乐`() {
+    fun `五个平台都能拿到真 provider`() {
         assertTrue(MusicProviders.of(Platform.KW) is KwProvider)
         assertTrue(MusicProviders.of(Platform.TX) is TxProvider)
-        assertEquals(null, MusicProviders.of(Platform.KG))
-        assertEquals(null, MusicProviders.ofId("wy"))
+        assertTrue(MusicProviders.of(Platform.KG) is KgProvider)
+        assertTrue(MusicProviders.of(Platform.WY) is WyProvider)
+        assertTrue(MusicProviders.of(Platform.MG) is MgProvider)
+        assertEquals(null, MusicProviders.ofId("zq"))
         assertEquals(null, MusicProviders.ofId(null))
     }
 
@@ -32,6 +37,6 @@ class MusicProvidersTest {
     fun `设置页列表按枚举顺序给全五个平台`() {
         val items = MusicProviders.items()
         assertEquals(Platform.entries.toList(), items.map { it.platform })
-        assertEquals(2, items.count { it.supported })
+        assertEquals(5, items.count { it.supported })
     }
 }
