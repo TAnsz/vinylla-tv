@@ -182,6 +182,10 @@ private fun playMetadata(
         val media = resolved.data
         if (media != null) {
             val resolvedTrack = track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            android.util.Log.i(
+                "PlayerWire",
+                "track.url.len=${media.url.length} host=${runCatching { java.net.URL(media.url).host }.getOrDefault("?")}",
+            )
             val library = LibraryStore.get(context)
             library.addToTemp(
                 LibraryStore.LibraryTrack(

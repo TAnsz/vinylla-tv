@@ -305,8 +305,30 @@ class PlayerController private constructor(
         _queueState.value = QueueSnapshot(items, clamped)
     }
 
+    /**
+     * 诊断日志（TAG=PlayerWire，冻结期只加日志不改行为）：
+     * 定位「校验过的 url 与进 Media3 的串不一致」——打完整码点、trim 对比、Uri 归一化对比、header key 列表。
+     */
+    private fun logLoadDiagnostics(track: com.vinylla.tv.player.model.Track) {
+        runCatching {
+            val url = track.url
+            val uriNormalized = android.net.Uri.parse(url).toString()
+            val uriChanged = uriNormalized != url
+            val codepoints = url.take(120).map { it.code }.joinToString(",") { it.toString() }
+            android.util.Log.i(
+                WIRE_TAG,
+                "loadCurrent url.len=${url.length} trimSame=${url == url.trim()} " +
+                    "uriChanged=$uriChanged uri.len=${uriNormalized.length} " +
+                    "uri.head40=${uriNormalized.take(40)} uri.tail40=${uriNormalized.takeLast(40)} " +
+                    "headerKeys=${track.headers.keys.joinToString(",")}",
+            )
+            android.util.Log.d(WIRE_TAG, "loadCurrent url.cp120=[$codepoints]")
+        }
+    }
+
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
+        logLoadDiagnostics(track)
         // 全局共享一个 OkHttpClient（对齐 lx-music-mobile src/utils/request.js：一处
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
@@ -402,6 +424,16 @@ class PlayerController private constructor(
         override fun onPlayerError(error: PlaybackException) {
             val kind = classify(error)
             val detail = describeError(error)
+            // 诊断：Media3 实际拿去请求的 uri（对比 loadCurrent 里打的原始串）。
+            runCatching {
+                val dsUri = generateSequence(error.cause) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.HttpDataSourceException>()
+                    .firstOrNull()?.dataSpec?.uri?.toString().orEmpty()
+                android.util.Log.w(
+                    WIRE_TAG,
+                    "onPlayerError ds.uri.len=${dsUri.length} head40=${dsUri.take(40)} tail40=${dsUri.takeLast(40)}",
+                )
+            }
             // 首次错误原文必须落日志：下面自动重试一次，失败态不会写进 state，只有日志能查。
             Log.w(TAG, "播放失败 kind=$kind 第${if (retriedCurrent) 2 else 1}次 $detail", error)
             // 网络 / 5xx 自动重试一次
@@ -501,6 +533,7 @@ class PlayerController private constructor(
 
     companion object {
         private const val TAG = "PlayerController"
+        private const val WIRE_TAG = "PlayerWire"
         private const val DEFAULT_UA = "VinyllaTV/0.1 (Android TV)"
 
         /**
