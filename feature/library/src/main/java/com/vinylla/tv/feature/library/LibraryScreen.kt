@@ -95,6 +95,9 @@ fun LibraryScreen(
     var renameTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
     var deleteTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
     val firstRowFocus = entryFocus ?: remember { FocusRequester() }
+    // 弹层关闭焦点归还目标：「＋新建」与右栏「重命名/删除」按钮。
+    val createButtonFocus = remember { FocusRequester() }
+    val rowActionFocus = remember { FocusRequester() }
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {
@@ -165,6 +168,7 @@ fun LibraryScreen(
                             onCreateClick = { showCreateDialog = true },
                             onMoveRight = { runCatching { playAllAnchor.requestFocus() } },
                             playAllAnchor = playAllAnchor,
+                            createButtonFocus = createButtonFocus,
                             modifier = Modifier.width(280.dp),
                         )
                         // 右栏：详情。首行 ← 回左栏；播放全部挂锚点。
@@ -181,16 +185,18 @@ fun LibraryScreen(
                             playAllAnchor = playAllAnchor,
                             onMoveLeft = { runCatching { leftColumnFocus.requestFocus() } },
                             focusTrackKey = focusTrackKey,
+                            rowActionFocus = rowActionFocus,
                         )
                     }
                 }
 
-                // 新建播放列表弹层。
+                // 新建播放列表弹层：关闭归还焦点到「＋新建」按钮。
                 if (showCreateDialog) {
                     NameEditDialog(
                         title = "新建播放列表",
                         confirmLabel = "创建",
                         initialName = "",
+                        restoreFocus = createButtonFocus,
                         onConfirm = { name ->
                             showCreateDialog = false
                             onCreatePlaylist(name)
@@ -199,12 +205,13 @@ fun LibraryScreen(
                     )
                 }
 
-                // 重命名弹层。
+                // 重命名弹层：关闭归还焦点到「重命名」按钮。
                 renameTarget?.let { target ->
                     NameEditDialog(
                         title = "重命名播放列表",
                         confirmLabel = "保存",
                         initialName = target.name,
+                        restoreFocus = rowActionFocus,
                         onConfirm = { name ->
                             renameTarget = null
                             onRenamePlaylist(target.id, name)
@@ -213,12 +220,13 @@ fun LibraryScreen(
                     )
                 }
 
-                // 删除确认弹层。
+                // 删除确认弹层：关闭归还焦点到「删除」按钮。
                 deleteTarget?.let { target ->
                     ConfirmDialog(
                         title = "删除播放列表",
                         message = "确定删除「${target.name}」？该列表的 ${target.trackCount} 首曲目记录会一并移除。",
                         confirmLabel = "删除",
+                        restoreFocus = rowActionFocus,
                         onConfirm = {
                             deleteTarget = null
                             onDeletePlaylist(target.id)
@@ -243,6 +251,8 @@ private fun PlaylistListColumn(
     modifier: Modifier = Modifier,
     /** 右栏「播放全部」的锚点：左栏行按 → 的落点。 */
     playAllAnchor: FocusRequester,
+    /** 「＋新建」按钮：弹层关闭后焦点归还目标。 */
+    createButtonFocus: FocusRequester,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
         LazyColumn(
@@ -300,6 +310,7 @@ private fun PlaylistListColumn(
         GlassButton(
             label = "＋ 新建播放列表",
             kind = GlassButtonKind.Secondary,
+            focusRequester = createButtonFocus,
             onClick = onCreateClick,
         )
     }
@@ -323,6 +334,8 @@ private fun PlaylistDetailColumn(
     onMoveLeft: () -> Unit,
     /** 要恢复焦点的曲目 key（`source|songmid`），null 走默认首行。 */
     focusTrackKey: String? = null,
+    /** 「重命名/删除」按钮：弹层关闭后焦点归还目标。 */
+    rowActionFocus: FocusRequester,
 ) {
     val playAllFocus = remember { FocusRequester() }
 
@@ -365,7 +378,7 @@ private fun PlaylistDetailColumn(
             }
             // 重命名 / 删除 chip：收藏与临时播放列表不显示。
             if (!detail.playlist.isFavorites && !detail.playlist.isTemp) {
-                GlassButton(label = "重命名", onClick = { onRename(detail.playlist) })
+                GlassButton(label = "重命名", focusRequester = rowActionFocus, onClick = { onRename(detail.playlist) })
                 GlassButton(label = "删除", onClick = { onDelete(detail.playlist) })
             }
         }
@@ -480,11 +493,14 @@ private fun PlaylistDetailColumn(
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
-private fun NameEditDialog(    title: String,
+private fun NameEditDialog(
+    title: String,
     confirmLabel: String,
     initialName: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** 弹层关闭后焦点归还目标（触发按钮），透传 GlassOverlay.restoreFocus。 */
+    restoreFocus: FocusRequester? = null,
 ) {
     var name by remember { mutableStateOf(initialName) }
     val inputFocus = remember { FocusRequester() }
@@ -492,7 +508,7 @@ private fun NameEditDialog(    title: String,
 
     LaunchedEffect(Unit) { runCatching { inputFocus.requestFocus() } }
 
-    GlassOverlay(visible = true, onDismiss = onDismiss) {
+    GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Column(
             modifier = Modifier
                 .width(560.dp)
@@ -563,11 +579,13 @@ private fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    /** 弹层关闭后焦点归还目标（触发按钮），透传 GlassOverlay.restoreFocus。 */
+    restoreFocus: FocusRequester? = null,
 ) {
     val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
 
-    GlassOverlay(visible = true, onDismiss = onDismiss) {
+    GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Column(
             modifier = Modifier
                 .width(420.dp)
