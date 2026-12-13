@@ -209,8 +209,9 @@ private fun MetadataError.describe(): String = when (this) {
 /**
  * [MusicMetadata] → lx 旧格式 musicInfo（JSON 串），键名照 lx `src/utils/index.ts:82-123`。
  *
- * 只填 kw 会读的键；`hash` / `strMediaMid` / `copyrightId` 是 kg/tx/mg 的字段，kw 不带，这里不造。
- * `interval` 用 lx 的 `mm:ss` 文本（秒数由 `intervalSec` 换算），没有秒数就不给该键。
+ * 键名和 lx 的 musicInfo 对齐，五家平台的可选字段都按需带上：
+ * `hash`（kg）、`strMediaMid`（tx）、`copyrightId`/`lrcUrl`（mg）、`albumId` 等；
+ * 空值一律不写，避免脚本把空串当有效字段。`interval` 用 lx 的 `mm:ss` 文本。
  */
 private fun MusicMetadata.toLxMusicInfo(): String = buildJsonObject {
     put("name", name)
@@ -220,6 +221,10 @@ private fun MusicMetadata.toLxMusicInfo(): String = buildJsonObject {
     put("albumName", albumName)
     put("img", img)
     albumId?.takeIf { it.isNotBlank() }?.let { id -> put("albumId", id) }
+    hash?.takeIf { it.isNotBlank() }?.let { value -> put("hash", value) }
+    strMediaMid?.takeIf { it.isNotBlank() }?.let { value -> put("strMediaMid", value) }
+    copyrightId?.takeIf { it.isNotBlank() }?.let { value -> put("copyrightId", value) }
+    lrcUrl?.takeIf { it.isNotBlank() }?.let { value -> put("lrcUrl", value) }
     intervalSec?.takeIf { it > 0 }?.let { sec -> put("interval", sec.toMinSecText()) }
     putJsonObject("typeUrl") { typeUrl.forEach { (type, url) -> put(type, url) } }
     putJsonArray("types") { types.forEach { type -> addJsonObject { put("type", type.type); put("size", type.size) } } }

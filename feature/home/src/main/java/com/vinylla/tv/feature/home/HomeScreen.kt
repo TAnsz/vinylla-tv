@@ -60,13 +60,12 @@ import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaylistSummary
 
 /**
- * 首页（M3 图像驱动版）：hero 整幅封面背景 + 深色媒体蒙层，平台 chip 行，
- * 热门单曲行 + 推荐歌单行。零玻璃：蒙层浓度 ≥ 0.5，文字全部落在蒙层侧。
+ * 首页（M3 图像驱动版）：hero 整幅封面背景 + 深色媒体蒙层（纯展示、无按钮），
+ * 平台 chip 行、推荐歌单行 + 热门单曲行。零玻璃：蒙层浓度 ≥ 0.5。
  *
  * 焦点链（确定性入口，不依赖默认焦点搜索）：
- * - 进页 / Tab 行按 ↓：落在 hero 的「播放」按钮上。
- * - hero 内 ←/→：在「播放」「收藏」间移动；行首再按 ←、行尾再按 → 切换 hero。
- * - 从 hero 按 ↓：进入平台 chip 行；chip 行按 ↑ 回 hero。
+ * - 进页 / Tab 行按 ↓：落在平台 chip 行第一颗 chip（hero 不可聚焦）。
+ * - chip 行按 ↑：无 hero 焦点可回，保留在 chip 行（返回键走外层）。
  * - chip 行按 ↓：进入推荐歌单行第一张卡；歌单行按 ↑ 回 chip 行。
  * - 返回键由外层统一处理（内容区 → Tab 行 → 退出）。
  *
@@ -85,10 +84,9 @@ fun HomeScreen(
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
 ) {
-    var featuredIndex by remember { mutableStateOf(0) }
     val firstPlaylistFocus = remember { FocusRequester() }
-    val featuredFocus = entryFocus ?: remember { FocusRequester() }
-    val firstChipFocus = remember { FocusRequester() }
+    // 首页焦点入口 = 平台 chip 行第一颗；外层 entryFocus 仍接 chip 行（外部语义不变）。
+    val firstChipFocus = entryFocus ?: remember { FocusRequester() }
 
     DeviceScaleBox(modifier = modifier) {
         when (state) {
@@ -117,10 +115,6 @@ fun HomeScreen(
             is HomeUiState.Content -> {
                 val content = state.content
                 val featured = content.featured
-                val index = featuredIndex.coerceIn(
-                    0,
-                    (content.playlists.size - 1).coerceAtLeast(0),
-                )
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -134,8 +128,6 @@ fun HomeScreen(
                         item(key = "featured") {
                             FeaturedHero(
                                 playlist = featured,
-                                entryFocus = featuredFocus,
-                                onPlay = { onOpenPlaylist(featured) },
                                 onMoveDown = { runCatching { firstChipFocus.requestFocus() } },
                             )
                         }
@@ -146,7 +138,6 @@ fun HomeScreen(
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
                             firstChipFocus = firstChipFocus,
-                            onMoveUp = { runCatching { featuredFocus.requestFocus() } },
                             onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
                         )
                     }
@@ -221,19 +212,14 @@ private fun HomeSection(
 }
 
 /**
- * hero 主视觉：整幅封面铺满圆角卡 + 右侧深色媒体蒙层（浓度 0.55），
- * 文字与按钮全落在蒙层一侧（M3 hero 做法）。
+ * hero 主视觉：整幅封面铺满圆角卡 + 深色媒体蒙层（浓度 ≥ 0.55）。
+ * 整块纯展示：不可聚焦、不响应确定键；焦点入口直接是下方的平台 chip 行。
  */
 @Composable
 private fun FeaturedHero(
     playlist: PlaylistSummary,
-    entryFocus: FocusRequester,
-    onPlay: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
-    val favFocus = remember { FocusRequester() }
-    // 行内位置：焦点在哪颗胶囊上。决定左右键是「行内移动」还是「切换 hero」。
-    var activeButton by remember { mutableStateOf(0) }
     val accent = glassAccentOf(playlist.id)
 
     Column(
@@ -261,7 +247,7 @@ private fun FeaturedHero(
                         .background(Brush.linearGradient(listOf(accent.first, accent.second))),
                 )
             }
-            // 深色媒体蒙层：从左向右加深，文字只落在 ≥0.5 的一侧。
+            // 深色媒体蒙层：文字只落在 ≥0.5 的一侧。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -274,29 +260,24 @@ private fun FeaturedHero(
                         ),
                     ),
             )
-            // 文字与操作，全部白色，落在蒙层上。
+            // 文字信息，全部白色，落在蒙层上；无按钮。
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(GlassTokens.SpaceXl),
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                        .background(GlassTokens.SecondaryStart)
+                        .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(GlassTokens.RadiusPill))
-                            .background(GlassTokens.SecondaryStart)
-                            .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = "本周精选",
-                            color = Color(0xFF0B1120),
-                            style = GlassTokens.TypeCaption,
-                        )
-                    }
+                    Text(
+                        text = "本周精选",
+                        color = Color(0xFF0B1120),
+                        style = GlassTokens.TypeCaption,
+                    )
                 }
                 Text(
                     text = playlist.name,
@@ -312,81 +293,31 @@ private fun FeaturedHero(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceS))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                    modifier = Modifier.onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (event.key) {
-                            Key.DirectionLeft -> {
-                                if (activeButton == 0) {
-                                    // 行首再按 ←：不切 hero（单 hero 版本，保留行为不变）。
-                                } else {
-                                    runCatching { entryFocus.requestFocus() }
-                                }
-                                true
-                            }
-
-                            Key.DirectionRight -> {
-                                if (activeButton == 1) {
-                                    // 行尾再按 →：保留原「切换」入口语义占位（单 hero 下无操作）。
-                                } else {
-                                    runCatching { favFocus.requestFocus() }
-                                }
-                                true
-                            }
-
-                            // ↓：确定性入口，进平台 chip 行。
-                            Key.DirectionDown -> {
-                                onMoveDown()
-                                true
-                            }
-
-                            else -> false
-                        }
-                    },
-                ) {
-                    Box(modifier = Modifier.onFocusChanged { if (it.isFocused) activeButton = 0 }) {
-                        GlassButton(
-                            label = "播放",
-                            kind = GlassButtonKind.Primary,
-                            focusRequester = entryFocus,
-                            onClick = onPlay,
-                            leading = {
-                                Text(text = "▶", color = GlassTokens.OnPrimary, style = GlassTokens.TypeBody)
-                            },
-                        )
-                    }
-                    Box(modifier = Modifier.onFocusChanged { if (it.isFocused) activeButton = 1 }) {
-                        GlassButton(label = "收藏", focusRequester = favFocus, onClick = onPlay)
-                    }
-                }
             }
         }
     }
 }
 
 /**
- * 平台 chip 行：酷我 / QQ音乐可选，酷狗 / 网易云 / 咪咕置灰标「即将支持」。
- * UI 层只回显 platformId，切换回调外层。
+ * 平台 chip 行：五个平台（kg/wy/mg 已由音源线补齐，全部可选）。
+ * UI 层只回显 platformId，切换回调外层。↑ 无上一区（hero 不可聚焦），留给外层。
  */
 @Composable
 private fun PlatformChipRow(
     platformId: String,
     onPlatformChange: (String) -> Unit,
     firstChipFocus: FocusRequester,
-    onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
-    // 与总管契约一致的平台清单；supported=false 的置灰。
-    data class PlatformOption(val id: String, val label: String, val supported: Boolean)
+    // 与音源契约一致的平台清单；全部可选。
+    data class PlatformOption(val id: String, val label: String)
 
     val platforms = listOf(
-        PlatformOption("kw", "酷我", true),
-        PlatformOption("tx", "QQ音乐", true),
-        PlatformOption("kg", "酷狗", false),
-        PlatformOption("wy", "网易云", false),
-        PlatformOption("mg", "咪咕", false),
+        PlatformOption("kw", "酷我"),
+        PlatformOption("tx", "QQ音乐"),
+        PlatformOption("kg", "酷狗"),
+        PlatformOption("wy", "网易云"),
+        PlatformOption("mg", "咪咕"),
     )
 
     Row(
@@ -395,11 +326,6 @@ private fun PlatformChipRow(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.DirectionUp -> {
-                        onMoveUp()
-                        true
-                    }
-
                     Key.DirectionDown -> {
                         onMoveDown()
                         true
@@ -415,8 +341,6 @@ private fun PlatformChipRow(
             VinyllaFilterChip(
                 label = option.label,
                 selected = option.id == platformId,
-                enabled = option.supported,
-                badge = if (option.supported) null else "即将支持",
                 focusRequester = if (i == 0) firstChipFocus else null,
                 onClick = { onPlatformChange(option.id) },
             )

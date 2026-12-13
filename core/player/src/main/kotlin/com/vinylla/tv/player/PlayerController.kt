@@ -10,11 +10,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.vinylla.tv.player.cache.AudioCache
 import com.vinylla.tv.player.model.ErrorKind
+import java.io.File
 import com.vinylla.tv.player.model.PlaybackState
 import com.vinylla.tv.player.model.PlayerError
 import com.vinylla.tv.player.model.PlayerState
@@ -64,6 +67,11 @@ class PlayerController private constructor(
     private var retriedCurrent = false
     private var ducked = false
     private var pollerJob: Job? = null
+
+    /** 音频文件缓存目录（filesDir/audio-cache），惰性初始化一次。 */
+    private val audioCacheDir: File by lazy {
+        File(context.applicationContext.filesDir, AudioCache.CACHE_DIR_NAME).apply { mkdirs() }
+    }
 
     private val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(15_000, 60_000, 2_500, 5_000)
@@ -280,9 +288,18 @@ class PlayerController private constructor(
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
         // header 经 setDefaultRequestProperties 注入（Media3 1.4.1 官方 API）。
-        val dsFactory = OkHttpDataSource.Factory(httpClient)
+        val upstream = OkHttpDataSource.Factory(httpClient)
             .setUserAgent(track.headers["User-Agent"] ?: DEFAULT_UA)
             .setDefaultRequestProperties(track.headers)
+        // 音频文件缓存：只对 http(s) 媒体生效（其它协议保持直连），缓存 key 用完整 URL。
+        // 边播边存的流式缓存，播过的片段重播直接命中本地，不再打网络；
+        // UrlCache（取址结果）与此分工：首次取址用，两者互补。
+        val isHttp = track.url.startsWith("http://") || track.url.startsWith("https://")
+        val dsFactory: DataSource.Factory = if (isHttp) {
+            AudioCache.dataSourceFactory(upstream, audioCacheDir)
+        } else {
+            upstream
+        }
         val msFactory = DefaultMediaSourceFactory(dsFactory)
         player.setMediaSource(msFactory.createMediaSource(track.toMediaItem()))
         player.prepare()

@@ -102,6 +102,9 @@ fun PlayerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     controller: PlayerController = PlayerController.get(LocalContext.current),
+    onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    favoriteSongmids: Set<String> = emptySet(),
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
@@ -345,7 +348,7 @@ fun PlayerScreen(
                             },
                         ) {
                             GlassButton(
-                                label = "队列",
+                                label = "播放列表",
                                 focusRequester = queueFocus,
                                 onClick = { overlay = PlayerOverlay.Queue },
                             )
@@ -366,6 +369,9 @@ fun PlayerScreen(
                         focusRequester = overlayFocus,
                         onDismiss = { closeOverlay(queueFocus) },
                         modifier = Modifier.fillMaxSize(),
+                        onAddFavorite = onAddFavorite,
+                        onAddToPlaylist = onAddToPlaylist,
+                        favoriteSongmids = favoriteSongmids,
                     )
                 }
             }
@@ -538,10 +544,14 @@ private fun PlayerControl(
 }
 
 /**
- * 播放队列抽屉：当前曲高亮 + 波形；↑↓ 选歌、确定跳播。
+ * 播放列表抽屉（原「队列」，文案已统一改名）：当前曲高亮 + 波形；↑↓ 选歌、确定跳播。
  * 数据来自 [PlayerController.queueState]，跳播走 playAt；
  * 删除/排序/插播/清空/停住走 B 段队列 API。
  * 按键：Delete 删选中行；←/→ 移动选中行排序；Menu 把选中行插播到当前曲之后。
+ *
+ * @param onAddFavorite 把某行加入收藏（数据走 LibraryStore，app 层接线）。
+ * @param onAddToPlaylist 打开「加入播放列表」选择（app 层弹层）。
+ * @param favoriteSongmids 已收藏的 songmid 集合（实心/描边心形区分），可空。
  */
 @Composable
 private fun QueueDrawer(
@@ -549,6 +559,9 @@ private fun QueueDrawer(
     focusRequester: FocusRequester,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
+    favoriteSongmids: Set<String> = emptySet(),
 ) {
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
@@ -603,7 +616,7 @@ private fun QueueDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "播放队列",
+                    text = "播放列表",
                     color = GlassTokens.Ink,
                     style = GlassTokens.TypeHeadline,
                     modifier = Modifier.weight(1f),
@@ -617,7 +630,7 @@ private fun QueueDrawer(
             if (tracks.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "队列是空的，从首页或搜索点歌开始播放",
+                        text = "播放列表是空的，从首页或搜索点歌开始播放",
                         color = GlassTokens.InkMuted,
                         style = GlassTokens.TypeBody,
                     )
@@ -653,6 +666,19 @@ private fun QueueDrawer(
                             focusRequester = if (index == 0) focusRequester else null,
                             onFocused = { selectedIndex = index },
                             onClick = { controller.playAt(index) },
+                            trailing = {
+                                // 收藏心形：实心=已在收藏。点击直接 toggle（app 层接线 LibraryStore）。
+                                Text(
+                                    text = if (track.songmid in favoriteSongmids) "♥" else "♡",
+                                    color = if (track.songmid in favoriteSongmids) {
+                                        GlassTokens.PrimaryStart
+                                    } else {
+                                        GlassTokens.InkMuted
+                                    },
+                                    style = GlassTokens.TypeBody,
+                                    modifier = Modifier.padding(end = GlassTokens.SpaceM),
+                                )
+                            },
                         )
                     }
                 }
@@ -666,9 +692,9 @@ private fun QueueDrawer(
                     GlassButton(label = "清空", onClick = { controller.clearQueue() })
                     GlassButton(label = "停住", onClick = { controller.stop() })
                     GlassButton(
-                        label = "加入队列",
+                        label = "加入播放列表",
                         onClick = {
-                            // 把当前播放的这首再追加一份到队尾（无其它入口，按契约只在抽屉里做）。
+                            // 把当前播放的这首再追加一份到播放列表尾部（无其它入口，按契约只在抽屉里做）。
                             controller.currentTrack()?.let { controller.enqueue(listOf(it)) }
                         },
                     )

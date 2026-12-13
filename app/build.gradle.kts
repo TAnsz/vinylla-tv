@@ -104,6 +104,7 @@ android {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:library"))
     implementation(project(":core:metadata"))
     implementation(project(":core:player"))
     implementation(project(":core:source"))
@@ -114,6 +115,7 @@ dependencies {
     implementation(project(":feature:search"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:toplist"))
+    implementation(project(":feature:library"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")

@@ -1,8 +1,11 @@
 package com.vinylla.tv.metadata.platform
 
 import com.vinylla.tv.metadata.MusicProvider
+import com.vinylla.tv.metadata.kg.KgProvider
 import com.vinylla.tv.metadata.kw.KwProvider
+import com.vinylla.tv.metadata.mg.MgProvider
 import com.vinylla.tv.metadata.tx.TxProvider
+import com.vinylla.tv.metadata.wy.WyProvider
 
 /** 平台 + 对应 provider（未支持的平台 provider 为 null，UI 据此置灰）。 */
 data class ProviderEntry(
@@ -24,11 +27,19 @@ object MusicProviders {
 
     private val tx: MusicProvider by lazy { TxProvider() }
 
+    private val kg: MusicProvider by lazy { KgProvider() }
+
+    private val wy: MusicProvider by lazy { WyProvider() }
+
+    private val mg: MusicProvider by lazy { MgProvider() }
+
     /** 未支持的平台返回 null，调用方不得把 null 当「无数据」处理。 */
     fun of(platform: Platform): MusicProvider? = when (platform) {
         Platform.KW -> kw
         Platform.TX -> tx
-        Platform.KG, Platform.WY, Platform.MG -> null
+        Platform.KG -> kg
+        Platform.WY -> wy
+        Platform.MG -> mg
     }
 
     /** 按 [Platform.id] 取 provider；未知 id 返回 null。 */

@@ -1,12 +1,15 @@
 package com.vinylla.tv
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +32,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.GlassMiniPlayer
 import com.vinylla.tv.designsystem.GlassRemoteHint
@@ -45,9 +49,11 @@ import com.vinylla.tv.feature.playlist.PlaylistDetailScreen
 import com.vinylla.tv.feature.playlist.PlaylistUiState
 import com.vinylla.tv.feature.search.SearchScreen
 import com.vinylla.tv.feature.settings.SettingsScreen
+import com.vinylla.tv.feature.library.LibraryScreen
 import com.vinylla.tv.feature.toplist.ToplistDetailUiState
 import com.vinylla.tv.feature.toplist.ToplistUiState
 import com.vinylla.tv.feature.toplist.ToplistScreen
+import com.vinylla.tv.library.LibraryStore
 import com.vinylla.tv.metadata.cache.MetadataCache
 import com.vinylla.tv.metadata.model.MusicMetadata
 import com.vinylla.tv.metadata.model.PlaybackResolver
@@ -57,6 +63,7 @@ import com.vinylla.tv.metadata.platform.MusicProviders
 import com.vinylla.tv.metadata.platform.Platform
 import com.vinylla.tv.metadata.platform.PlatformPrefs
 import com.vinylla.tv.player.PlayerController
+import com.vinylla.tv.player.cache.AudioCache
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.player.model.withMedia
 import com.vinylla.tv.ui.theme.VinyllaTheme
@@ -72,6 +79,13 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // P1：启动前台媒体会话服务（媒体键/通知栏/蓝牙耳机键经它分发）。
+        runCatching {
+            startForegroundService(
+                android.content.Intent(this, com.vinylla.tv.player.VinyllaMediaSessionService::class.java),
+            )
+        }
+        handleVoiceIntent(intent)
         setContent {
             VinyllaTheme {
                 // 全局玻璃档位：按机型能力一次决定，只降不升，全程沿用。
@@ -86,16 +100,31 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleVoiceIntent(intent)
+    }
+
+    /** P2：小爱/助手 MEDIA_PLAY_FROM_SEARCH → 语音点歌路径（与调试广播同一条代码路径）。 */
+    private fun handleVoiceIntent(intent: Intent?) {
+        val query = intent?.getStringExtra(android.app.SearchManager.QUERY)
+        if (intent?.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" && !query.isNullOrBlank()) {
+            VoiceSearchReceiver.playFromSearch(applicationContext, query)
+        }
+    }
 }
 
-/** 顶部 Tab 下标：与 [tabs] 顺序一致（按界面 rail：首页/歌单/排行榜/搜索/设置）。 */
+/** 顶部 Tab 下标：与 [tabs] 顺序一致（按界面 rail：首页/播放列表/歌单/排行榜/搜索/设置）。 */
 private const val TAB_HOME = 0
-private const val TAB_PLAYLIST = 1
-private const val TAB_RANK = 2
-private const val TAB_SEARCH = 3
-private const val TAB_SETTINGS = 4
+private const val TAB_LIBRARY = 1
+private const val TAB_PLAYLIST = 2
+private const val TAB_RANK = 3
+private const val TAB_SEARCH = 4
+private const val TAB_SETTINGS = 5
 private val tabs = listOf(
     GlassTabItem("首页"),
+    GlassTabItem("播放列表"),
     GlassTabItem("歌单"),
     GlassTabItem("排行榜"),
     GlassTabItem("搜索"),
@@ -116,7 +145,9 @@ private fun playMetadata(
 ) {
     val track = meta.toTrack()
     scope.launch {
-        val resolved = PlaybackResolver.get(context).resolvePlayback(meta)
+        // 音质偏好：auto → null（自动挑），其余档位原样传。
+        val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+        val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
         val media = resolved.data
         if (media != null) {
             PlayerController.get(context).play(
@@ -141,7 +172,8 @@ private fun playAll(
     if (metas.isEmpty()) return
     val first = metas.first()
     scope.launch {
-        val resolved = PlaybackResolver.get(context).resolvePlayback(first)
+        val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+        val resolved = PlaybackResolver.get(context).resolvePlayback(first, quality)
         val media = resolved.data
         if (media == null) {
             android.util.Log.w("PlaybackWiring", "播放全部取址失败: ${resolved.error}")
@@ -169,6 +201,73 @@ private fun AppRoot() {
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
+
+    // 播放列表/收藏（core/library）：LibraryStore 单例 + UI state 映射。
+    val library = remember { LibraryStore.get(context) }
+    var libraryState by remember { mutableStateOf<com.vinylla.tv.feature.library.LibraryUiState>(
+        com.vinylla.tv.feature.library.LibraryUiState.Loading,
+    ) }
+    var librarySelectedId by remember { mutableStateOf<String?>(LibraryStore.FAVORITES_ID) }
+    // 写库后递增触发 UI 重映射。
+    var libraryVersion by remember { mutableIntStateOf(0) }
+    // 播放页抽屉「加入播放列表」：待加入的曲目（非空时弹出列表选择）。
+    var addToListTarget by remember { mutableStateOf<Track?>(null) }
+
+    // 设置页需要的快照值（读一次即可；写操作后各自刷新对应字段）。
+    val qualityPrefs = remember { com.vinylla.tv.settings.QualityPrefs.get(context) }
+    var quality by remember { mutableStateOf(qualityPrefs.selected() ?: "auto") }
+    val audioCacheDir = remember { java.io.File(context.filesDir, AudioCache.CACHE_DIR_NAME) }
+    var audioCacheSizeText by remember { mutableStateOf(formatBytes(AudioCache.sizeBytes())) }
+    var audioCacheLimit by remember { mutableStateOf(AudioCache.limitBytes()) }
+    // 音质缓存上限偏好：落 SharedPreferences（key=audio_cache_limit，0=不限）。
+    val cacheLimitPrefs = remember {
+        context.getSharedPreferences("audio_cache_prefs", Context.MODE_PRIVATE)
+    }
+    // 启动恢复音频缓存上限（上次设置页选的档位；没存过用 AudioCache 默认值）。
+    LaunchedEffect(Unit) {
+        val saved = cacheLimitPrefs.getLong("audio_cache_limit", AudioCache.DEFAULT_LIMIT_BYTES)
+        if (saved != AudioCache.limitBytes()) AudioCache.setLimitBytes(saved)
+        audioCacheSizeText = formatBytes(AudioCache.sizeBytes())
+        audioCacheLimit = AudioCache.limitBytes()
+    }
+
+    fun refreshAudioCache() {
+        audioCacheSizeText = formatBytes(AudioCache.sizeBytes())
+        audioCacheLimit = AudioCache.limitBytes()
+    }
+
+    // LibraryStore → LibraryUiState 的映射（libraryVersion 或选中变化时重算）。
+    LaunchedEffect(libraryVersion, librarySelectedId) {
+        val playlists = library.playlists()
+        val selectedId = librarySelectedId?.takeIf { id -> playlists.any { it.id == id } }
+            ?: playlists.firstOrNull()?.id
+        val detail = playlists.firstOrNull { it.id == selectedId }?.let { pl ->
+            com.vinylla.tv.feature.library.PlaylistDetailUi(
+                playlist = com.vinylla.tv.feature.library.UserPlaylistUi(
+                    id = pl.id, name = pl.name, trackCount = pl.tracks.size,
+                    updatedAt = pl.updatedAt, isFavorites = pl.id == LibraryStore.FAVORITES_ID,
+                ),
+                tracks = pl.tracks.map { t ->
+                    com.vinylla.tv.feature.library.LibraryTrackUi(
+                        songmid = t.songmid, source = t.source, name = t.name, singer = t.singer,
+                        albumName = t.albumName,
+                        durationText = t.durationSec?.let { formatDuration(it) } ?: "",
+                        isFavorite = library.isFavorite(t.songmid, t.source),
+                    )
+                },
+            )
+        }
+        libraryState = com.vinylla.tv.feature.library.LibraryUiState.Content(
+            playlists = playlists.map { pl ->
+                com.vinylla.tv.feature.library.UserPlaylistUi(
+                    id = pl.id, name = pl.name, trackCount = pl.tracks.size,
+                    updatedAt = pl.updatedAt, isFavorites = pl.id == LibraryStore.FAVORITES_ID,
+                )
+            },
+            selectedId = selectedId,
+            detail = detail,
+        )
+    }
 
     // 当前音乐平台：首页 chip / 搜索 chip / 设置分组三处切换都落这一个状态 + PlatformPrefs。
     var platform by remember { mutableStateOf(platformPrefs.selected()) }
@@ -421,9 +520,118 @@ private fun AppRoot() {
             },
             onPlayAllRank = { _, metas -> playAll(context, metas, scope) { route = Route.Player } },
             onBackFromRankDetail = { rankDetailId = null },
+            libraryState = libraryState,
+            librarySelectedId = librarySelectedId,
+            onLibrarySelect = { librarySelectedId = it },
+            onLibraryCreate = { name ->
+                library.create(name)
+                libraryVersion++
+            },
+            onLibraryRename = { id, name ->
+                library.rename(id, name)
+                libraryVersion++
+            },
+            onLibraryDelete = { id ->
+                library.delete(id)
+                if (librarySelectedId == id) librarySelectedId = null
+                libraryVersion++
+            },
+            onLibraryPlayAll = { playlistId ->
+                val tracks = library.playlist(playlistId)?.tracks.orEmpty()
+                val metas = tracks.map { t ->
+                    MusicMetadata(
+                        source = t.source, songmid = t.songmid, name = t.name, singer = t.singer,
+                        albumName = t.albumName.orEmpty(), img = t.img.orEmpty(),
+                    )
+                }
+                playAll(context, metas, scope) { route = Route.Player }
+            },
+            onLibraryTrackClick = { _, trackUi ->
+                val meta = MusicMetadata(
+                    source = trackUi.source, songmid = trackUi.songmid, name = trackUi.name,
+                    singer = trackUi.singer, albumName = trackUi.albumName.orEmpty(),
+                )
+                playMetadata(context, meta, scope) { route = Route.Player }
+            },
+            onLibraryToggleFavorite = { trackUi ->
+                library.toggleFavorite(
+                    LibraryStore.LibraryTrack(
+                        songmid = trackUi.songmid, source = trackUi.source, name = trackUi.name,
+                        singer = trackUi.singer, albumName = trackUi.albumName,
+                        img = null, durationSec = null,
+                    ),
+                )
+                libraryVersion++
+            },
+            onLibraryRemoveTrack = { playlistId, trackUi ->
+                library.remove(playlistId, trackUi.songmid, trackUi.source)
+                libraryVersion++
+            },
+            quality = quality,
+            onQualityChange = { q ->
+                qualityPrefs.select(q)
+                quality = q
+            },
+            onClearAddressCache = {
+                com.vinylla.tv.metadata.model.UrlCache.get().clear()
+            },
+            audioCacheSizeText = audioCacheSizeText,
+            cacheLimitBytes = audioCacheLimit,
+            onCacheLimitChange = { bytes ->
+                AudioCache.setLimitBytes(bytes)
+                cacheLimitPrefs.edit().putLong("audio_cache_limit", bytes).apply()
+                refreshAudioCache()
+            },
+            onClearAudioCache = {
+                AudioCache.clear()
+                AudioCache.purgeDirectory(audioCacheDir)
+                refreshAudioCache()
+            },
         )
 
-        Route.Player -> PlayerScreen(onBack = { route = Route.Tabs })
+        Route.Player -> PlayerScreen(
+            onBack = { route = Route.Tabs },
+            favoriteSongmids = library.playlists()
+                .firstOrNull { it.id == LibraryStore.FAVORITES_ID }
+                ?.tracks?.map { it.songmid }?.toSet().orEmpty(),
+            onAddFavorite = { track ->
+                library.toggleFavorite(
+                    LibraryStore.LibraryTrack(
+                        songmid = track.songmid, source = track.source, name = track.name,
+                        singer = track.singer,
+                    ),
+                )
+                libraryVersion++
+            },
+            onAddToPlaylist = { track ->
+                // 打开「加入播放列表」选择弹层：由下方 ChoosePlaylistDialog 承接。
+                addToListTarget = track
+            },
+        )
+    }
+
+    // 「加入播放列表」选择弹层：播放页抽屉与播放列表页共用。
+    addToListTarget?.let { target ->
+        val playlists = library.playlists()
+        ChoosePlaylistDialog(
+            playlists = playlists.map { it.name },
+            favoritesFirst = true,
+            onPick = { index ->
+                val pl = playlists.getOrNull(index)
+                if (pl != null) {
+                    library.add(
+                        pl.id,
+                        LibraryStore.LibraryTrack(
+                            songmid = target.songmid, source = target.source,
+                            name = target.name, singer = target.singer,
+                        ),
+                    )
+                    libraryVersion++
+                }
+                addToListTarget = null
+            },
+            onDismiss = { addToListTarget = null },
+        )
     }
 }
 
@@ -440,6 +648,16 @@ private fun TabsRoot(
     rankDetailId: String?,
     rankDetailState: ToplistDetailUiState?,
     platformId: String,
+    libraryState: com.vinylla.tv.feature.library.LibraryUiState,
+    librarySelectedId: String?,
+    onLibrarySelect: (String?) -> Unit,
+    onLibraryCreate: (String) -> Unit,
+    onLibraryRename: (String, String) -> Unit,
+    onLibraryDelete: (String) -> Unit,
+    onLibraryPlayAll: (String) -> Unit,
+    onLibraryTrackClick: (String, com.vinylla.tv.feature.library.LibraryTrackUi) -> Unit,
+    onLibraryToggleFavorite: (com.vinylla.tv.feature.library.LibraryTrackUi) -> Unit,
+    onLibraryRemoveTrack: (String, com.vinylla.tv.feature.library.LibraryTrackUi) -> Unit,
     onTabSelected: (Int) -> Unit,
     onOpenPlayer: () -> Unit,
     onPlayTrack: (MusicMetadata) -> Unit,
@@ -452,6 +670,13 @@ private fun TabsRoot(
     onToplistClick: (String) -> Unit,
     onPlayAllRank: (String, List<MusicMetadata>) -> Unit,
     onBackFromRankDetail: () -> Unit,
+    quality: String,
+    onQualityChange: (String) -> Unit,
+    onClearAddressCache: () -> Unit,
+    audioCacheSizeText: String,
+    cacheLimitBytes: Long,
+    onCacheLimitChange: (Long) -> Unit,
+    onClearAudioCache: () -> Unit,
 ) {
     val context = LocalContext.current
     val controller = remember { PlayerController.get(context) }
@@ -525,6 +750,20 @@ private fun TabsRoot(
                         onPlatformChange = onPlatformChange,
                     )
 
+                    TAB_LIBRARY -> LibraryScreen(
+                        state = libraryState,
+                        onSelectPlaylist = onLibrarySelect,
+                        onCreatePlaylist = onLibraryCreate,
+                        onRenamePlaylist = onLibraryRename,
+                        onDeletePlaylist = onLibraryDelete,
+                        onPlayAll = onLibraryPlayAll,
+                        onTrackClick = { trackUi -> onLibraryTrackClick(librarySelectedId.orEmpty(), trackUi) },
+                        onToggleFavorite = onLibraryToggleFavorite,
+                        onRemoveTrack = onLibraryRemoveTrack,
+                        onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                        entryFocus = contentFocus,
+                    )
+
                     TAB_PLAYLIST -> PlaylistDetailScreen(
                         state = playlistState,
                         entryFocus = contentFocus,
@@ -561,6 +800,17 @@ private fun TabsRoot(
                         onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                         platformId = platformId,
                         onPlatformChange = onPlatformChange,
+                        onOpenLibrary = { onTabSelected(TAB_LIBRARY); keepFocusOnTabs = true },
+                        quality = quality,
+                        onQualityChange = onQualityChange,
+                        onClearAddressCache = onClearAddressCache,
+                        audioCacheSizeText = audioCacheSizeText,
+                        cacheLimitBytes = cacheLimitBytes,
+                        onCacheLimitChange = onCacheLimitChange,
+                        onClearAudioCache = onClearAudioCache,
+                        appVersionName = BuildConfig.VERSION_NAME,
+                        appVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                        availablePlatformCount = Platform.entries.size,
                     )
                 }
             }
@@ -578,4 +828,51 @@ private fun TabsRoot(
 private sealed interface Route {
     data object Tabs : Route
     data object Player : Route
+}
+
+/** 字节数 → 可读文本（B/MB/GB，一位小数去尾零）。 */
+internal fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> "%.1f GB".format(bytes / 1024f / 1024 / 1024)
+    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024f / 1024)
+    bytes > 0 -> "$bytes B"
+    else -> "0 MB"
+}
+
+/**
+ * 「加入播放列表」选择弹层：列出全部播放列表（收藏固定第一），点选加入。
+ * app 层极简实现（复用 feature 侧的弹层样式不是本页职责，聚焦逻辑后续并入界面线）。
+ */
+@Composable
+private fun ChoosePlaylistDialog(
+    playlists: List<String>,
+    favoritesFirst: Boolean,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.tv.material3.Surface(
+            modifier = Modifier.padding(GlassTokens.SpaceL),
+        ) {
+            Column(modifier = Modifier.padding(GlassTokens.SpaceL)) {
+                androidx.tv.material3.Text("加入播放列表", style = androidx.tv.material3.MaterialTheme.typography.titleMedium)
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = Modifier.padding(GlassTokens.SpaceS),
+                )
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(playlists.size) { i ->
+                        androidx.tv.material3.Text(
+                            text = playlists[i],
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = { onPick(i) })
+                                .padding(GlassTokens.SpaceM),
+                        )
+                        androidx.compose.foundation.layout.Spacer(
+                            modifier = Modifier.padding(GlassTokens.SpaceS),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

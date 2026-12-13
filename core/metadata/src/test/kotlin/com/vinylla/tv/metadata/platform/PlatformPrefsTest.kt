@@ -28,25 +28,26 @@ class PlatformPrefsTest {
     }
 
     @Test
-    fun `未支持的平台不写入`() {
-        val store = MemoryStore(mutableMapOf(PlatformPrefs.KEY_SELECTED to "tx"))
+    fun `五个平台都能选中并记住`() {
+        val store = MemoryStore()
         val prefs = PlatformPrefs(store)
 
-        prefs.select(Platform.KG)
-
-        assertEquals(Platform.TX, prefs.selected())
-        assertEquals("tx", store.map[PlatformPrefs.KEY_SELECTED])
+        Platform.entries.forEach { platform ->
+            prefs.select(platform)
+            assertEquals(platform, prefs.selected(), "平台 ${platform.id} 应能选中")
+            assertEquals(platform.id, store.map[PlatformPrefs.KEY_SELECTED])
+        }
     }
 
     @Test
-    fun `存量值失效或指向未支持平台都回退默认`() {
+    fun `存量值失效时回退默认`() {
         assertEquals(
             Platform.KW,
             PlatformPrefs(MemoryStore(mutableMapOf(PlatformPrefs.KEY_SELECTED to "nope"))).selected(),
         )
         assertEquals(
             Platform.KW,
-            PlatformPrefs(MemoryStore(mutableMapOf(PlatformPrefs.KEY_SELECTED to "kg"))).selected(),
+            PlatformPrefs(MemoryStore(mutableMapOf(PlatformPrefs.KEY_SELECTED to "zq"))).selected(),
         )
         assertEquals(
             Platform.KW,
