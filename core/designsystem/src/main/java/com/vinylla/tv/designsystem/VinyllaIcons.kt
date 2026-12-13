@@ -3,11 +3,15 @@ package com.vinylla.tv.designsystem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -15,6 +19,7 @@ import androidx.compose.material.icons.rounded.ArrowRightAlt
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Subtitles
 
 /**
@@ -37,4 +42,10 @@ object VinyllaIcons {
     val Subtitles = Icons.Rounded.Subtitles
     val Remove = Icons.Rounded.Close
     val Clear = Icons.Rounded.Clear
+    // rail 六项（按稿：home/music_note/queue_music/leaderboard/search/settings）。
+    val Home = Icons.Filled.Home
+    val MusicNote = Icons.Rounded.MusicNote
+    val Leaderboard = Icons.Filled.Leaderboard
+    val Search = Icons.Filled.Search
+    val Settings = Icons.Filled.Settings
 }

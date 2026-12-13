@@ -985,6 +985,15 @@ private fun TabsRoot(
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
+                    // 稿：六项 Material 图标（home/music_note/queue_music/leaderboard/search/settings）。
+                    itemIcons = listOf(
+                        com.vinylla.tv.designsystem.VinyllaIcons.Home,
+                        com.vinylla.tv.designsystem.VinyllaIcons.QueueMusic,
+                        com.vinylla.tv.designsystem.VinyllaIcons.MusicNote,
+                        com.vinylla.tv.designsystem.VinyllaIcons.Leaderboard,
+                        com.vinylla.tv.designsystem.VinyllaIcons.Search,
+                        com.vinylla.tv.designsystem.VinyllaIcons.Settings,
+                    ),
                     // 焦点即切换：focusMoved 在 rail 内 ↑↓ 移动时立即切页；点击（确定键）同样切。
                     onSelected = { onTabSelected(it); pendingFocusContent = true },
                     onMoveToContent = { runCatching { contentFocus.requestFocus() } },

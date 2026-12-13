@@ -137,13 +137,14 @@ fun M3WideCard(
     }
 }
 
-/** 左侧导航 rail 项（按规格）：min-h 24dp、药丸、label-lg 8sp；选中 bg primary、环 1dp 外偏 1dp。 */
+/** 左侧导航 rail 项（按规格）：24dp Material 图标 + 11sp 标签、药丸；选中 bg primary、环 1dp 外偏 1dp。 */
 @Composable
 fun M3NavItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
@@ -178,15 +179,25 @@ fun M3NavItem(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
-            // icon 位：小圆点标识（规格 40dp 品牌圆的缩小对位）。
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(
-                        if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
-                        RoundedCornerShape(100),
-                    ),
-            )
+            if (icon != null) {
+                // 稿：Material 图标 24dp，选中项 on-primary 白色。
+                androidx.compose.material3.Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
+                    modifier = Modifier.size(24.dp),
+                )
+            } else {
+                // 兜底：未给图标时用小圆点占位。
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(
+                            if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
+                            RoundedCornerShape(100),
+                        ),
+                )
+            }
             Text(
                 text = label,
                 // 规格 label-lg 8sp → 行标题下限 11sp（TV 可读性）。
@@ -229,6 +240,10 @@ fun M3IconButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     active: Boolean = false,
+    /** 可聚焦/触摸区边长：默认 48dp；底条小键用 24dp。 */
+    buttonSize: androidx.compose.ui.unit.Dp = 48.dp,
+    /** 图标本体边长：默认 24dp；小键配 16dp。 */
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
     focusRequester: FocusRequester? = null,
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
@@ -237,7 +252,7 @@ fun M3IconButton(
         onClick = onClick,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .size(48.dp)
+            .size(buttonSize)
             .onFocusChanged { },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
@@ -264,7 +279,7 @@ fun M3IconButton(
             androidx.compose.material3.Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }
@@ -298,7 +313,8 @@ fun M3NowPlayingBar(
         onClick = onOpenPlayer,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            // 稿：条高 = py 6dp + 内容（28dp 封面），整条包住所有元素不外溢。
+            .padding(vertical = 6.dp)
             .then(if (barFocus != null) Modifier.focusRequester(barFocus) else Modifier),
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
@@ -325,7 +341,7 @@ fun M3NowPlayingBar(
         ) {
             GlassCover(
                 url = coverUrl,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(28.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusChip),
             )
             Column(modifier = Modifier.width(160.dp)) {
@@ -368,23 +384,33 @@ fun M3NowPlayingBar(
                 color = GlassTokens.InkMuted,
                 style = GlassTokens.TypeNumeric,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 稿：三键统一 24dp 圆、图标 16dp，全部在条内垂直居中。
                 M3IconButton(
                     icon = VinyllaIcons.SkipPrevious,
                     contentDescription = "上一首",
                     onClick = onSkipPrevious,
+                    buttonSize = 24.dp,
+                    iconSize = 16.dp,
                 )
                 M3IconButton(
                     icon = if (isPlaying) VinyllaIcons.Pause else VinyllaIcons.Play,
                     contentDescription = if (isPlaying) "暂停" else "播放",
                     onClick = onTogglePlay,
                     primary = true,
+                    buttonSize = 24.dp,
+                    iconSize = 16.dp,
                     focusRequester = playPauseFocus,
                 )
                 M3IconButton(
                     icon = VinyllaIcons.SkipNext,
                     contentDescription = "下一首",
                     onClick = onSkipNext,
+                    buttonSize = 24.dp,
+                    iconSize = 16.dp,
                 )
             }
         }
@@ -410,9 +436,10 @@ fun VinyllaBrandHeader(modifier: Modifier = Modifier) {
             Text(
                 text = "VINYLLA TV",
                 color = GlassTokens.PrimaryStart,
-                // 规格 headline-sm 13sp 粗体。
+                // 规格 headline-sm 13sp 粗体；可换行但不省略（rail 110dp 内「VINYLLA TV」会折两行，允许）。
                 style = GlassTokens.TypeTitle.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                maxLines = 1,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
             )
             Text(
                 text = "Hi-Fi Music",
@@ -437,6 +464,8 @@ fun M3NavigationRail(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 与 items 一一对应的 Material 图标（稿：home/music_note/queue_music/leaderboard/search/settings）。 */
+    itemIcons: List<androidx.compose.ui.graphics.vector.ImageVector>? = null,
     itemFocusRequesters: List<FocusRequester>? = null,
     onItemFocused: (Boolean) -> Unit = {},
     onMoveToContent: () -> Unit = {},
@@ -458,6 +487,7 @@ fun M3NavigationRail(
                 label = label,
                 selected = index == selectedIndex,
                 onClick = { onSelected(index) },
+                icon = itemIcons?.getOrNull(index),
                 // 焦点即切换：焦点落到这项就回调（调用方切页并把焦点交给内容区）。
                 onFocused = { onSelected(index) },
                 focusRequester = itemFocusRequesters?.getOrNull(index),
