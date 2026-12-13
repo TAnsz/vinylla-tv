@@ -554,7 +554,7 @@ private fun TonalIconChip(
         Surface(
             onClick = onClick,
             modifier = Modifier
-                .height(40.dp)
+                .height(44.dp)
                 .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = desc },
             shape = ClickableSurfaceDefaults.shape(shape),
@@ -572,7 +572,7 @@ private fun TonalIconChip(
                 horizontalArrangement = Arrangement.spacedBy(SearchTokens.RowGap),
             ) {
                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(text = label, color = SearchTokens.Ink, style = SearchTokens.TypeMeta, maxLines = 1)
+                Text(text = label, color = SearchTokens.Ink, style = SearchTokens.TypeKey, maxLines = 1)
             }
         }
     }
