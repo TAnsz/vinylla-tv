@@ -52,6 +52,66 @@ class MetadataCache(context: Context) {
         write(key("playlist", platform, id), cacheDetailSerializer, PlaylistDetailCache.of(detail))
     }
 
+    // ---- 首页轻量快照（冷启动首屏专用）----
+    //
+    // 首屏只需要「歌单摘要列表 + featured 的前 N 条曲目摘要」，整份 PlaylistDetail 反序列化
+    // 是冷启动缓存读取 1–2 秒的主要来源。这里另存一份瘦身快照 home_<platform>.json，
+    // 启动只读它：字段少、体积小、解析快。写入口在 writeRecommend / writePlaylist 成功后调用
+    // （调用方 app 层负责编排），读到旧快照也没关系——首屏先显示，后台刷新会覆盖。
+
+    /** 首页快照：摘要歌单 + featured 曲目摘要（落盘用 Cache 形态，解析最小字段）。 */
+    @kotlinx.serialization.Serializable
+    data class HomeSnapshot(
+        val platformId: String,
+        val playlists: List<PlaylistSummaryCache>,
+        /** featured 歌单的前 [FEATURED_TRACK_LIMIT] 条摘要。 */
+        val featuredTracks: List<MusicMetadataCache>,
+        val savedAt: Long,
+    ) {
+        fun toPlaylists(): List<PlaylistSummary> = playlists.map { it.toModel() }
+        fun toFeaturedTracks(): List<com.vinylla.tv.metadata.model.MusicMetadata> = featuredTracks.map { it.toModel() }
+
+        companion object {
+            const val FEATURED_TRACK_LIMIT = 12
+        }
+    }
+
+    fun readHomeSnapshot(platform: Platform): HomeSnapshot? = try {
+        val file = File(dir, "home_${platform.id}.json")
+        if (!file.exists()) {
+            null
+        } else {
+            json.decodeFromString(HomeSnapshot.serializer(), file.readText())
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "首页快照读取失败: ${e.message}")
+        null
+    }
+
+    /** 组装并落盘首页快照（app 层在 recommend+detail 都就绪后调）。 */
+    fun writeHomeSnapshot(platform: Platform, playlists: List<PlaylistSummary>, featuredDetail: PlaylistDetail?) {
+        try {
+            val snap = HomeSnapshot(
+                platformId = platform.id,
+                playlists = playlists.map { PlaylistSummaryCache.of(it) },
+                featuredTracks = featuredDetail?.tracks.orEmpty()
+                    .take(HomeSnapshot.FEATURED_TRACK_LIMIT)
+                    .map { MusicMetadataCache.of(it) },
+                savedAt = System.currentTimeMillis(),
+            )
+            val tmp = File(dir, "home_${platform.id}.json.tmp")
+            tmp.writeText(json.encodeToString(HomeSnapshot.serializer(), snap))
+            val target = File(dir, "home_${platform.id}.json")
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "首页快照写入失败: ${e.message}")
+        }
+    }
+
     fun clear() {
         runCatching { dir.listFiles()?.forEach { it.delete() } }
     }
@@ -117,7 +177,7 @@ class MetadataCache(context: Context) {
 
 /** [PlaylistSummary] 的落盘形态。 */
 @Serializable
-internal data class PlaylistSummaryCache(
+data class PlaylistSummaryCache(
     val id: String,
     val name: String,
     val author: String,
@@ -154,7 +214,7 @@ internal data class PlaylistDetailCache(
 
 /** [MusicMetadata] 的落盘形态。 */
 @Serializable
-internal data class MusicMetadataCache(
+data class MusicMetadataCache(
     val source: String,
     val songmid: String,
     val name: String,

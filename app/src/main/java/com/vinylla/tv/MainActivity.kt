@@ -468,29 +468,34 @@ private fun AppRoot() {
         rankDetailName = ""
         rankDetailState = null
 
-        // 先缓存后刷新：缓存读取在 IO 线程（冷启动首屏不阻塞主线程），
-        // 有缓存立即渲染（哪怕后台还在刷新）；只有「无缓存」才显示加载态。
+        // 先缓存后刷新：轻量首页快照（home_<platform>.json，只含歌单摘要+12条曲目摘要）
+        // 在 IO 线程读——整份 PlaylistDetail 反序列化是冷启动 1–2 秒的来源，快照把它压到 <400ms。
+        // 三段打点：读文件 / 解析（合在一段测）/ 组装 UI 数据。
         launch(Dispatchers.IO) {
             val t0 = System.currentTimeMillis()
-            val cached = cache.readRecommend(platform, RECOMMEND_ORDER)
-            val cachedTracks = cached?.firstOrNull()?.let {
-                cache.readPlaylist(platform, it.id)?.tracks.orEmpty().take(12)
-            }
-            android.util.Log.i(HomeWire.TAG, "缓存读取 ${System.currentTimeMillis() - t0}ms platform=${platform.id} ${if (cached.isNullOrEmpty()) "无缓存" else "${cached.size} 条"}")
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                if (!cached.isNullOrEmpty()) {
-                    val cachedFeatured = cached.first()
+            val snap = cache.readHomeSnapshot(platform)
+            val tRead = System.currentTimeMillis()
+            val playlists = snap?.toPlaylists()
+            val featuredTracks = snap?.toFeaturedTracks().orEmpty()
+            if (!playlists.isNullOrEmpty()) {
+                val featured = playlists.first()
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
                     homeState = HomeUiState.Content(
                         com.vinylla.tv.feature.home.HomeContent(
-                            featured = cachedFeatured,
-                            playlists = cached,
-                            tracks = cachedTracks.orEmpty(),
+                            featured = featured,
+                            playlists = playlists,
+                            tracks = featuredTracks,
                         ),
                     )
-                } else {
-                    homeState = HomeUiState.Loading
                 }
+            } else {
+                kotlinx.coroutines.withContext(Dispatchers.Main) { homeState = HomeUiState.Loading }
             }
+            android.util.Log.i(
+                HomeWire.TAG,
+                "快照读取+解析 ${tRead - t0}ms 组装上屏 ${System.currentTimeMillis() - tRead}ms platform=${platform.id} " +
+                    "playlists=${playlists?.size ?: 0} ${if (playlists.isNullOrEmpty()) "无快照" else ""}",
+            )
         }
 
         val p = MusicProviders.of(platform)
@@ -536,6 +541,7 @@ private fun AppRoot() {
                     }.await()
                     detail.data?.let {
                         cache.writePlaylist(platform, featured.id, it)
+                        cache.writeHomeSnapshot(platform, playlists, it)
                         kotlinx.coroutines.withContext(Dispatchers.Main) {
                             homeState = HomeUiState.Content(
                                 com.vinylla.tv.feature.home.HomeContent(
