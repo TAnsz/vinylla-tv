@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import com.vinylla.tv.designsystem.GlassRemoteHint
 import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.M3NavigationRail
+import com.vinylla.tv.designsystem.M3NowPlayingBar
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.VinyllaTopBar
 import com.vinylla.tv.designsystem.formatDuration
@@ -930,13 +932,14 @@ private fun TabsRoot(
                     }
                 },
         ) {
-            // slim top bar：左 wordmark，右播放状态胶囊（不放 tab）。
+            // slim top bar：左 wordmark，右「搜索提示 chip + 状态 chip」（曲名信息归底部播放条）。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(GlassTokens.TopBarHeight)
                     .padding(horizontal = GlassTokens.SafeMargin),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Text(
                     text = "vinyl♬",
@@ -944,7 +947,21 @@ private fun TabsRoot(
                     style = GlassTokens.TypeTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                // 状态胶囊：未在播放时灰色，播放中主色。
+                // 搜索提示 chip：点击切到搜索页。
+                Box(
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill))
+                        .background(GlassTokens.SurfaceL2)
+                        .clickable { onTabSelected(TAB_SEARCH); pendingFocusContent = true }
+                        .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
+                ) {
+                    Text(
+                        text = "按搜索键查找音乐",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
+                    )
+                }
+                // 状态 chip：播放中显示「正在播放」，否则「Hi-Fi 已连接」。
                 val playingNow = playerState.track != null && playerState.isPlaying
                 Box(
                     modifier = Modifier
@@ -953,15 +970,16 @@ private fun TabsRoot(
                         .padding(horizontal = GlassTokens.SpaceL, vertical = GlassTokens.SpaceS),
                 ) {
                     Text(
-                        text = playerState.track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
+                        text = if (playingNow) "正在播放" else "Hi-Fi 已连接",
                         color = GlassTokens.InkMuted,
                         style = GlassTokens.TypeCaption,
                     )
                 }
             }
 
-            // 左 rail + 内容区。
-            Row(modifier = Modifier.fillMaxSize()) {
+            // 左 rail + 内容区 + 底部常驻播放条。
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.weight(1f)) {
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
@@ -1080,6 +1098,26 @@ private fun TabsRoot(
                         )
                     }
                 }
+                }
+                // 底部常驻 now-playing 条（设计稿：全页常驻，未播放灰态）。
+                M3NowPlayingBar(
+                    title = playerState.track?.name.orEmpty(),
+                    artist = playerState.track?.singer.orEmpty(),
+                    positionText = formatDuration(playerState.positionMs / 1000),
+                    durationText = formatDuration(playerState.durationMs / 1000),
+                    isPlaying = playerState.isPlaying,
+                    coverUrl = playerState.track?.img,
+                    progress = if (playerState.durationMs > 0) {
+                        playerState.positionMs.toFloat() / playerState.durationMs
+                    } else {
+                        0f
+                    },
+                    onOpenPlayer = onOpenPlayer,
+                    onSkipPrevious = { controller.skipPrevious() },
+                    onTogglePlay = { controller.togglePlay() },
+                    onSkipNext = { controller.skipNext() },
+                    playPauseFocus = miniPlayerFocus,
+                )
             }
         }
 
@@ -1090,7 +1128,6 @@ private fun TabsRoot(
         )
     }
 }
-
 /** 轻量路由：Tabs 是首页容器；播放页为全屏页，返回回 Tab 首页。 */
 private sealed interface Route {
     data object Tabs : Route

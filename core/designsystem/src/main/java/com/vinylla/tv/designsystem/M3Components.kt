@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -266,6 +267,127 @@ fun M3IconButton(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(24.dp),
             )
+        }
+    }
+}
+
+/**
+ * 底部常驻 now-playing 条：左小封面+曲名+艺人、中进度条+时间、右三个图标键。
+ * 全页常驻；未播放时显示「未在播放」灰态但条仍在。点封面/曲名区进播放页。
+ */
+@Composable
+fun M3NowPlayingBar(
+    title: String,
+    artist: String,
+    positionText: String,
+    durationText: String,
+    isPlaying: Boolean,
+    coverUrl: String?,
+    progress: Float,
+    onOpenPlayer: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onSkipNext: () -> Unit,
+    modifier: Modifier = Modifier,
+    playPauseFocus: FocusRequester? = null,
+    barFocus: FocusRequester? = null,
+) {
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
+    val idle = title.isBlank() || title == "未在播放"
+
+    androidx.tv.material3.Surface(
+        onClick = onOpenPlayer,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .then(if (barFocus != null) Modifier.focusRequester(barFocus) else Modifier),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
+            focusedContainerColor = GlassTokens.SurfaceL3,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = GlassTokens.SpaceL),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+        ) {
+            GlassCover(
+                url = coverUrl,
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(GlassTokens.RadiusChip),
+            )
+            Column(modifier = Modifier.width(160.dp)) {
+                Text(
+                    text = if (idle) "未在播放" else title,
+                    color = if (idle) GlassTokens.InkMuted else GlassTokens.Ink,
+                    style = GlassTokens.TypeBody,
+                    maxLines = 1,
+                )
+                Text(
+                    text = artist,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
+                    maxLines = 1,
+                )
+            }
+            // 进度条 + 时间（未播放时灰条）。
+            Text(
+                text = positionText,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeNumeric,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                    .background(GlassTokens.InkMuted.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                        .background(GlassTokens.PrimaryStart),
+                )
+            }
+            Text(
+                text = durationText,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeNumeric,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
+                M3IconButton(
+                    icon = VinyllaIcons.SkipPrevious,
+                    contentDescription = "上一首",
+                    onClick = onSkipPrevious,
+                )
+                M3IconButton(
+                    icon = if (isPlaying) VinyllaIcons.Pause else VinyllaIcons.Play,
+                    contentDescription = if (isPlaying) "暂停" else "播放",
+                    onClick = onTogglePlay,
+                    primary = true,
+                    focusRequester = playPauseFocus,
+                )
+                M3IconButton(
+                    icon = VinyllaIcons.SkipNext,
+                    contentDescription = "下一首",
+                    onClick = onSkipNext,
+                )
+            }
         }
     }
 }
