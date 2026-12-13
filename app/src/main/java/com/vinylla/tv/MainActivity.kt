@@ -69,6 +69,8 @@ import com.vinylla.tv.player.model.withMedia
 import com.vinylla.tv.ui.theme.VinyllaTheme
 import com.vinylla.tv.update.UpdateChecker
 import com.vinylla.tv.update.UpdateInstaller
+import com.vinylla.tv.update.UpdateParser
+import com.vinylla.tv.update.UpdateState
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
@@ -91,12 +93,12 @@ class MainActivity : ComponentActivity() {
         }
         handleVoiceIntent(intent)
         // 自动更新：启动后延迟检查一次（节流 24h，只检查+提示，用户点才下载）。
-        val updateChecker = UpdateChecker(applicationContext)
+        val bootChecker = UpdateChecker(applicationContext)
         UpdateInstaller.purgeStale(applicationContext)
-        if (updateChecker.shouldAutoCheck()) {
+        if (bootChecker.shouldAutoCheck()) {
             lifecycleScope.launch {
                 kotlinx.coroutines.delay(15_000)
-                updateChecker.check(manual = false)
+                bootChecker.check(manual = false)
             }
         }
         setContent {
@@ -229,6 +231,58 @@ private fun AppRoot() {
     // 设置页需要的快照值（读一次即可；写操作后各自刷新对应字段）。
     val qualityPrefs = remember { com.vinylla.tv.settings.QualityPrefs.get(context) }
     var quality by remember { mutableStateOf(qualityPrefs.selected() ?: "auto") }
+
+    // 更新（自动更新）：UpdateChecker 状态 → UpdateUiState。
+    val updateChecker = remember { UpdateChecker(context) }
+    var updateUi by remember { mutableStateOf(com.vinylla.tv.feature.settings.UpdateUiState()) }
+    var updateAvailableInfo by remember { mutableStateOf<UpdateParser.UpdateInfo?>(null) }
+    var updateReadyApk by remember { mutableStateOf<java.io.File?>(null) }
+    var lastCheckText by remember { mutableStateOf<String?>(null) }
+
+    fun refreshLastCheck() {
+        val at = updateChecker.lastCheckAt()
+        lastCheckText = if (at <= 0) "从未检查" else {
+            val mins = ((System.currentTimeMillis() - at) / 60000).toInt()
+            when {
+                mins < 1 -> "刚刚"
+                mins < 60 -> "$mins 分钟前"
+                mins < 24 * 60 -> "${mins / 60} 小时前"
+                else -> "${mins / 60 / 24} 天前"
+            }
+        }
+    }
+    LaunchedEffect(Unit) { refreshLastCheck() }
+
+    fun mapUpdateState(s: UpdateState) {
+        when (s) {
+            UpdateState.Idle -> {}
+            is UpdateState.Checking -> updateUi = com.vinylla.tv.feature.settings.UpdateUiState(checking = true)
+            is UpdateState.Available -> {
+                updateAvailableInfo = s.info
+                updateUi = com.vinylla.tv.feature.settings.UpdateUiState(
+                    availableVersion = s.info.tagName,
+                    notes = s.info.releaseNotes,
+                    sizeText = s.info.apkSize?.let { formatBytes(it) },
+                )
+                refreshLastCheck()
+            }
+            is UpdateState.UpToDate -> {
+                updateAvailableInfo = null
+                updateUi = com.vinylla.tv.feature.settings.UpdateUiState()
+                refreshLastCheck()
+            }
+            is UpdateState.Downloading -> updateUi = updateUi.copy(
+                downloading = true,
+                progressPercent = (s.fraction * 100).toInt().coerceIn(0, 100),
+            )
+            is UpdateState.ReadyToInstall -> {
+                updateReadyApk = java.io.File(java.io.File(context.filesDir, "updates"), s.info.apkName ?: "vinylla-tv.apk")
+                updateUi = updateUi.copy(downloading = false, readyToInstall = true)
+            }
+            is UpdateState.Failed -> updateUi = updateUi.copy(downloading = false, error = s.message)
+        }
+    }
+
     val audioCacheDir = remember { java.io.File(context.filesDir, AudioCache.CACHE_DIR_NAME) }
     var audioCacheSizeText by remember { mutableStateOf(formatBytes(AudioCache.sizeBytes())) }
     var audioCacheLimit by remember { mutableStateOf(AudioCache.limitBytes()) }
@@ -598,7 +652,29 @@ private fun AppRoot() {
             onClearAudioCache = {
                 AudioCache.clear()
                 AudioCache.purgeDirectory(audioCacheDir)
-                refreshAudioCache()
+                audioCacheSizeText = formatBytes(AudioCache.sizeBytes())
+                audioCacheLimit = AudioCache.limitBytes()
+            },
+            lastCheckText = lastCheckText,
+            updateState = updateUi,
+            onCheckUpdate = {
+                scope.launch { mapUpdateState(updateChecker.check(manual = true)) }
+            },
+            onDismissUpdate = { updateUi = com.vinylla.tv.feature.settings.UpdateUiState() },
+            onStartDownload = {
+                val info = updateAvailableInfo ?: return@TabsRoot
+                scope.launch {
+                    mapUpdateState(UpdateState.Downloading(0f))
+                    val file = updateChecker.download(info) { frac -> mapUpdateState(UpdateState.Downloading(frac)) }
+                    if (file != null) updateReadyApk = file
+                }
+            },
+            onCancelDownload = {
+                updateUi = updateUi.copy(downloading = false)
+                UpdateInstaller.purgeStale(context)
+            },
+            onInstallUpdate = {
+                updateReadyApk?.let { apk -> UpdateInstaller.install(context, apk) }
             },
         )
 
@@ -690,6 +766,13 @@ private fun TabsRoot(
     cacheLimitBytes: Long,
     onCacheLimitChange: (Long) -> Unit,
     onClearAudioCache: () -> Unit,
+    lastCheckText: String?,
+    updateState: com.vinylla.tv.feature.settings.UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    onStartDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
     val controller = remember { PlayerController.get(context) }
@@ -832,6 +915,14 @@ private fun TabsRoot(
                         appVersionName = BuildConfig.VERSION_NAME,
                         appVersionCode = BuildConfig.VERSION_CODE.toLong(),
                         availablePlatformCount = Platform.entries.size,
+                        lastCheckText = lastCheckText,
+                        updateState = updateState,
+                        onCheckUpdate = onCheckUpdate,
+                        onShowUpdate = { },
+                        onDismissUpdate = onDismissUpdate,
+                        onStartDownload = onStartDownload,
+                        onCancelDownload = onCancelDownload,
+                        onInstallUpdate = onInstallUpdate,
                     )
                 }
             }

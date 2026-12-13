@@ -14,8 +14,9 @@ android {
         applicationId = "com.vinylla.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // 每次发版 versionCode 必须 +1，tag 用 v<versionName>（PackageInstaller 的 NotNewer 校验依赖它）
+        versionCode = 2
+        versionName = "0.2.0"
 
         // One universal APK carrying both ABIs: the dev phone is arm64-v8a,
         // the Mi TV is armeabi-v7a only. No splits on purpose.
