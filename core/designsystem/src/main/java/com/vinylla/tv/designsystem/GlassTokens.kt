@@ -103,6 +103,14 @@ object GlassTokens {
     /** 大间距：稿 48px → 24dp。 */
     val SpaceXl = 24.dp
 
+    // ---- 图标三档（全站唯三允许的图标尺寸，P1 视觉规范）----
+    /** 小：chip/徽标内。 */
+    val IconSm = 16.dp
+    /** 中：按钮内。 */
+    val IconMd = 20.dp
+    /** 大：rail 项、列表行首。 */
+    val IconLg = 24.dp
+
     // ---- 动效 ----
     /** 焦点移动 150ms ease-out，同时 scale 1→1.04。 */
     const val MotionMillis = 150
@@ -113,20 +121,23 @@ object GlassTokens {
     /** 歌词滚动 480ms 缓动。 */
     const val MotionLyricsMillis = 480
 
-    // ---- 字阶 ----
-    //
-    // 12-12 真机复看后整体再放大一档：÷2 修正后偏保守，3 米外正文仍偏小。
-    val TypeDisplay = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-    val TypeHeadline = TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
-    val TypeTitle = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-    val TypeCardTitle = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-    val TypeBodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-    val TypeBody = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
-    val TypeCaption = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
+    // ---- 字阶（P1 视觉规范：TV 可读性下限的命名档，页面只引用档位不写字号数字）----
+    /** 页面 hero 标题：24sp。 */
+    val TypeHero = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+    /** 页面标题：20sp。 */
+    val TypeTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+    /** 区块标题：16sp。 */
+    val TypeSection = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    /** 行/卡片标题：14sp。 */
+    val TypeRow = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    /** 正文/说明：12sp。 */
+    val TypeBody = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
+    /** 元信息：11sp。 */
+    val TypeCaption = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal)
     /** 数字（时长、进度、序号、播放量）：等宽数字 + 字距。 */
     val TypeNumeric = TextStyle(
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.3.sp,
         fontFeatureSettings = "tnum",

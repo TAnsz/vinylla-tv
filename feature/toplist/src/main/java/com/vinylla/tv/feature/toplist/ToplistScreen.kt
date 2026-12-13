@@ -129,7 +129,7 @@ private fun ToplistListPage(
             Text(
                 text = "排行榜",
                 color = GlassTokens.Ink,
-                style = GlassTokens.TypeHeadline,
+                style = GlassTokens.TypeSection,
             )
             Text(
                 text = when (platformId) {
@@ -250,7 +250,7 @@ private fun ToplistGridCard(
                 Text(
                     text = toplist.name,
                     color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
-                    style = GlassTokens.TypeCardTitle,
+                    style = GlassTokens.TypeRow,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -296,7 +296,7 @@ private fun ToplistDetailPage(
             Text(
                 text = "正在加载榜单曲目…",
                 color = GlassTokens.InkMuted,
-                style = GlassTokens.TypeBodyLarge,
+                style = GlassTokens.TypeRow,
             )
         }
 
@@ -324,7 +324,7 @@ private fun ToplistDetailPage(
                 Text(
                     text = content.listName,
                     color = GlassTokens.Ink,
-                    style = GlassTokens.TypeHeadline,
+                    style = GlassTokens.TypeSection,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -418,3 +418,4 @@ private fun Modifier.onBackPress(onBack: () -> Unit): Modifier = this.then(
         }
     },
 )
+

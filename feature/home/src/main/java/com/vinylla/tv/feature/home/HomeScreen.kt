@@ -98,7 +98,7 @@ fun HomeScreen(
                 Text(
                     text = "正在加载首页…",
                     color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TypeRow,
                 )
             }
 
@@ -282,7 +282,7 @@ private fun FeaturedHero(
                 text = playlist.name,
                 color = GlassTokens.Ink,
                 // 规格 headline-lg 20sp → 按 TV 规则 hero 标题 24sp。
-                style = GlassTokens.TypeHeadline.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                style = GlassTokens.TypeSection.copy(fontSize = 24.sp, lineHeight = 30.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -356,3 +356,4 @@ internal fun formatPlayCount(num: Long): String = when {
     num >= 10_000 -> "${(num / 1_000) / 10.0}万"
     else -> num.toString()
 }
+

@@ -131,7 +131,7 @@ fun GlassListRow(
                 Text(
                     text = title,
                     color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
-                    style = GlassTokens.TypeBodyLarge,
+                    style = GlassTokens.TypeRow,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -271,7 +271,7 @@ fun GlassMediaCard(
                     text = title,
                     color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
                     // 规格 title-md 10sp → 卡片标题下限 14sp，两行省略。
-                    style = GlassTokens.TypeCardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                    style = GlassTokens.TypeRow.copy(fontSize = 14.sp, lineHeight = 19.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -312,7 +312,7 @@ fun GlassTrackBar(
         leading = {
             GlassCover(
                 url = coverUrl,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(GlassTokens.IconLg),
                 shape = RoundedCornerShape(GlassTokens.RadiusChip),
                 accent = accent,
             )
@@ -335,7 +335,7 @@ fun GlassListPlaceholder(
     modifier: Modifier = Modifier.fillMaxSize().padding(GlassTokens.SpaceXl),
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeBodyLarge)
+        Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeRow)
     }
 }
 
@@ -366,14 +366,14 @@ fun GlassPagerDots(
     }
 }
 
-/** 渐变色板：封面占位用，按 id 取色，保证同一张卡每次进入颜色一致。 */
+/** 渐变色板：封面占位用，按 id 取色，保证同一张卡每次进入颜色一致。（P1：色值对齐设计系统） */
 val GlassPalette: List<Pair<Color, Color>> = listOf(
-    Color(0xFF5B6BFF) to Color(0xFF8B7BFF),
-    Color(0xFF2ED3C6) to Color(0xFF7BE8D8),
-    Color(0xFFFF8A6B) to Color(0xFFFFC9E0),
-    Color(0xFF7BE8D8) to Color(0xFFB9CBFF),
-    Color(0xFF8B7BFF) to Color(0xFFFFC9E0),
-    Color(0xFFFFD3C4) to Color(0xFFFF8A6B),
+    Color(0xFF3848DE) to Color(0xFF5363F7), // primary / primary-container
+    Color(0xFF006A63) to Color(0xFF63F9EB), // secondary / secondary-container
+    Color(0xFF5363F7) to Color(0xFFDFE8FF), // primary-container / container-high
+    Color(0xFF63F9EB) to Color(0xFFB9CBFF), // secondary-container / 旧蓝尾保留
+    Color(0xFF3848DE) to Color(0xFFC9D4FF), // primary / 浅尾
+    Color(0xFFD9E3FA) to Color(0xFF5363F7), // container-highest / primary-container
 )
 
 /** 按任意 id 稳定取一组渐变色。 */
@@ -383,3 +383,5 @@ fun glassAccentOf(id: String): Pair<Color, Color> =
 /** 渐变画刷的便捷构造：给卡片占位底用。 */
 fun accentBrush(accent: Pair<Color, Color>): Brush =
     Brush.linearGradient(listOf(accent.first, accent.second))
+
+

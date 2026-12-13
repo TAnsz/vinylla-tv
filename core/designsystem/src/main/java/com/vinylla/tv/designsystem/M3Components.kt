@@ -121,7 +121,7 @@ fun M3WideCard(
             ) {
                 Text(
                     text = title,
-                    style = GlassTokens.TypeCardTitle,
+                    style = GlassTokens.TypeRow,
                     maxLines = 1,
                 )
                 if (subtitle != null) {
@@ -201,7 +201,7 @@ fun M3NavItem(
             Text(
                 text = label,
                 // 规格 label-lg 8sp → 行标题下限 11sp（TV 可读性）。
-                style = GlassTokens.TypeBodyLarge.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                style = GlassTokens.TypeRow.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 maxLines = 2,
             )
         }
@@ -510,3 +510,4 @@ fun M3NavigationRail(
         }
     }
 }
+
