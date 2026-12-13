@@ -4,6 +4,12 @@ import com.vinylla.tv.player.model.MusicQuality
 import com.vinylla.tv.player.model.Track
 import kotlinx.serialization.Serializable
 
+/**
+ * 音质档。
+ *
+ * [size] 是展示用文本（如 `3.19 MiB`）。部分榜单接口只给可用的档位、不给每档字节数
+ * （典型：酷我 `kbangserver` 的 `formats`），这时 [size] 是**空字符串**，界面不要渲染空串。
+ */
 @Serializable
 data class MusicType(val type: String, val size: String)
 

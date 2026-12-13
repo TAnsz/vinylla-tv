@@ -125,6 +125,35 @@ class MgProviderTest {
     }
 
     @Test
+    fun `只有 mrcUrl 时用 MRC 解密出歌词`() = runBlocking {
+        val resource = """
+            {"code":"000000","data":{"resource":[
+              {"mrcUrl":"https://l/b.mrc","copyrightId":"600913000009611664"}
+            ]}}
+        """.trimIndent()
+        val hex = javaClass.getResourceAsStream("/mg-mrc-1894.hex")!!
+            .bufferedReader()
+            .readText()
+            .trim()
+
+        val result = provider { url, _ ->
+            when {
+                url.contains("resourceinfo.do") -> resource
+                url == "https://l/b.mrc" -> hex
+                else -> ""
+            }
+        }.lyric(
+            MusicMetadata(source = "mg", songmid = "1894", name = "遇见", singer = "孙燕姿",
+                albumName = "孙燕姿", copyrightId = "600913000009611664"),
+        )
+
+        val lyric = result.data?.lyric
+        assertNotNull(lyric)
+        assertTrue(lyric.contains("[ti:遇见]"))
+        assertTrue(lyric.contains("[00:25.119]听见冬天的离开"))
+    }
+
+    @Test
     fun `榜单目录递归取 rankId 与榜单曲目`() = runBlocking {
         val boards = """
             {"code":"000000","data":{"contents":[

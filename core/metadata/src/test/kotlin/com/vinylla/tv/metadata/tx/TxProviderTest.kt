@@ -177,6 +177,33 @@ class TxProviderTest {
     }
 
     @Test
+    fun `有 QRC 时优先返回逐字歌词`() = runBlocking {
+        val hex = javaClass.getResourceAsStream("/tx-qrc-qingtian.hex")!!
+            .bufferedReader()
+            .readText()
+            .trim()
+        val songDetail = """{"code":0,"req":{"code":0,"data":{"track_info":{"id":97773}}}}"""
+        val qrc = """{"code":0,"req":{"code":0,"data":{"lyric":"$hex","trans":""}}}"""
+
+        val item = MusicMetadata(source = "tx", songmid = "0039MnYb0qxYhV", name = "晴天",
+            singer = "周杰伦", albumName = "叶惠美")
+        val result = provider { _, body ->
+            when {
+                body != null && body.contains("get_song_detail_yqq") -> songDetail
+                body != null && body.contains("GetPlayLyricInfo") -> qrc
+                else -> ""
+            }
+        }.lyric(item)
+
+        val lyric = result.data
+        assertNotNull(lyric)
+        assertTrue(lyric.lyric.contains("[00:00.000]晴天"))
+        assertTrue(lyric.lyric.contains("[00:02.250]词：周杰伦"))
+        assertNotNull(lyric.lxlyric)
+        assertTrue(lyric.lxlyric!!.contains("<0,160>晴"))
+    }
+
+    @Test
     fun `歌词为空按无结果处理`() = runBlocking {
         val body = """{"retcode":0,"code":0,"lyric":""}"""
         val item = MusicMetadata(source = "tx", songmid = "x", name = "n", singer = "s", albumName = "a")

@@ -177,8 +177,19 @@ class KgProvider(
     }
 
     override suspend fun playlistDetail(id: String, page: Int): ProviderResult<PlaylistDetail> {
-        val collectionId = normalizeCollectionId(id)
-            ?: return ProviderResult(null, MetadataError.Unsupported)
+        val rawId = id.trim().removePrefix(ID_PREFIX)
+        return when {
+            rawId.startsWith("collection_") -> collectionDetail(rawId, id, page)
+            rawId.isNotEmpty() && rawId.all { it.isDigit() } -> numericDetail(rawId, id, page)
+            else -> ProviderResult(null, MetadataError.Unsupported)
+        }
+    }
+
+    private suspend fun collectionDetail(
+        collectionId: String,
+        requestedId: String,
+        page: Int,
+    ): ProviderResult<PlaylistDetail> {
         val hashesResult = loadJson(
             maxAttempts = MAX_ATTEMPTS,
             fetch = { http.get(buildCollectionUrl(collectionId, page.coerceAtLeast(1)), HEADERS) },
@@ -191,7 +202,7 @@ class KgProvider(
         return ProviderResult(
             PlaylistDetail(
                 summary = PlaylistSummary(
-                    id = id,
+                    id = requestedId,
                     name = "",
                     author = "",
                     img = "",
@@ -206,10 +217,67 @@ class KgProvider(
         )
     }
 
-    /** 只认 `collection_*`；纯数字 specialid 走不通（老 HTML 页面已无曲目 JSON）。 */
-    private fun normalizeCollectionId(raw: String): String? {
-        val id = raw.trim().removePrefix(ID_PREFIX)
-        return id.takeIf { it.startsWith("collection_") }
+    /**
+     * 纯数字 `specialid`：lx `getListDetail` 的数字分支走 `getUserListDetailByCode`，
+     * 但 `t.kugou.com/command` 现在要签名（实测 err_code=33010），改用酷狗移动端的
+     * `api/v3/special/song` 取 hash 列表，再用同一个 gateway 批量补全曲目信息。
+     */
+    private suspend fun numericDetail(
+        specialId: String,
+        requestedId: String,
+        page: Int,
+    ): ProviderResult<PlaylistDetail> {
+        val hashesResult = loadJson(
+            maxAttempts = MAX_ATTEMPTS,
+            fetch = { http.get(buildSpecialSongsUrl(specialId, page.coerceAtLeast(1)), HEADERS) },
+            parse = ::parseSpecialHashes,
+        )
+        val hashes = hashesResult.data
+            ?: return ProviderResult(null, hashesResult.error ?: MetadataError.NoResult)
+        val tracks = fetchMusicInfos(hashes)
+            ?: return ProviderResult(null, MetadataError.NoResult)
+        val info = loadJson(
+            fetch = { http.get(buildSpecialInfoUrl(specialId), HEADERS) },
+            parse = ::parseSpecialInfo,
+        ).data
+        return ProviderResult(
+            PlaylistDetail(
+                summary = PlaylistSummary(
+                    id = requestedId,
+                    name = TextKit.decodeName(info?.stringOrNull("specialname") ?: ""),
+                    author = TextKit.decodeName(info?.stringOrNull("nickname") ?: ""),
+                    img = info?.stringOrNull("imgurl")?.takeIf { it.isNotBlank() } ?: "",
+                    total = info?.intOrNull("songcount") ?: tracks.size,
+                    playCount = info?.longOrNull("playcount") ?: 0L,
+                    desc = "",
+                    source = ID,
+                ),
+                tracks = tracks,
+            ),
+            null,
+        )
+    }
+
+    private fun buildSpecialSongsUrl(specialId: String, page: Int): String =
+        "$SPECIAL_SONG_URL?specialid=$specialId&page=$page&pagesize=$SONG_PAGE_SIZE&area_code=1"
+
+    private fun buildSpecialInfoUrl(specialId: String): String =
+        "$SPECIAL_INFO_URL?specialid=$specialId"
+
+    private fun parseSpecialHashes(body: String): List<String>? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.intOrNull("errcode") != 0) return null
+        val data = root.objectOrNull("data") ?: return null
+        val raw = data.arrayOrNull("info") ?: return null
+        return raw.mapNotNull { element ->
+            (element as? JsonObject)?.stringOrNull("hash")?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun parseSpecialInfo(body: String): JsonObject? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.intOrNull("errcode") != 0) return null
+        return root.objectOrNull("data")
     }
 
     private fun buildCollectionUrl(collectionId: String, page: Int): String {
@@ -584,6 +652,10 @@ class KgProvider(
             "http://mobilecdnbj.kugou.com/api/v5/rank/list" +
                 "?version=9108&plat=0&showtype=2&parentid=0&apiver=6&area_code=1&withsong=1"
         private const val RANK_SONG_URL = "http://mobilecdnbj.kugou.com/api/v3/rank/song"
+
+        /** 纯数字 specialid 的曲目 hash 列表（替代已要求签名的 t.kugou.com/command）。 */
+        private const val SPECIAL_SONG_URL = "http://mobilecdnbj.kugou.com/api/v3/special/song"
+        private const val SPECIAL_INFO_URL = "http://mobilecdnbj.kugou.com/api/v5/special/info"
 
         /** lx `kg/util.js signatureParams` 的 android key。 */
         private const val SIGN_KEY = "OIlwieks28dk2k092lksi2UIkp"
