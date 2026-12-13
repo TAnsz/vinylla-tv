@@ -1,5 +1,6 @@
 package com.vinylla.tv.feature.toplist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +12,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -25,6 +34,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -36,6 +46,7 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
+import com.vinylla.tv.designsystem.GlassCover
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassListRow
 import com.vinylla.tv.designsystem.GlassMediaCard
@@ -150,51 +161,106 @@ private fun ToplistListPage(
                         modifier = Modifier.fillMaxWidth().height(200.dp),
                     )
                 } else {
-                    LazyColumn(
+                    // 设计稿：4×2 网格，卡片封面左上角 primary 圆形序号徽章，卡下两行文字。
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
                         modifier = Modifier.fillMaxSize().focusRestorer(),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
                         contentPadding = PaddingValues(bottom = GlassTokens.SpaceXl),
                     ) {
-                        itemsIndexed(state.toplists, key = { _, item -> item.id }) { _, toplist ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
-                            ) {
-                                GlassMediaCard(
-                                    title = toplist.name,
-                                    subtitle = toplist.updateInfo,
-                                    coverUrl = toplist.coverUrl,
-                                    accent = glassAccentOf(toplist.id),
-                                    focusRequester = if (toplist == state.toplists.first()) firstCardFocus else null,
-                                    onClick = { onToplistClick(toplist.id) },
-                                    modifier = Modifier.width(150.dp).height(110.dp),
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS),
-                                ) {
-                                    Text(
-                                        text = toplist.name,
-                                        color = GlassTokens.Ink,
-                                        style = GlassTokens.TypeTitle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (!toplist.updateInfo.isNullOrBlank()) {
-                                        Text(
-                                            text = toplist.updateInfo,
-                                            color = GlassTokens.InkMuted,
-                                            style = GlassTokens.TypeBody,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
+                        itemsIndexed(state.toplists, key = { _, item -> item.id }) { index, toplist ->
+                            ToplistGridCard(
+                                toplist = toplist,
+                                rank = index + 1,
+                                focusRequester = if (index == 0) firstCardFocus else null,
+                                onClick = { onToplistClick(toplist.id) },
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 排行榜网格卡：封面 + 左上角圆形序号徽章 + 两行文字（榜单名 + 更新信息）。 */
+@Composable
+private fun ToplistGridCard(
+    toplist: ToplistUi,
+    rank: Int,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
+    var focused by remember { mutableStateOf(false) }
+
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
+            focusedContainerColor = Color(0xFFDFE8FF),
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+    ) {
+        Column {
+            Box {
+                GlassCover(
+                    url = toplist.coverUrl,
+                    modifier = Modifier.fillMaxWidth().height(105.dp),
+                    shape = RoundedCornerShape(
+                        topStart = GlassTokens.RadiusCard,
+                        topEnd = GlassTokens.RadiusCard,
+                    ),
+                    accent = glassAccentOf(toplist.id),
+                )
+                // 左上角 primary 圆形序号徽章。
+                Box(
+                    modifier = Modifier
+                        .padding(GlassTokens.SpaceM)
+                        .size(28.dp)
+                        .background(GlassTokens.PrimaryStart, RoundedCornerShape(100)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = rank.toString(),
+                        color = GlassTokens.OnPrimary,
+                        style = GlassTokens.TypeBody,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.padding(GlassTokens.SpaceM),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+            ) {
+                Text(
+                    text = toplist.name,
+                    color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                    style = GlassTokens.TypeCardTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = toplist.updateInfo ?: "",
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

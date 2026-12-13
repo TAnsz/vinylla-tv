@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.vinylla.tv.designsystem.DeviceScaleBox
@@ -203,17 +204,33 @@ private fun HomeSection(
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
-        GlassSectionTitle(
-            title = title,
-            modifier = Modifier.padding(horizontal = GlassTokens.SafeMargin),
-        )
+        // 规格：区块标题 headline-sm 26px → 13sp + 右侧「向右浏览更多」8sp。
+        Row(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                color = GlassTokens.Ink,
+                // 规格 headline-sm 13sp → 区块标题下限 16sp。
+                style = GlassTokens.TypeTitle.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "向右浏览更多",
+                color = GlassTokens.InkMuted,
+                // 规格 label-lg 8sp → 元信息下限 11sp。
+                style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
+            )
+        }
         content()
     }
 }
 
 /**
- * hero 主视觉：整幅封面铺满圆角卡 + 深色媒体蒙层（浓度 ≥ 0.55）。
- * 整块纯展示：不可聚焦、不响应确定键；焦点入口直接是下方的平台 chip 行。
+ * hero 主视觉（按 design-spec-from-html）：solid 卡片、圆角 6dp、内边距 16dp、
+ * 左 112dp 正方形封面 + 右侧竖排（徽标 chip → 标题 20sp → 副标题 10sp）。
+ * 按钮区按用户要求留空。整块纯展示不可聚焦。
  */
 @Composable
 private fun FeaturedHero(
@@ -222,78 +239,60 @@ private fun FeaturedHero(
 ) {
     val accent = glassAccentOf(playlist.id)
 
-    Column(
-        modifier = Modifier.padding(horizontal = GlassTokens.SafeMargin),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    // 规格：bg-surface-container 卡片、rounded-xl 6dp、p 16dp、横向 gap 24dp。
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(GlassTokens.SurfaceL3)
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(210.dp)
-                .clip(RoundedCornerShape(GlassTokens.RadiusPanel)),
+        // 左：封面 112dp 正方形、圆角 6dp。
+        GlassCover(
+            url = playlist.img,
+            modifier = Modifier.size(112.dp),
+            shape = RoundedCornerShape(6.dp),
+            accent = accent,
+        )
+        // 右：竖排 gap 6dp。徽标 chip → 标题 20sp → 副标题 10sp →（按钮区留空）。
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // 整幅封面背景。
-            if (playlist.img.isNotBlank()) {
-                AsyncImage(
-                    model = playlist.img,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(accent.first, accent.second))),
-                )
-            }
-            // 深色媒体蒙层：文字只落在 ≥0.5 的一侧。
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.62f),
-                            ),
-                        ),
-                    ),
-            )
-            // 文字信息，全部白色，落在蒙层上；无按钮。
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(GlassTokens.SpaceXl),
-                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    .clip(RoundedCornerShape(GlassTokens.RadiusPill))
+                    .background(GlassTokens.SecondaryStart)
+                    .padding(horizontal = GlassTokens.SpaceM, vertical = 2.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(GlassTokens.RadiusPill))
-                        .background(GlassTokens.SecondaryStart)
-                        .padding(horizontal = GlassTokens.SpaceM, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "本周精选",
-                        color = Color(0xFF0B1120),
-                        style = GlassTokens.TypeCaption,
-                    )
-                }
                 Text(
-                    text = playlist.name,
-                    color = Color.White,
-                    style = GlassTokens.TypeDisplay,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${playlist.author} · ${playlist.total} 首 · ${formatPlayCount(playlist.playCount)}次播放",
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = GlassTokens.TypeBodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "本周精选",
+                    color = Color(0xFF006A63),
+                    // 规格 label-md 7sp → TV 可读性下限 11sp。
+                    style = GlassTokens.TypeCaption.copy(fontSize = 11.sp),
                 )
             }
+            Text(
+                text = playlist.name,
+                color = GlassTokens.Ink,
+                // 规格 headline-lg 20sp → 按 TV 规则 hero 标题 24sp。
+                style = GlassTokens.TypeHeadline.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${playlist.author} · ${playlist.total} 首 · ${formatPlayCount(playlist.playCount)}次播放",
+                color = GlassTokens.InkMuted,
+                // 规格 body-lg 10sp → 下限 12sp。
+                style = GlassTokens.TypeBody.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 按钮区留空（用户要求去掉播放/收藏按钮，保留行间距）。
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }

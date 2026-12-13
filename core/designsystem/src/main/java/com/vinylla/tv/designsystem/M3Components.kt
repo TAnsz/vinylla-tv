@@ -137,7 +137,7 @@ fun M3WideCard(
     }
 }
 
-/** 左侧导航 rail 项：icon 位 + 文字（最长四字标签可两行完整显示），选中 primary 实心、焦点 2dp 环。 */
+/** 左侧导航 rail 项（按规格）：min-h 24dp、药丸、label-lg 8sp；选中 bg primary、环 1dp 外偏 1dp。 */
 @Composable
 fun M3NavItem(
     label: String,
@@ -154,8 +154,8 @@ fun M3NavItem(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
-            // 两行标签：18dp 行高 ×2 + 上下内边距，行高随内容走（defaultMinSize 不裁字）。
-            .defaultMinSize(minHeight = 44.dp),
+            .defaultMinSize(minHeight = 24.dp)
+            .onFocusChanged { if (it.isFocused) onFocused() },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = if (selected) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
@@ -168,20 +168,20 @@ fun M3NavItem(
                 androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
             ),
             focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+                androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.PrimaryStart),
             ),
         ),
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-            modifier = Modifier.padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceM),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
-            // icon 位：小圆点标识。
+            // icon 位：小圆点标识（规格 40dp 品牌圆的缩小对位）。
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(6.dp)
                     .background(
                         if (selected) GlassTokens.OnPrimary else GlassTokens.PrimaryStart,
                         RoundedCornerShape(100),
@@ -189,10 +189,9 @@ fun M3NavItem(
             )
             Text(
                 text = label,
-                style = GlassTokens.TypeBodyLarge,
-                // 最长「播放列表」四字：rail 128dp 内两行放得下，不用省略号截断。
+                // 规格 label-lg 8sp → 行标题下限 11sp（TV 可读性）。
+                style = GlassTokens.TypeBodyLarge.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 maxLines = 2,
-                lineHeight = 18.sp,
             )
         }
     }
@@ -393,12 +392,10 @@ fun M3NowPlayingBar(
 }
 
 /**
- * 左侧 M3 Navigation Rail（TV 版）：宽 132dp 整列到底，竖排导航项。
- *
- * - 电视规则「焦点即切换」：焦点移到某项（↑↓）立即回调 [onSelected]，
- *   不需要按确定键；确定键同样触发（点击）。
- * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
- * - [onMoveToContent]：rail 上按 → 进内容区入口。
+ * 左侧 M3 Navigation Rail（TV 版，按 design-spec-from-html）：
+ * 宽 110dp、整列到底、surface-container-low 底；导航项 min-h 24dp、药丸、label 8sp；
+ * 选中 bg primary + 1dp 环外偏 1dp。品牌区槽 [header] 在顶端（20dp 圆 + VINYLLA TV 13sp + Hi-Fi Music 7sp）。
+ * 焦点即切换：焦点移到某项立即回调 [onSelected]。
  */
 @Composable
 fun M3NavigationRail(
@@ -413,12 +410,12 @@ fun M3NavigationRail(
 ) {
     Column(
         modifier = modifier
-            .width(132.dp)
+            .width(110.dp)
             .fillMaxHeight()
             .background(GlassTokens.SurfaceL1)
-            .onFocusChanged { onItemFocused(it.hasFocus) }
-            .padding(horizontal = GlassTokens.SpaceM),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+            .padding(horizontal = 10.dp)
+            .onFocusChanged { onItemFocused(it.hasFocus) },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         header?.invoke()
         Spacer(modifier = Modifier.height(GlassTokens.SpaceL))

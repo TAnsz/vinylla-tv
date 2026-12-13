@@ -270,14 +270,15 @@ private fun PlaylistListColumn(
                     focusRequester = if (index == 0) entryFocus else null,
                     onClick = { onSelect(playlist.id) },
                     leading = {
-                        Text(
-                            text = when {
-                                playlist.isFavorites -> "♥"
-                                playlist.isTemp -> "▶"
-                                else -> "♫"
+                        // 图标：收藏=实心心形、临时=播放、自建=播放列表（规格：不用文字凑图标）。
+                        androidx.compose.material3.Icon(
+                            imageVector = when {
+                                playlist.isFavorites -> com.vinylla.tv.designsystem.VinyllaIcons.FavoriteFilled
+                                playlist.isTemp -> com.vinylla.tv.designsystem.VinyllaIcons.Play
+                                else -> com.vinylla.tv.designsystem.VinyllaIcons.QueueMusic
                             },
-                            color = if (playlist.isFavorites) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
-                            style = GlassTokens.TypeTitle,
+                            contentDescription = null,
+                            tint = if (playlist.isFavorites) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
                         )
                     },
                     trailing = {
@@ -447,36 +448,28 @@ private fun PlaylistDetailColumn(
                                         color = GlassTokens.InkMuted,
                                         style = GlassTokens.TypeNumeric,
                                     )
-                                    // 收藏心形：可点，直接 toggle。
-                                    Box(
+                                    // 收藏心形图标：实心/描边（规格：不用文字凑图标）。
+                                    androidx.compose.material3.Icon(
+                                        imageVector = if (track.isFavorite) {
+                                            com.vinylla.tv.designsystem.VinyllaIcons.FavoriteFilled
+                                        } else {
+                                            com.vinylla.tv.designsystem.VinyllaIcons.FavoriteBorder
+                                        },
+                                        contentDescription = if (track.isFavorite) "取消收藏" else "加入收藏",
+                                        tint = if (track.isFavorite) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
                                         modifier = Modifier
-                                            .size(24.dp)
-                                            .focusScale(false)
-                                            .clip(CircleShape)
-                                            .background(if (track.isFavorite) GlassTokens.SurfaceL3 else Color.Transparent)
+                                            .size(20.dp)
                                             .clickableNoFocus { onToggleFavorite(track) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (track.isFavorite) "♥" else "♡",
-                                            color = if (track.isFavorite) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
-                                            style = GlassTokens.TypeBody,
-                                        )
-                                    }
-                                    // 移除：从当前列表移除该曲目。
-                                    Box(
+                                    )
+                                    // 移除：从当前列表移除该曲目（Clear 图标，icons-extended 提供）。
+                                    androidx.compose.material3.Icon(
+                                        imageVector = com.vinylla.tv.designsystem.VinyllaIcons.Remove,
+                                        contentDescription = "从列表移除",
+                                        tint = GlassTokens.InkMuted,
                                         modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
+                                            .size(20.dp)
                                             .clickableNoFocus { onRemoveTrack(detail.playlist.id, track) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = "✕",
-                                            color = GlassTokens.InkMuted,
-                                            style = GlassTokens.TypeBody,
-                                        )
-                                    }
+                                    )
                                 }
                             },
                         )
