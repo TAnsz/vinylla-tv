@@ -1,0 +1,275 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.vinylla.tv"
+4    android:versionCode="22"
+5    android:versionName="0.12.1" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="23"
+9        android:targetSdkVersion="34" />
+10
+11    <!--
+12         Debug-only overrides, so the same APK installs and shows up on a
+13         plain phone during development. The release build keeps the TV-only
+14         setup from src/main: leanback required + LEANBACK_LAUNCHER only.
+15    -->
+16
+17
+18    <!--
+19         Phones do not declare android.software.leanback; a required feature
+20         would keep the launcher icon off the phone.
+21    -->
+22    <uses-feature
+22-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:12:5-14:35
+23        android:name="android.software.leanback"
+23-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:13:9-49
+24        android:required="false" />
+24-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:14:9-32
+25
+26    <uses-permission android:name="android.permission.INTERNET" />
+26-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:4:5-67
+26-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:4:22-64
+27    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+27-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:5:5-79
+27-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:5:22-76
+28    <uses-permission android:name="android.permission.WAKE_LOCK" />
+28-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:6:5-68
+28-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:6:22-65
+29    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+29-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:7:5-77
+29-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:7:22-74
+30    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- 自动更新：拉起系统安装器（不静默安装） -->
+30-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:8:5-92
+30-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:8:22-89
+31    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+31-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:10:5-83
+31-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:10:22-80
+32
+33    <uses-feature
+33-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:15:5-17:36
+34        android:name="android.hardware.touchscreen"
+34-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:16:9-52
+35        android:required="false" /> <!-- 蓝牙/耳机按键 -->
+35-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:17:9-33
+36    <uses-permission android:name="android.permission.BLUETOOTH" />
+36-->[:core:player] D:\Code\AICoding\MITV\VinyllaTV\core\player\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:5-68
+36-->[:core:player] D:\Code\AICoding\MITV\VinyllaTV\core\player\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:22-65
+37    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+37-->[:core:player] D:\Code\AICoding\MITV\VinyllaTV\core\player\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:5-76
+37-->[:core:player] D:\Code\AICoding\MITV\VinyllaTV\core\player\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:22-73
+38
+39    <permission
+39-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:22:5-24:47
+40        android:name="com.vinylla.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+40-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:23:9-81
+41        android:protectionLevel="signature" />
+41-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:24:9-44
+42
+43    <uses-permission android:name="com.vinylla.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+43-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:26:5-97
+43-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:26:22-94
+44
+45    <application
+45-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:19:5-89:19
+46        android:allowBackup="false"
+46-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:20:9-36
+47        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+47-->[androidx.core:core:1.13.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\f56ed2936222432841e70f1eec16073e\transformed\core-1.13.1\AndroidManifest.xml:28:18-86
+48        android:banner="@drawable/tv_banner"
+48-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:21:9-45
+49        android:debuggable="true"
+50        android:extractNativeLibs="false"
+51        android:icon="@drawable/ic_launcher"
+51-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:22:9-45
+52        android:label="@string/app_name"
+52-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:23:9-41
+53        android:networkSecurityConfig="@xml/network_security_config"
+53-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:25:9-69
+54        android:supportsRtl="true"
+54-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:24:9-35
+55        android:theme="@style/Theme.VinyllaTV" >
+55-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:26:9-47
+56        <activity
+56-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:28:9-44:20
+57            android:name="com.vinylla.tv.MainActivity"
+57-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:29:13-41
+58            android:banner="@drawable/tv_banner"
+58-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:30:13-49
+59            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+59-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:31:13-141
+60            android:exported="true"
+60-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:32:13-36
+61            android:launchMode="singleTask"
+61-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:33:13-44
+62            android:screenOrientation="landscape" >
+62-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:34:13-50
+63
+64            <!-- Added next to the LEANBACK_LAUNCHER filter from src/main. -->
+65            <intent-filter>
+65-->D:\Code\AICoding\MITV\VinyllaTV\app\src\debug\AndroidManifest.xml:21:13-24:29
+66                <action android:name="android.intent.action.MAIN" />
+66-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:36:17-69
+66-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:36:25-66
+67
+68                <category android:name="android.intent.category.LAUNCHER" />
+68-->D:\Code\AICoding\MITV\VinyllaTV\app\src\debug\AndroidManifest.xml:23:17-77
+68-->D:\Code\AICoding\MITV\VinyllaTV\app\src\debug\AndroidManifest.xml:23:27-74
+69            </intent-filter>
+70            <intent-filter>
+70-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:35:13-38:29
+71                <action android:name="android.intent.action.MAIN" />
+71-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:36:17-69
+71-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:36:25-66
+72
+73                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+73-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:37:17-86
+73-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:37:27-83
+74            </intent-filter> <!-- 语音点歌（P2）：小爱/助手经 MEDIA_PLAY_FROM_SEARCH 进来 -->
+75            <intent-filter>
+75-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:40:13-43:29
+76                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+76-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:41:17-86
+76-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:41:25-83
+77
+78                <category android:name="android.intent.category.DEFAULT" />
+78-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:42:17-76
+78-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:42:27-73
+79            </intent-filter>
+80        </activity>
+81        <!-- P1：前台媒体会话服务（通知栏/锁屏/蓝牙耳机键/系统媒体键分发） -->
+82        <service
+82-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:47:9-54:19
+83            android:name="com.vinylla.tv.player.VinyllaMediaSessionService"
+83-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:48:13-76
+84            android:exported="true"
+84-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:49:13-36
+85            android:foregroundServiceType="mediaPlayback|mediaPlayback" >
+85-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:50:13-58
+86            <intent-filter>
+86-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:51:13-53:29
+87                <action android:name="androidx.media3.session.MediaSessionService" />
+87-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:52:17-86
+87-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:52:25-83
+88            </intent-filter>
+89        </service>
+90        <!--
+91 媒体键权威归一：只有这一套 Media3 MediaSessionService（core/player），
+92             无 MediaSessionCompat 第二实例。此 receiver 是 Media3 官方 legacy 分发入口——
+93             小爱/部分遥控路径仍发 MEDIA_BUTTON 广播（API<31 或 media button receiver 缺失时
+94             报「Couldn't find a unique registered media button receiver」），由它转发给
+95             MediaSessionService 落到 PlayerController。
+96        -->
+97        <receiver
+97-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:61:9-67:20
+98            android:name="androidx.media3.session.MediaButtonReceiver"
+98-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:62:13-71
+99            android:exported="true" >
+99-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:63:13-36
+100            <intent-filter>
+100-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:64:13-66:29
+101                <action android:name="android.intent.action.MEDIA_BUTTON" />
+101-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:65:17-77
+101-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:65:25-74
+102            </intent-filter>
+103        </receiver> <!-- P2 调试入口：不装机可 adb shell am broadcast 验语音点歌路径 -->
+104        <receiver
+104-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:70:9-77:20
+105            android:name="com.vinylla.tv.VoiceSearchReceiver"
+105-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:71:13-48
+106            android:exported="true" >
+106-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:72:13-36
+107            <intent-filter>
+107-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:73:13-76:29
+108                <action android:name="com.vinylla.tv.PLAY_FROM_SEARCH" />
+108-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:74:17-74
+108-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:74:25-71
+109                <action android:name="com.vinylla.tv.PLAY_MEDIA_ID" />
+109-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:75:17-71
+109-->D:\Code\AICoding\MITV\VinyllaTV\app\src\main\AndroidManifest.xml:75:25-68
+110            </intent-filter>
+111        </receiver> <!-- 自动更新：下载完成的 APK 经 FileProvider 交给系统安装器 -->
+112        <provider
+113            android:name="androidx.core.content.FileProvider"
+114            android:authorities="com.vinylla.tv.files"
+115            android:exported="false"
+116            android:grantUriPermissions="true" >
+117            <meta-data
+118                android:name="android.support.FILE_PROVIDER_PATHS"
+119                android:resource="@xml/update_files" />
+120        </provider>
+121
+122        <activity
+122-->[androidx.compose.ui:ui-tooling-android:1.7.3] C:\Users\citadm14\.gradle\caches\8.9\transforms\e8da0f0b295a467c09973a6ab3c33ddf\transformed\ui-tooling-release\AndroidManifest.xml:23:9-25:39
+123            android:name="androidx.compose.ui.tooling.PreviewActivity"
+123-->[androidx.compose.ui:ui-tooling-android:1.7.3] C:\Users\citadm14\.gradle\caches\8.9\transforms\e8da0f0b295a467c09973a6ab3c33ddf\transformed\ui-tooling-release\AndroidManifest.xml:24:13-71
+124            android:exported="true" />
+124-->[androidx.compose.ui:ui-tooling-android:1.7.3] C:\Users\citadm14\.gradle\caches\8.9\transforms\e8da0f0b295a467c09973a6ab3c33ddf\transformed\ui-tooling-release\AndroidManifest.xml:25:13-36
+125
+126        <provider
+126-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+127            android:name="androidx.startup.InitializationProvider"
+127-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+128            android:authorities="com.vinylla.tv.androidx-startup"
+128-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+129            android:exported="false" >
+129-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+130            <meta-data
+130-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+131                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+131-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+132                android:value="androidx.startup" />
+132-->[androidx.emoji2:emoji2:1.3.0] C:\Users\citadm14\.gradle\caches\8.9\transforms\3da532452a550f08a4a3a3cfbe9d0683\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+133            <meta-data
+133-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\citadm14\.gradle\caches\8.9\transforms\9cb99fd88765c75ab06426ef6742e9d2\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:29:13-31:52
+134                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+134-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\citadm14\.gradle\caches\8.9\transforms\9cb99fd88765c75ab06426ef6742e9d2\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:30:17-78
+135                android:value="androidx.startup" />
+135-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\citadm14\.gradle\caches\8.9\transforms\9cb99fd88765c75ab06426ef6742e9d2\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:31:17-49
+136            <meta-data
+136-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:29:13-31:52
+137                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+137-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:30:17-85
+138                android:value="androidx.startup" />
+138-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:31:17-49
+139        </provider>
+140
+141        <receiver
+141-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:34:9-52:20
+142            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+142-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:35:13-76
+143            android:directBootAware="false"
+143-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:36:13-44
+144            android:enabled="true"
+144-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:37:13-35
+145            android:exported="true"
+145-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:38:13-36
+146            android:permission="android.permission.DUMP" >
+146-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:39:13-57
+147            <intent-filter>
+147-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:40:13-42:29
+148                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+148-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:17-91
+148-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:25-88
+149            </intent-filter>
+150            <intent-filter>
+150-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:43:13-45:29
+151                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+151-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:17-85
+151-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:25-82
+152            </intent-filter>
+153            <intent-filter>
+153-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:46:13-48:29
+154                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+154-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:17-88
+154-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:25-85
+155            </intent-filter>
+156            <intent-filter>
+156-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:49:13-51:29
+157                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+157-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:17-95
+157-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\citadm14\.gradle\caches\8.9\transforms\e10b6a0848af045e126c2c4d325aef4e\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:25-92
+158            </intent-filter>
+159        </receiver>
+160    </application>
+161
+162</manifest>

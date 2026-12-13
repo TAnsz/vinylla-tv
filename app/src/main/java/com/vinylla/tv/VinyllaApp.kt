@@ -19,6 +19,12 @@ import coil.memory.MemoryCache
  */
 class VinyllaApp : Application(), ImageLoaderFactory {
 
+    override fun onCreate() {
+        super.onCreate()
+        // 计数器开关：debug 构建才启用（PerfCounters 下沉 designsystem 后统一由 enabled 挡）
+        com.vinylla.tv.designsystem.perf.PerfCounters.init(BuildConfig.DEBUG)
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {
@@ -34,5 +40,13 @@ class VinyllaApp : Application(), ImageLoaderFactory {
             }
             .allowHardware(true)
             .crossfade(false)
+            .eventListener(object : coil.EventListener {
+                // 图片请求计数（PerfCounters.IMGREQ）：由 enabled 统一挡（debug 才 init true）
+                override fun onStart(request: coil.request.ImageRequest) {
+                    com.vinylla.tv.designsystem.perf.PerfCounters.bump(
+                        com.vinylla.tv.designsystem.perf.PerfCounters.Counter.IMGREQ,
+                    )
+                }
+            })
             .build()
 }

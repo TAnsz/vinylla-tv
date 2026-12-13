@@ -39,4 +39,5 @@ dependencies {
     api("androidx.compose.material3:material3")
     // 封面与头像加载。Coil 是纯 Kotlin/JVM 依赖，不带 .so，32 位 ABI 无压力。
     api("io.coil-kt:coil-compose:2.7.0")
+    testImplementation("junit:junit:4.13.2")
 }

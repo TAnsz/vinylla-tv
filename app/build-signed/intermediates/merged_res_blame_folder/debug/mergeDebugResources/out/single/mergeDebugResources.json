@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "com.vinylla.tv.app-debug-52:/drawable_ic_launcher.xml.flat",
+        "source": "com.vinylla.tv.app-main-54:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "com.vinylla.tv.app-debug-52:/xml_update_files.xml.flat",
+        "source": "com.vinylla.tv.app-main-54:/xml/update_files.xml"
+    },
+    {
+        "merged": "com.vinylla.tv.app-debug-52:/xml_network_security_config.xml.flat",
+        "source": "com.vinylla.tv.app-main-54:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.vinylla.tv.app-debug-52:/drawable_tv_banner.xml.flat",
+        "source": "com.vinylla.tv.app-main-54:/drawable/tv_banner.xml"
+    }
+]

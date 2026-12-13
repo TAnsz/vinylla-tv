@@ -305,8 +305,61 @@ class PlayerController private constructor(
         _queueState.value = QueueSnapshot(items, clamped)
     }
 
+    /**
+     * URL 解析器入口（按需取址，v0.11.6 引入、本轮恢复）：当前曲 url 为空时
+     * loadCurrent 先调它换出带地址的 Track。app 层注入（PlaybackResolver + QualityPrefs），
+     * 解析结果进 UrlCache（30 分钟内同曲重播不再打音源）。
+     */
+    private var urlResolver: (suspend (Track) -> Track?)? = null
+
+    fun setUrlResolver(resolver: suspend (Track) -> Track?) {
+        urlResolver = resolver
+    }
+
     private fun loadCurrent() {
         val track = queue.getOrNull(currentIndex) ?: return
+        if (track.url.isBlank()) {
+            // 空地址不 prepare（空串进 ExoPlayer 必报 Malformed URL）：
+            // IO 线程按需取址，成功替换队列那条（保序保 currentIndex），失败进错误态。
+            // scope 本身是 Dispatchers.Main.immediate——prepare 仍在主线程；
+            // resolver 内部（resolvePlayback）自带 IO 调度，这里不再切线程。
+            _state.update { it.copy(state = PlaybackState.Loading, track = track) }
+            scope.launch {
+                val resolver = urlResolver
+                val resolved = try {
+                    resolver?.invoke(track)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "resolve-empty-url failed track=${track.name}: ${t.message}")
+                    null
+                }
+                if (resolved == null || resolved.url.isBlank()) {
+                    // 最后一道防线：resolver 没注入/取址失败/返回仍是空 url——走错误态
+                    Log.w(
+                        TAG,
+                        "reject-empty-url track=${track.name} source=${track.source} songmid=${track.songmid} index=$currentIndex",
+                    )
+                    _state.update {
+                        it.copy(
+                            state = PlaybackState.Error,
+                            isPlaying = false,
+                            isPrepared = false,
+                            error = PlayerError(ErrorKind.Unknown, "未取到播放地址：${track.name}", 0),
+                        )
+                    }
+                    retriedCurrent = true // 已按需取址失败，别再自动重试空地址
+                    return@launch
+                }
+                // 替换队列里那一条（保序保 currentIndex）
+                val items = queue.toMutableList()
+                if (currentIndex in items.indices) {
+                    items[currentIndex] = resolved
+                    publishQueue(items, currentIndex)
+                }
+                retriedCurrent = false
+                loadCurrent() // 现在有 url 了，正常装载
+            }
+            return
+        }
         // 全局共享一个 OkHttpClient（对齐 lx-music-mobile src/utils/request.js：一处
         // defaultHeaders、单个 httpFetch 实例，所有音源共用）。逐曲 UA/Referer 不新建
         // client，而是为本曲单独建一个轻量 OkHttpDataSource.Factory（无独立连接池/线程池），
@@ -539,3 +592,9 @@ class PlayerController private constructor(
 }
 
 enum class FocusLoss { DUCK, PAUSE, GAIN }
+
+/**
+ * 空 URI 护栏判定（纯函数，供 BlankUrlGuardTest 钉口径）：
+ * url 空白的 Track 不能交给 ExoPlayer（media3 会抛 Malformed URL）。
+ */
+internal fun isUnplayableBlankUrl(track: Track): Boolean = track.url.isBlank()

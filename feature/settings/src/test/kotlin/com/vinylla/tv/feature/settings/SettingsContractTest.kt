@@ -1,8 +1,10 @@
 package com.vinylla.tv.feature.settings
 
 import com.vinylla.tv.designsystem.GlassTokens
+import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -29,6 +31,31 @@ class SettingsContractTest {
         assertEquals(24f, SettingsChipMinHeight.value)     // min-h 48px ÷ 2
         assertEquals(560f, SettingsContentMaxWidth.value)  // max-w 1120px ÷ 2
         assertEquals(1f, PageFocusRingOffset.value)        // ring-offset-2 ÷ 2
+        assertEquals(240f, PhoneImportQrSize.value)        // 手机导入二维码现值
+    }
+
+    @Test
+    fun `确认弹层常量按稿`() {
+        assertEquals(480f, ConfirmDialogWidth.value)       // 弹层宽 480dp
+        assertEquals(24f, ConfirmDialogPadding.value)      // 内边距 24dp
+        assertEquals(12f, ConfirmTitleGap.value)           // 标题→正文 12dp
+        assertEquals(24f, ConfirmActionGap.value)          // 正文→按钮行 24dp
+        assertEquals(48f, ConfirmButtonHeight.value)       // 按钮高 48dp（TV 可点下限）
+        assertEquals(16f, ConfirmButtonHPadding.value)     // 按钮左右内边距 16dp
+        assertEquals(10f, ConfirmButtonGap.value)          // 按钮间距 10dp
+        assertEquals(0.32f, ConfirmOverlayAlpha)           // rgba(18,28,45,0.32) 的 alpha
+        // 按钮高不低于可点下限，圆角走控件档。
+        assertTrue(ConfirmButtonHeight.value >= 48f, "按钮高 ${ConfirmButtonHeight.value} 低于 48dp")
+        assertEquals(4f, GlassTokens.RadiusChip.value)     // 按钮圆角 4dp
+        assertEquals(6f, GlassTokens.RadiusCard.value)     // 弹层圆角 6dp
+        assertEquals(1f, GlassTokens.StrokeWidth.value)    // 弹层描边 1dp
+        // 危险色必须是 designsystem 的 danger 档（#BA1A1A），不许页面自建 token。
+        assertEquals(Color(0xFFBA1A1A), GlassTokens.Danger)
+        // 正文用 Body 档 12sp、次色 InkMuted（#454655）；取消键底 #dfe8ff。
+        assertEquals(12f, GlassTokens.TypeBody.fontSize.value)
+        assertEquals(Color(0xFF454655), GlassTokens.InkMuted)
+        assertEquals(Color(0xFFDFE8FF), GlassTokens.SurfaceL3)
+        assertEquals(Color(0xFFFFFFFF), GlassTokens.SurfaceLowest)
     }
 
     @Test
@@ -72,5 +99,28 @@ class SettingsContractTest {
         val paragraphs = notesParagraphs("A\r\n\r\n\r\nB")
         assertEquals(listOf("A", "B"), paragraphs)
         assertEquals("A\n\nB", joinParagraphs(paragraphs))
+    }
+
+    /**
+     * 行点击的接线：这里只能测「弹层占用状态」这一层纯逻辑。
+     *
+     * UI 派发（tap / 确定键真的打到某个 Surface 上）在 JVM 单测里测不到：
+     * 需要 Compose UI 测试 + 设备（或 Robolectric），本项目两模块都没有那套依赖，
+     * 也不允许为了本轮临时加依赖。所以「行能不能被点开」的验证拆成两半：
+     * ①库侧真因已用字节码确认（tv-material3 1.0.0 的可点 Surface 无 pointerInput，
+     *   见 SettingsScreen.kt 里 SettingActionRow 的 KDoc）；
+     * ②本页的接线逻辑（有弹层时行点击/返回键不接力）由下面这条守住。
+     */
+    @Test
+    fun `弹层占用状态拦下行点击与返回键`() {
+        assertFalse(SettingsOverlayState().anyOpen, "无弹层时行点击必须能接力")
+        assertTrue(SettingsOverlayState(cacheLimitPicker = true).anyOpen)
+        assertTrue(SettingsOverlayState(audioCacheConfirm = true).anyOpen)
+        assertTrue(SettingsOverlayState(addressCacheConfirm = true).anyOpen)
+        assertTrue(SettingsOverlayState(updateDialog = true).anyOpen)
+        // 多个弹层同时标记也只算「占用」，不叠加、不互相抵消。
+        assertTrue(
+            SettingsOverlayState(audioCacheConfirm = true, updateDialog = true).anyOpen,
+        )
     }
 }

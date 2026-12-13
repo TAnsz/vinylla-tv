@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- 背景 -->
+    <path
+        android:fillColor="#FF101014"
+        android:pathData="M0,0h320v180h-320z" />
+
+    <!-- 黑胶唱片 -->
+    <path
+        android:fillColor="#FF1E1E24"
+        android:pathData="M256,90m-62,0a62,62 0,1 1,124 0a62,62 0,1 1,-124 0" />
+    <path
+        android:fillColor="#FF2E2E38"
+        android:pathData="M256,90m-46,0a46,46 0,1 1,92 0a46,46 0,1 1,-92 0" />
+    <path
+        android:fillColor="#FF3A3A46"
+        android:pathData="M256,90m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+
+    <!-- 唱片中心标签 -->
+    <path
+        android:fillColor="#FFE8B33C"
+        android:pathData="M256,90m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#FF101014"
+        android:pathData="M256,90m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+
+    <!-- 唱臂 -->
+    <path
+        android:strokeColor="#FFB9B9C6"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M214,34L244,64" />
+
+    <!-- 文字 -->
+    <path
+        android:fillColor="#FFF2F2F6"
+        android:pathData="M40,78h110v14h-110z" />
+    <path
+        android:fillColor="#FFE8B33C"
+        android:pathData="M40,100h74v10h-74z" />
+    <path
+        android:fillColor="#FF6E6E7C"
+        android:pathData="M40,118h132v7h-132z" />
+
+</vector>

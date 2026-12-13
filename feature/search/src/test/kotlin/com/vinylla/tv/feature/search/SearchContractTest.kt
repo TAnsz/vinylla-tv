@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.search
 
 import com.vinylla.tv.designsystem.GlassTokens
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -55,28 +56,43 @@ class SearchContractTest {
     }
 
     @Test
-    fun `键盘是10列4行40键`() {
+    fun `键盘按稿是四行 10-9-8-2`() {
         val rows = keyRows()
         assertEquals(KEY_ROWS, rows.size)
-        rows.forEach { row -> assertEquals(KEY_COLUMNS, row.size) }
-        assertEquals(KEY_COLUMNS * KEY_ROWS, rows.flatten().size)
-        assertEquals("1", (rows[0][0] as TvKey.Char).text)
-        assertEquals("0", (rows[0][9] as TvKey.Char).text)
-        assertEquals(TvKey.Space, rows[2][9])
-        assertTrue(rows[3].contains(TvKey.Backspace))
-        assertTrue(rows[3].contains(TvKey.Clear))
-        assertTrue(rows[3].contains(TvKey.Submit))
+        assertEquals(listOf(10, 9, 8, 2), rows.map { it.size })
+        assertEquals("Q", (rows[0][0] as TvKey.Char).text)
+        assertEquals("P", (rows[0][9] as TvKey.Char).text)
+        assertEquals("A", (rows[1][0] as TvKey.Char).text)
+        assertEquals("L", (rows[1][8] as TvKey.Char).text)
+        assertEquals("Z", (rows[2][0] as TvKey.Char).text)
+        assertEquals(TvKey.Backspace, rows[2][7])
+        assertEquals(listOf(TvKey.Space, TvKey.Submit), rows[3])
+    }
+
+    @Test
+    fun `键宽按10单位栅格铺满且退格空格是宽键`() {
+        val rows = keyRows()
+        assertEquals(KEY_COLUMNS, rows[0].sumOf { keyUnits(it) })
+        assertEquals(KEY_COLUMNS - 1, rows[1].sumOf { keyUnits(it) }) // ASDF 行 9 单位，左右居中
+        assertEquals(KEY_COLUMNS, rows[2].sumOf { keyUnits(it) })
+        assertEquals(KEY_COLUMNS, rows[3].sumOf { keyUnits(it) })
+        assertEquals(1, keyUnits(rows[0][0]))
+        assertEquals(3, keyUnits(TvKey.Backspace))
+        assertEquals(7, keyUnits(TvKey.Space))
+        assertEquals(3, keyUnits(TvKey.Submit))
     }
 
     @Test
     fun `键盘方向键不越界`() {
-        assertEquals(FocusTarget.Input, keyboardFocusTarget(0, 4, down = false, right = null))
-        assertEquals(FocusTarget.Results, keyboardFocusTarget(3, 4, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 4, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(2, 4, down = false, right = null))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 0, down = null, right = false))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 9, down = null, right = true))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 3, down = null, right = false))
+        assertEquals(FocusTarget.Input, keyboardFocusTarget(0, 4, 10, down = false, right = null))
+        assertEquals(FocusTarget.Results, keyboardFocusTarget(3, 0, 2, down = true, right = null))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 4, 9, down = true, right = null))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(2, 4, 8, down = false, right = null))
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 0, 9, down = null, right = false))
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 8, 9, down = null, right = true))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 3, 9, down = null, right = false))
+        // 退格键（ZXCV 行末，列 7）按 → 也不越界
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(2, 7, 8, down = null, right = true))
     }
 
     @Test
@@ -100,5 +116,75 @@ class SearchContractTest {
     fun `单条结果时上下都留在原处`() {
         assertEquals(FocusTarget.Stay, resultRowFocusTarget(0, 1, down = false, left = null, hasPlayerBar = false))
         assertEquals(FocusTarget.Stay, resultRowFocusTarget(0, 1, down = true, left = null, hasPlayerBar = false))
+    }
+
+    @Test
+    fun `面板状态 错误优先于加载`() {
+        assertEquals(
+            SearchPanelState.Error,
+            searchPanelState(isLoading = true, errorMessage = "boom", resultCount = 0, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Error,
+            searchPanelState(isLoading = false, errorMessage = "boom", resultCount = 3, query = "周杰伦"),
+        )
+    }
+
+    @Test
+    fun `面板状态 加载只在无结果时出现`() {
+        assertEquals(
+            SearchPanelState.Loading,
+            searchPanelState(isLoading = true, errorMessage = null, resultCount = 0, query = "周杰伦"),
+        )
+        // 有旧结果就先把结果摆着，不闪骨架
+        assertEquals(
+            SearchPanelState.Results,
+            searchPanelState(isLoading = true, errorMessage = null, resultCount = 3, query = "周杰伦"),
+        )
+    }
+
+    @Test
+    fun `面板状态 有结果时不显示空态`() {
+        assertEquals(
+            SearchPanelState.Results,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 1, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Empty,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 0, query = "周杰伦"),
+        )
+        assertEquals(
+            SearchPanelState.Idle,
+            searchPanelState(isLoading = false, errorMessage = null, resultCount = 0, query = ""),
+        )
+    }
+
+    /**
+     * 键盘每行左右留白必须相等（真机实测过 ASDF 行整行右偏 5px）。
+     * 可用宽 = 10 单位 + 9 键距；行宽 = units 单位 + (units-1) 键距。
+     */
+    @Test
+    fun `键盘不足10单位的行左右留白相等`() {
+        val unit = 76.dp
+        val gap = 4.dp
+        for (units in 1..KEY_COLUMNS) {
+            val left = keyRowLeading(unit = unit, gap = gap, units = units)
+            val rowWidth = unit * units + gap * (units - 1)
+            val available = unit * KEY_COLUMNS + gap * (KEY_COLUMNS - 1)
+            // Spacer 自身参与 spacedBy，还会再吃一格 gap。
+            val leftInk = if (units < KEY_COLUMNS) left + gap else left
+            val rightInk = available - leftInk - rowWidth
+            assertTrue(
+                kotlin.math.abs((leftInk - rightInk).value) <= 0.001f,
+                "units=$units 左 $leftInk / 右 $rightInk 不相等",
+            )
+        }
+        // 满行不留白。
+        assertEquals(0.dp, keyRowLeading(unit = unit, gap = gap, units = KEY_COLUMNS))
+    }
+
+    @Test
+    fun `手机扫码弹层二维码边长不变`() {
+        assertEquals(240f, PhoneQrSize.value)
     }
 }

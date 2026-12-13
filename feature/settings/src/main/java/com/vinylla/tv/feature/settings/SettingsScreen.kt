@@ -8,8 +8,11 @@ package com.vinylla.tv.feature.settings
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -58,9 +63,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -109,6 +114,8 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
+    /** 平台清单（id → 显示名）：由 app 传真实平台表；不传时用内置五平台（向后兼容）。 */
+    platformOptions: List<Pair<String, String>> = PLATFORM_CHIPS,
     onOpenLibrary: () -> Unit = {},
     quality: String = "auto",
     onQualityChange: (String) -> Unit = {},
@@ -203,12 +210,23 @@ fun SettingsScreen(
         onDispose { importServer.stop() }
     }
 
-    // 「音源管理」那一行自己的焦点请求器：外层入口焦点优先，返回二级页时回到它。
+    // 二级页返回时的焦点落点：「音源管理」那一行。
     val manageRowFocus = remember { FocusRequester() }
-    val entry = entryFocus ?: manageRowFocus
+    // 本页首焦点：「音乐平台」第一颗 chip（rail → 内容区 的落点）。
+    // 以前首焦点挂在「音源管理」行上，进场时 bringIntoView 把首屏滚到中间，
+    // 真机上第一张卡「音乐平台」被裁掉一半——这就是那处裁切的根因。
+    val firstChipFocus = remember { FocusRequester() }
+    // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
+    val phoneImportButtonFocus = remember { FocusRequester() }
+    // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
+    val sourcePageAnchorFocus = remember { FocusRequester() }
+    val entry = entryFocus ?: firstChipFocus
     val bannerFocus = remember { FocusRequester() }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
+    // 待确认删除的音源：非空 = 危险操作确认弹层打开。触发按钮的 requester 一起存下，取消后归还给它。
+    var pendingRemove by remember { mutableStateOf<SourceInfo?>(null) }
+    var pendingRemoveFocus by remember { mutableStateOf<FocusRequester?>(null) }
 
     DeviceScaleBox(modifier = modifier.fillMaxSize().background(GlassTokens.Canvas)) {
         if (showSourceManager) {
@@ -217,19 +235,23 @@ fun SettingsScreen(
                 onToggle = { info, enabled ->
                     scope.launch { sourceManager.setEnabled(info.id, enabled) }
                 },
-                onRemove = { info ->
-                    scope.launch { sourceManager.remove(info.id) }
+                onRemoveRequest = { info, triggerFocus ->
+                    pendingRemove = info
+                    pendingRemoveFocus = triggerFocus
                 },
                 onImportClick = {
                     importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
                 },
                 onPhoneImport = { openPhoneImport() },
+                phoneImportFocus = phoneImportButtonFocus,
+                importButtonFocus = sourcePageAnchorFocus,
                 onBack = { showSourceManager = false },
             )
         } else {
             SettingsGroupsPage(
                 platformId = platformId,
                 onPlatformChange = onPlatformChange,
+                platformOptions = platformOptions,
                 sourceCount = sources.size,
                 enabledSourceCount = sources.count { it.enabled },
                 quality = quality,
@@ -254,7 +276,8 @@ fun SettingsScreen(
                 onCancelDownload = onCancelDownload,
                 onInstallUpdate = onInstallUpdate,
                 onManageSources = { showSourceManager = true },
-                manageRowFocus = entry,
+                manageRowFocus = manageRowFocus,
+                firstChipFocus = firstChipFocus,
                 bannerText = bannerText,
                 bannerIsError = bannerIsError,
                 bannerFocused = bannerFocused,
@@ -268,7 +291,30 @@ fun SettingsScreen(
         if (phoneImportOpen) {
             val serverInfo = (serverState as? ImportServerState.Running)?.info
             val serverError = (serverState as? ImportServerState.Failed)?.message
-            PhoneImportOverlay(info = serverInfo, errorText = serverError, onDismiss = closePhoneImport)
+            PhoneImportOverlay(
+                info = serverInfo,
+                errorText = serverError,
+                onDismiss = closePhoneImport,
+                restoreFocus = phoneImportButtonFocus,
+            )
+        }
+
+        // 删除音源：不可撤销，二次确认；默认焦点在「取消」。
+        pendingRemove?.let { info ->
+            ConfirmDialog(
+                title = "删除这个音源？",
+                body = "删除后该音源的脚本与配置会被移除，需要重新导入才能恢复。此操作不可撤销。",
+                confirmLabel = "删除",
+                confirmTone = ConfirmButtonTone.Danger,
+                onConfirm = {
+                    scope.launch { sourceManager.remove(info.id) }
+                    pendingRemove = null
+                },
+                onDismiss = { pendingRemove = null },
+                restoreFocus = pendingRemoveFocus,
+                // 确认后那一行连同触发按钮一起消失，焦点落音源页固定锚点。
+                confirmFocusAfter = sourcePageAnchorFocus,
+            )
         }
     }
 
@@ -278,8 +324,14 @@ fun SettingsScreen(
     }
 
     // 二级页返回：焦点回到进来时那一行（音源管理），不留在空处。
+    // 只在「去过二级页再回来」时归还——首次组合时不要抢本页首焦点。
+    var sourceManagerVisited by remember { mutableStateOf(false) }
     LaunchedEffect(showSourceManager) {
-        if (!showSourceManager) runCatching { entry.requestFocus() }
+        if (showSourceManager) {
+            sourceManagerVisited = true
+        } else if (sourceManagerVisited) {
+            runCatching { manageRowFocus.requestFocus() }
+        }
     }
 }
 
@@ -292,6 +344,7 @@ fun SettingsScreen(
 private fun SettingsGroupsPage(
     platformId: String,
     onPlatformChange: (String) -> Unit,
+    platformOptions: List<Pair<String, String>>,
     sourceCount: Int,
     enabledSourceCount: Int,
     quality: String,
@@ -317,6 +370,8 @@ private fun SettingsGroupsPage(
     onInstallUpdate: () -> Unit,
     onManageSources: () -> Unit,
     manageRowFocus: FocusRequester,
+    /** 本页首焦点：第一颗平台 chip。 */
+    firstChipFocus: FocusRequester,
     bannerText: String?,
     bannerIsError: Boolean,
     bannerFocused: Boolean,
@@ -326,7 +381,23 @@ private fun SettingsGroupsPage(
     onBack: () -> Unit,
 ) {
     var cacheLimitPickerOpen by remember { mutableStateOf(false) }
+    // 两处清理动作的二次确认（稿：危险操作确认弹层的清淡版，主按钮走主色而非 error 色）。
+    var audioCacheConfirmOpen by remember { mutableStateOf(false) }
+    var addressCacheConfirmOpen by remember { mutableStateOf(false) }
+    // 弹层占用状态（纯逻辑）：任一弹层开着时返回键先关弹层、行点击不接力。
+    val overlays = SettingsOverlayState(
+        cacheLimitPicker = cacheLimitPickerOpen,
+        audioCacheConfirm = audioCacheConfirmOpen,
+        addressCacheConfirm = addressCacheConfirmOpen,
+        updateDialog = updateState.dialogVisible,
+    )
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
+    // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
+    val cacheLimitRowFocus = remember { FocusRequester() }
+    val checkUpdateFocus = remember { FocusRequester() }
+    // 清理 / 清空两行：确认弹层的焦点落点（取消与确认都回这一行）。
+    val audioCacheRowFocus = remember { FocusRequester() }
+    val addressCacheRowFocus = remember { FocusRequester() }
 
     Column(
         modifier = Modifier
@@ -336,9 +407,7 @@ private fun SettingsGroupsPage(
             // 四边安全边：左/右/上/下都是 24dp（稿 px-margin / py-margin = 48px）。
             .padding(bottom = GlassTokens.SafeMargin)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Back &&
-                    !cacheLimitPickerOpen && !updateState.dialogVisible
-                ) {
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Back && !overlays.anyOpen) {
                     onBack()
                     true
                 } else {
@@ -357,8 +426,11 @@ private fun SettingsGroupsPage(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // 限宽必须写在 fill 之前：`fillMaxSize()` 会先把宽度钉成父约束的上限，
+                // 之后内层的 `widthIn(max = …)` 再也缩不回来。真机实测卡片铺到 1550px(775dp)，
+                // 而稿是 max-w 1120px = 560dp —— 就是这一处顺序导致的。
                 .widthIn(max = SettingsContentMaxWidth)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 // 上留焦点环槽位；下留 24dp 安全边，最后一行不被常驻播放条压住。
                 .padding(top = GlassTokens.SpaceXs, bottom = GlassTokens.SafeMargin),
@@ -382,14 +454,18 @@ private fun SettingsGroupsPage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 ) {
-                    PLATFORM_CHIPS.forEach { chip ->
+                    platformOptions.forEachIndexed { index, chip ->
                         SettingsChip(
                             label = chip.second,
                             selected = chip.first == platformId,
                             onClick = { onPlatformChange(chip.first) },
+                            // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
+                            // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
+                            focusRequester = if (index == 0) firstChipFocus else null,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
                 Text(
                     text = "切换后首页、歌单、排行榜按所选平台取数",
                     color = GlassTokens.InkMuted,
@@ -420,12 +496,14 @@ private fun SettingsGroupsPage(
                     title = "音频缓存",
                     meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
                     actionLabel = "清理",
-                    onClick = onClearAudioCache,
+                    focusRequester = audioCacheRowFocus,
+                    onClick = { audioCacheConfirmOpen = true },
                 )
                 SettingDivider()
                 SettingActionRow(
                     title = "缓存上限",
                     valueLabel = cacheLimitLabel,
+                    focusRequester = cacheLimitRowFocus,
                     onClick = { cacheLimitPickerOpen = true },
                 )
                 SettingDivider()
@@ -433,7 +511,8 @@ private fun SettingsGroupsPage(
                     title = "取址缓存",
                     meta = addressCacheSummary,
                     actionLabel = "清空",
-                    onClick = onClearAddressCache,
+                    focusRequester = addressCacheRowFocus,
+                    onClick = { addressCacheConfirmOpen = true },
                 )
             }
 
@@ -455,6 +534,7 @@ private fun SettingsGroupsPage(
                 SettingActionRow(
                     title = "检查更新",
                     actionLabel = if (updateState.checking) "检查中…" else "检查",
+                    focusRequester = checkUpdateFocus,
                     enabled = !updateState.checking,
                     onClick = onCheckUpdate,
                 )
@@ -484,13 +564,18 @@ private fun SettingsGroupsPage(
             onInstallUpdate = onInstallUpdate,
             onRetry = onCheckUpdate,
             onDismiss = onDismissUpdate,
+            restoreFocus = checkUpdateFocus,
         )
     }
 
     if (cacheLimitPickerOpen) {
         val pickerFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { pickerFocus.requestFocus() } }
-        GlassOverlay(visible = true, onDismiss = { cacheLimitPickerOpen = false }) {
+        GlassOverlay(
+            visible = true,
+            onDismiss = { cacheLimitPickerOpen = false },
+            restoreFocus = cacheLimitRowFocus,
+        ) {
             Surface(
                 modifier = Modifier.padding(GlassTokens.SafeMargin).widthIn(max = 360.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusCard),
@@ -521,6 +606,37 @@ private fun SettingsGroupsPage(
             }
         }
     }
+
+    // 清理动作的二次确认：主按钮走主色（可恢复的操作，不用危险色）。
+    if (audioCacheConfirmOpen) {
+        ConfirmDialog(
+            title = "清理音频缓存？",
+            body = "已缓存的音频会被清空，下次播放需要重新下载。",
+            confirmLabel = "清理",
+            confirmTone = ConfirmButtonTone.Primary,
+            onConfirm = {
+                onClearAudioCache()
+                audioCacheConfirmOpen = false
+            },
+            onDismiss = { audioCacheConfirmOpen = false },
+            restoreFocus = audioCacheRowFocus,
+        )
+    }
+
+    if (addressCacheConfirmOpen) {
+        ConfirmDialog(
+            title = "清空取址缓存？",
+            body = "清空后下次播放会重新获取播放地址，可能需要几秒。",
+            confirmLabel = "清空",
+            confirmTone = ConfirmButtonTone.Primary,
+            onConfirm = {
+                onClearAddressCache()
+                addressCacheConfirmOpen = false
+            },
+            onDismiss = { addressCacheConfirmOpen = false },
+            restoreFocus = addressCacheRowFocus,
+        )
+    }
 }
 
 /**
@@ -542,10 +658,12 @@ private fun SettingsCard(
     ) {
         Column(
             modifier = Modifier.padding(GlassTokens.SpaceL),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             Text(text = title, color = GlassTokens.Ink, style = GlassTokens.TypeSection, maxLines = 1)
-            content()
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
+            // 组内子项之间**不再**加统一间距：稿是「行 / 1px 分隔线 / 行」紧邻，
+            // 之前用 spacedBy(SpaceM) 会在分隔线上下各塞 6dp（真机实测行底 714 → 线 726）。
+            Column { content() }
         }
     }
 }
@@ -562,6 +680,34 @@ private fun SettingDivider() {
 }
 
 /**
+ * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`，
+ * 因为本页的可点控件已改成「非可点 Surface + [Modifier.clickable]」——
+ * 库里的可点 Surface 只实现遥控器键路径（见 [clickable] 调用点注释），焦点缩放要自己给。
+ */
+@Composable
+private fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
+    val value by animateFloatAsState(
+        targetValue = if (focused) scale else 1f,
+        animationSpec = tween(GlassTokens.MotionMillis),
+        label = "focusScaleAt",
+    )
+    return this.graphicsLayer {
+        scaleX = value
+        scaleY = value
+    }
+}
+
+/**
+ * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
+ * **非可点 `Surface`（只画底）+ `Modifier.clickable`**，不要用 `Surface(onClick = …)`。
+ *
+ * 原因（库字节码级证据）：tv-material3 1.0.0 的可点 Surface 只实现遥控器路径——
+ * `SurfaceKt.tvClickable` = `handleDPadEnter(…).focusable(interactionSource).semantics{…}`，
+ * 而 `SurfaceKt` / `SurfaceGlowKt` / `SurfaceBorderKt` 里 `pointerInput`、
+ * `ClickableKt.clickable` / `detectTapGestures` 的引用数都是 0，
+ * 即真机上 **tap 完全不响应**（uiautomator 里 clickable=true 只是 semantics 合成）。
+ * `Modifier.clickable` 是 foundation 那条链，触摸与确定键都通。
+ *
  * 可点的设置行：左「标题 14sp（+ 说明 11sp）」，右「动作 chip 或 值 + 箭头」。
  * 整行是一个焦点目标（确定键执行），行高最小 36dp；右侧 chip 只做视觉，不抢焦点。
  */
@@ -600,25 +746,20 @@ private fun SettingActionRow(
             ),
     ) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = SettingsRowMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
-                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                disabledContentColor = GlassTokens.InkMuted,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (enabled && focused) GlassTokens.SurfaceL3 else Color.Transparent,
+                contentColor = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Row(
                 modifier = Modifier
@@ -745,23 +886,30 @@ private fun SettingsChip(
             ),
     ) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(minHeight = SettingsChipMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.04f)
+                .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (selected && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
-                contentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
-                focusedContainerColor = if (selected && enabled) GlassTokens.PrimaryEnd else GlassTokens.SurfaceL1,
-                focusedContentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
-                disabledContainerColor = GlassTokens.SurfaceL1,
-                disabledContentColor = GlassTokens.InkMuted,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = when {
+                    !enabled -> GlassTokens.SurfaceL1
+                    selected && focused -> GlassTokens.PrimaryEnd
+                    selected -> GlassTokens.PrimaryStart
+                    focused -> GlassTokens.SurfaceL3
+                    else -> GlassTokens.SurfaceL2
+                },
+                // 反色配对：主色实底（含焦点 PrimaryEnd）→ on-primary 白字；
+                // 浅底 → 墨色；禁用态最浅底 → 次色，保证「不可点」看得出且仍可读。
+                contentColor = when {
+                    !enabled -> GlassTokens.InkMuted
+                    selected -> GlassTokens.OnPrimary
+                    else -> GlassTokens.Ink
+                },
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         ) {
             Box(
                 modifier = Modifier.padding(
@@ -787,7 +935,7 @@ private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
                 color = when {
                     !enabled -> GlassTokens.SurfaceL1
                     focused -> GlassTokens.PrimaryEnd
-                    else -> GlassTokens.SurfaceL3
+                    else -> GlassTokens.SurfaceL2
                 },
                 shape = shape,
             )
@@ -796,7 +944,12 @@ private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
     ) {
         Text(
             text = label,
-            color = if (focused && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
+            // 反色配对：焦点态升为 PrimaryEnd 实底 → 白字；禁用 → 次色；其余墨色。
+            color = when {
+                !enabled -> GlassTokens.InkMuted
+                focused -> GlassTokens.OnPrimary
+                else -> GlassTokens.Ink
+            },
             style = GlassTokens.TypeBody,
             maxLines = 1,
         )
@@ -831,11 +984,12 @@ private fun MessageBanner(
             ),
     ) {
         Surface(
-            onClick = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(onClick = onDismiss)
                 .onPreviewKeyEvent { event ->
                     // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
@@ -857,14 +1011,11 @@ private fun MessageBanner(
                     }
                 }
                 .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (isError) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (isError || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Column(
                 modifier = Modifier
@@ -900,15 +1051,20 @@ private fun MessageBanner(
 /**
  * 音源管理二级页：整页滚动铺开每张音源卡（稿中无此页，沿用 lx 结构 + 本页 tokens）。
  * 每张卡是一个焦点目标，卡内自检 / 启用 / 删除三颗按钮各自可聚焦；返回键回设置主页。
+ * 「删除」不可撤销，经 [ConfirmDialog] 二次确认（默认焦点在取消），确认后才回调上层。
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
 private fun SourceManagerPage(
     sources: List<SourceInfo>,
     onToggle: (SourceInfo, Boolean) -> Unit,
-    onRemove: (SourceInfo) -> Unit,
+    /** 删除请求：带上触发按钮的 requester，确认弹层取消后焦点要回到它。 */
+    onRemoveRequest: (SourceInfo, FocusRequester) -> Unit,
     onImportClick: () -> Unit,
     onPhoneImport: () -> Unit,
+    phoneImportFocus: FocusRequester,
+    /** 页面固定锚点：删掉一张卡后，焦点落这里而不是留在空处。 */
+    importButtonFocus: FocusRequester,
     onBack: () -> Unit,
 ) {
     Column(
@@ -940,8 +1096,13 @@ private fun SourceManagerPage(
                 label = "从本地导入脚本",
                 kind = GlassButtonKind.Primary,
                 onClick = onImportClick,
+                focusRequester = importButtonFocus,
             )
-            GlassButton(label = "手机导入", onClick = onPhoneImport)
+            GlassButton(
+                label = "手机导入",
+                onClick = onPhoneImport,
+                focusRequester = phoneImportFocus,
+            )
             Spacer(modifier = Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
@@ -963,7 +1124,7 @@ private fun SourceManagerPage(
                         info = info,
                         onToggle = { enabled -> onToggle(info, enabled) },
                         onCheck = { },
-                        onRemove = { onRemove(info) },
+                        onRemove = { triggerFocus -> onRemoveRequest(info, triggerFocus) },
                     )
                     SourceDivider()
                 }
@@ -992,9 +1153,11 @@ private fun SourceRow(
     info: SourceInfo,
     onToggle: (Boolean) -> Unit,
     onCheck: () -> Unit,
-    onRemove: () -> Unit,
+    /** 删除按钮点击：把自己按钮的 requester 交给上层，供确认弹层取消后归还焦点。 */
+    onRemove: (FocusRequester) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val removeButtonFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
 
@@ -1013,23 +1176,21 @@ private fun SourceRow(
             ),
     ) {
         Surface(
-            onClick = { onToggle(!info.enabled) },
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
+                .focusScaleAt(focused = focused, scale = 1.01f)
+                .clickable(onClick = { onToggle(!info.enabled) })
                 .semantics {
                     contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +
                         (if (info.enabled) "已启用" else "已停用")
                 },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Column(
                 modifier = Modifier
@@ -1084,7 +1245,11 @@ private fun SourceRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
                     GlassButton(label = "自检", onClick = onCheck)
                     GlassButton(label = if (info.enabled) "停用" else "启用", onClick = { onToggle(!info.enabled) })
-                    GlassButton(label = "删除", onClick = onRemove)
+                    GlassButton(
+                        label = "删除",
+                        onClick = { onRemove(removeButtonFocus) },
+                        focusRequester = removeButtonFocus,
+                    )
                 }
             }
         }
@@ -1113,17 +1278,19 @@ private fun PhoneImportOverlay(
     info: ImportServerInfo?,
     errorText: String?,
     onDismiss: () -> Unit,
+    restoreFocus: FocusRequester? = null,
 ) {
     val overlayFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     LaunchedEffect(overlayFocus) { runCatching { overlayFocus.requestFocus() } }
-    GlassOverlay(visible = true, onDismiss = onDismiss) {
+    GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Surface(
             modifier = Modifier
                 .padding(GlassTokens.SafeMargin).widthIn(max = 760.dp)
                 .focusRequester(overlayFocus)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        runCatching { restoreFocus?.requestFocus() }
                         onDismiss()
                         true
                     } else {
@@ -1140,36 +1307,31 @@ private fun PhoneImportOverlay(
             ),
         ) {
             Column(
-                modifier = Modifier.padding(GlassTokens.SpaceL),
+                modifier = Modifier.fillMaxWidth().padding(GlassTokens.SpaceL),
+                // 只留二维码（居中）；原来的「连同一 Wi-Fi / 网址 / 上传成功说明」整段已删。
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Text(text = "手机导入音源", style = GlassTokens.TypeSection, color = GlassTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
-                        Image(
-                            bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
-                            contentDescription = "手机扫码打开导入页",
-                            modifier = Modifier.heightIn(max = 240.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
-                            Text(
-                                text = "手机连同一 Wi-Fi，扫码或输入网址：",
-                                style = GlassTokens.TypeBody,
-                                color = GlassTokens.Ink,
-                            )
-                            Text(text = info.url, style = GlassTokens.TypeCaption, color = GlassTokens.InkMuted)
-                            Text(
-                                text = "上传成功后本弹层自动关闭。按返回键关闭并停止服务。",
-                                style = GlassTokens.TypeCaption,
-                                color = GlassTokens.InkMuted,
-                            )
-                        }
-                    }
-                } else {
+                    Image(
+                        bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
+                        contentDescription = "手机扫码打开导入页",
+                        modifier = Modifier.size(PhoneImportQrSize),
+                    )
+                }
+                // 动态状态（不是提示语）：启动中 / 启动失败原因，放弹层底部一行。
+                val statusText = when {
+                    errorText != null -> "启动失败：$errorText"
+                    info == null -> "正在启动导入服务…"
+                    else -> null
+                }
+                if (statusText != null) {
                     Text(
-                        text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
+                        text = statusText,
                         style = GlassTokens.TypeBody,
-                        color = GlassTokens.Ink,
+                        color = if (errorText != null) GlassTokens.Danger else GlassTokens.InkMuted,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

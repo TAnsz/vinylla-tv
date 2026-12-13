@@ -19,6 +19,52 @@ internal val SettingsContentMaxWidth = 560.dp
 /** 焦点环外偏：稿 ring-offset-2 = 2px → 1dp（GlassTokens 暂无偏移档，暂放页面常量）。 */
 internal val PageFocusRingOffset = 1.dp
 
+/** 手机导入弹层二维码边长：240dp（现值，只留二维码后不变）。 */
+internal val PhoneImportQrSize = 240.dp
+
+// ---- 确认弹层（danger / 清理二次确认）· 稿值由总管下发，单位已换算成 dp ----
+
+/** 弹层宽：稿 480dp。 */
+internal val ConfirmDialogWidth = 480.dp
+
+/** 弹层内边距：24dp（与安全边同值，但这里是弹层内距，语义不同）。 */
+internal val ConfirmDialogPadding = 24.dp
+
+/** 标题到正文：12dp。 */
+internal val ConfirmTitleGap = 12.dp
+
+/** 正文到按钮行：24dp。 */
+internal val ConfirmActionGap = 24.dp
+
+/** 按钮高：48dp（TV 可点下限）。 */
+internal val ConfirmButtonHeight = 48.dp
+
+/** 按钮左右内边距：16dp。 */
+internal val ConfirmButtonHPadding = 16.dp
+
+/** 两按钮间距：10dp。 */
+internal val ConfirmButtonGap = 10.dp
+
+/** 遮罩不透明度：稿 rgba(18,28,45,0.32) 的 alpha 分量（Ink 实色 32%，无模糊）。 */
+internal const val ConfirmOverlayAlpha = 0.32f
+
+/**
+ * 设置页的弹层占用状态（纯逻辑，可单测）。
+ *
+ * 任一弹层打开时：行点击不接力、返回键先关弹层而不是退出页面。
+ * 这段判断以前是 Back 处理器里越写越长的布尔链，收到这里以便单测覆盖。
+ */
+internal data class SettingsOverlayState(
+    val cacheLimitPicker: Boolean = false,
+    val audioCacheConfirm: Boolean = false,
+    val addressCacheConfirm: Boolean = false,
+    val updateDialog: Boolean = false,
+) {
+    /** true = 有弹层占屏：此时行点击应被忽略，返回键归弹层。 */
+    val anyOpen: Boolean
+        get() = cacheLimitPicker || audioCacheConfirm || addressCacheConfirm || updateDialog
+}
+
 /**
  * 设置页的纯逻辑契约（不含 token 数值）：
  * 数值一律来自 designsystem 的 `GlassTokens`；这里只放说明文本切分这类可单测逻辑。

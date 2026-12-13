@@ -1,0 +1,56 @@
+-- Merging decision tree log ---
+manifest
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:2:1-24:12
+INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:2:1-24:12
+	package
+		INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:5:5-67
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:5:22-64
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:7:5-77
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:7:22-74
+uses-permission#android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:8:5-92
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:8:22-89
+uses-permission#android.permission.WAKE_LOCK
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:9:5-68
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:9:22-65
+uses-permission#android.permission.BLUETOOTH
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:11:5-68
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:11:22-65
+uses-permission#android.permission.BLUETOOTH_CONNECT
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:12:5-76
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:12:22-73
+application
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:14:5-23:19
+service#com.vinylla.tv.player.VinyllaMediaSessionService
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:15:9-22:19
+	android:exported
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:17:13-36
+	android:foregroundServiceType
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:18:13-58
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:16:13-55
+intent-filter#action:name:androidx.media3.session.MediaSessionService
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:19:13-21:29
+action#androidx.media3.session.MediaSessionService
+ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:20:17-86
+	android:name
+		ADDED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml:20:25-83
+uses-sdk
+INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml
+INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from D:\Code\AICoding\MITV\wt\liantiao\core\player\src\main\AndroidManifest.xml

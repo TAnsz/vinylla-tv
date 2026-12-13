@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
@@ -52,6 +53,7 @@ import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassTabItem
 import com.vinylla.tv.designsystem.M3NavigationRail
+import com.vinylla.tv.designsystem.perf.PerfCounters
 import com.vinylla.tv.designsystem.M3NowPlayingBar
 import com.vinylla.tv.designsystem.LocalGlassQualityPolicy
 import com.vinylla.tv.designsystem.VinyllaTopBar
@@ -101,8 +103,16 @@ import kotlinx.coroutines.Job
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 帧诊断打点：只在 debug 构建挂 JankStats，release 不装（省电与日志噪音）。
+        // 必须 DecorView 建立后再装（0.12.3 在 onCreate 同步调用导致启动即崩），
+        // 且 Installer 内部全程 runCatching，诊断失败绝不影响主流程。
+        if (BuildConfig.DEBUG) {
+            window.decorView.post { PerfWireInstaller.install(this) }
+        }
         // P6 打点：进程冷启动 → onCreate，装机后与「首屏上屏」对账（PerfWire 口径）。
-        android.util.Log.i("PerfWire", "activityCreate ${android.os.SystemClock.elapsedRealtime()}ms")
+        if (BuildConfig.DEBUG) {
+            android.util.Log.i("PerfWire", "activityCreate ${android.os.SystemClock.elapsedRealtime()}ms")
+        }
         // P1：启动前台媒体会话服务（媒体键/通知栏/蓝牙耳机键经它分发）。
         runCatching {
             startForegroundService(
@@ -129,12 +139,17 @@ class MainActivity : ComponentActivity() {
                 view.post {
                     runCatching { window.setBackgroundDrawable(null) }
                     // P6 打点：首帧上屏（decorView 首次 draw 完成 post 回调）。
-                    android.util.Log.i(
-                        "PerfWire",
-                        "firstFrame ${android.os.SystemClock.elapsedRealtime()}ms",
-                    )
+                    if (BuildConfig.DEBUG) {
+                        android.util.Log.i(
+                            "PerfWire",
+                            "firstFrame ${android.os.SystemClock.elapsedRealtime()}ms",
+                        )
+                    }
                 }
                 CompositionLocalProvider(LocalGlassQualityPolicy provides glassPolicy) {
+                    // 重组计数（debug only）：根内容每次重组 +1，R8 在 release 删掉死分支
+                    // perf: debug counter
+                    SideEffect { PerfCounters.bump(PerfCounters.Counter.ROOT) }
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AuroraBackground {
                             AppRoot()
@@ -304,11 +319,40 @@ private fun AppRoot() {
     val platformPrefs = remember { PlatformPrefs.get(context) }
     // 播放器单例：Route.Player 与 TabsRoot 共用（attachModePrefs 恢复上次播放模式）。
     val controller = remember {
-        PlayerController.get(context).also { it.attachModePrefs(context) }
+        PlayerController.get(context).also { ctrl ->
+            ctrl.attachModePrefs(context)
+            // 按需取址：playAll/列表点播的队列曲目只有元数据（url 空），loadCurrent
+            // 发现空 url 时调 resolvePlayback 换出带地址的 Track（结果进 30 分钟 UrlCache）。
+            ctrl.setUrlResolver { track ->
+                val meta = com.vinylla.tv.metadata.model.MusicMetadata(
+                    source = track.source, songmid = track.songmid, name = track.name,
+                    singer = track.singer, albumName = track.albumName, img = track.img,
+                    intervalSec = track.intervalSec,
+                )
+                val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+                val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
+                val media = resolved.data ?: return@setUrlResolver null
+                track.withMedia(url = media.url, headers = media.headers, quality = media.quality)
+            }
+        }
     }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var selectedTab by remember { mutableIntStateOf(TAB_HOME) }
+    // 帧诊断场景标注：切 Tab 即切场景（PerfWire.scene 是 volatile 赋值，零开销）
+    LaunchedEffect(selectedTab) {
+        PerfWire.scene(
+            when (selectedTab) {
+                TAB_HOME -> "home"
+                TAB_LIBRARY -> "library"
+                TAB_PLAYLIST -> "queue"
+                TAB_RANK -> "scroll-grid"
+                TAB_SEARCH -> "search"
+                TAB_SETTINGS -> "settings"
+                else -> "home"
+            },
+        )
+    }
 
     // 播放列表/收藏（core/library）：LibraryStore 单例 + UI state 映射。
     val library = remember { LibraryStore.get(context) }
@@ -1120,6 +1164,8 @@ private fun TabsRoot(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
+                // perf: debug counter
+                SideEffect { PerfCounters.bump(PerfCounters.Counter.RAIL) }
                 M3NavigationRail(
                     items = tabs.map { it.label },
                     selectedIndex = selectedTab,
@@ -1284,6 +1330,8 @@ private fun TabsRoot(
                 }
                 // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
                 // 打开播放页语义保留在条整体（onOpenPlayer 走点击封面/文字区外的兜底入口时用）。
+                // perf: debug counter
+                SideEffect { PerfCounters.bump(PerfCounters.Counter.BAR) }
                 M3NowPlayingBar(
                     modifier = Modifier.padding(
                         horizontal = GlassTokens.SafeMargin,

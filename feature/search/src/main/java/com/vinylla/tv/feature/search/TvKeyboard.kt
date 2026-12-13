@@ -3,8 +3,10 @@
 package com.vinylla.tv.feature.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,14 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SpaceBar
@@ -53,7 +52,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -217,10 +215,12 @@ internal fun TvSearchField(
 }
 
 /**
- * 按键网格：固定 10 列 × 4 行、键高 48dp、间距 8dp。
+ * 按键网格（按设计稿 `search.png`）：QWERTY 三行 + 空格行，
+ * 键高 48dp、键间距 4dp，行内按 10 个单位列分配宽度并居中——
+ * 字符键 1 单位、退格 3、空格 7、「搜索」3。
  *
  * 焦点边界（[keyboardFocusTarget] 是唯一判定处，单测覆盖）：
- *  首行 ↑ 回搜索框；末行 ↓ 交给结果列表；首列 ← / 末列 → 吞掉——四个方向都不越出键盘。
+ *  首行 ↑ 回搜索框；末行 ↓ 交给结果列表；行首 ← / 行末 → 吞掉——四个方向都不越出键盘。
  *
  * @param resultsFocus 键盘末行 ↓ 的落点（结果列表第一条）。
  * @param firstKeyFocus 键盘首格的 requester（搜索框 ↓ 的落点由调用方持有并传进来）。
@@ -235,40 +235,46 @@ internal fun TvKeyboardGrid(
     modifier: Modifier = Modifier,
 ) {
     val rows = remember { keyRows() }
-    val flat = remember(rows) { rows.flatten() }
+    val gap = GlassTokens.SpaceXs
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(KEY_COLUMNS),
-        modifier = modifier
-            .fillMaxWidth()
-            // 4 行固定，恰好放得下；禁掉滚动避免方向键误触。
-            .height(
-                (SearchKeyHeight + GlassTokens.SpaceXs * 2 + GlassTokens.SpaceXs) * KEY_ROWS -
-                    GlassTokens.SpaceXs,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
-        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
-        userScrollEnabled = false,
-    ) {
-        items(flat.size) { index ->
-            val key = flat[index]
-            KeyCell(
-                key = key,
-                row = index / KEY_COLUMNS,
-                column = index % KEY_COLUMNS,
-                fieldFocus = fieldFocus,
-                resultsFocus = resultsFocus,
-                focusRequester = if (index == 0) firstKeyFocus else null,
-                onClick = {
-                    when (key) {
-                        is TvKey.Char -> state.insert(key.text)
-                        TvKey.Space -> state.insert(" ")
-                        TvKey.Backspace -> state.backspace()
-                        TvKey.Clear -> state.clear()
-                        TvKey.Submit -> onSubmit()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 一个「单位列」宽度：10 个单位 + 9 个键间距铺满可用宽度。
+        val unit = (maxWidth - gap * (KEY_COLUMNS - 1)) / KEY_COLUMNS
+
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            rows.forEachIndexed { rowIndex, keys ->
+                val units = keys.sumOf { keyUnits(it) }
+                // 不足 10 单位的行（ASDF 9 / ZXCV+退格 10）左右居中。
+                // 居中量走纯函数 [keyRowLeading]（含「Spacer 自己吃一格 gap」的修正），单测可核。
+                val leadingWidth = keyRowLeading(unit = unit, gap = gap, units = units)
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    if (leadingWidth > 0.dp) {
+                        Spacer(modifier = Modifier.width(leadingWidth))
                     }
-                },
-            )
+                    keys.forEachIndexed { column, key ->
+                        val span = keyUnits(key)
+                        KeyCell(
+                            key = key,
+                            row = rowIndex,
+                            column = column,
+                            columnCount = keys.size,
+                            width = unit * span + gap * (span - 1),
+                            fieldFocus = fieldFocus,
+                            resultsFocus = resultsFocus,
+                            focusRequester = if (rowIndex == 0 && column == 0) firstKeyFocus else null,
+                            onClick = {
+                                when (key) {
+                                    is TvKey.Char -> state.insert(key.text)
+                                    TvKey.Space -> state.insert(" ")
+                                    TvKey.Backspace -> state.backspace()
+                                    TvKey.Clear -> state.clear()
+                                    TvKey.Submit -> onSubmit()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -315,7 +321,7 @@ fun TvKeyboard(
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
         Text(
-            text = "支持英文 / 数字；中文请用手机扫码在网页端输入",
+            text = "支持英文；中文请用手机扫码在网页端输入",
             color = GlassTokens.InkMuted,
             style = GlassTokens.TypeCaption,
             maxLines = 2,
@@ -336,19 +342,33 @@ internal sealed class TvKey(val contentDescription: String) {
 internal val TvKey.icon: ImageVector?
     get() = when (this) {
         TvKey.Space -> Icons.Rounded.SpaceBar
-        TvKey.Backspace -> Icons.Rounded.Backspace
+        TvKey.Backspace -> Icons.AutoMirrored.Rounded.Backspace
         TvKey.Clear -> Icons.Rounded.Clear
         TvKey.Submit -> Icons.Rounded.Search
         is TvKey.Char -> null
     }
 
-/** 键盘网格（10 列 × 4 行，共 40 键）；行序即焦点上下的行走顺序。 */
+/**
+ * 键盘网格（按稿：QWERTY 三行 + 空格行）；行序即焦点上下的行走顺序。
+ *
+ * 稿中没有数字行和独立的「清空」键：清空在页顶工具栏，提交用空格行右侧的「搜索」键
+ * （稿里空格键整行铺满，这里让出 3 个单位给提交，否者搜索词没有提交入口）。
+ */
 internal fun keyRows(): List<List<TvKey>> = listOf(
-    listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").map { TvKey.Char(it) },
     "QWERTYUIOP".map { TvKey.Char(it.toString()) },
-    "ASDFGHJKL".map { TvKey.Char(it.toString()) } + TvKey.Space,
-    "ZXCVBNM".map { TvKey.Char(it.toString()) } + TvKey.Backspace + TvKey.Clear + TvKey.Submit,
+    "ASDFGHJKL".map { TvKey.Char(it.toString()) },
+    "ZXCVBNM".map { TvKey.Char(it.toString()) } + TvKey.Backspace,
+    listOf(TvKey.Space, TvKey.Submit),
 )
+
+/** 键宽度（以 10 单位栅格计）：字符键 1、退格 3、空格 7、「搜索」3。 */
+internal fun keyUnits(key: TvKey): Int = when (key) {
+    is TvKey.Char -> 1
+    TvKey.Backspace -> 3
+    TvKey.Space -> 7
+    TvKey.Submit -> 3
+    TvKey.Clear -> 1
+}
 
 /**
  * 把 [keyboardFocusTarget] 的规则挂到 focusProperties 上：边界键一律吞掉，
@@ -358,25 +378,26 @@ internal fun keyRows(): List<List<TvKey>> = listOf(
 internal fun FocusProperties.applyKeyboardBoundary(
     row: Int,
     column: Int,
+    columnCount: Int,
     fieldFocus: FocusRequester,
     resultsFocus: FocusRequester?,
 ) {
-    up = if (keyboardFocusTarget(row, column, down = false, right = null) == FocusTarget.Input) {
+    up = if (keyboardFocusTarget(row, column, columnCount, down = false, right = null) == FocusTarget.Input) {
         fieldFocus
     } else {
         FocusRequester.Cancel
     }
-    down = when (keyboardFocusTarget(row, column, down = true, right = null)) {
+    down = when (keyboardFocusTarget(row, column, columnCount, down = true, right = null)) {
         FocusTarget.Results -> resultsFocus ?: FocusRequester.Cancel
         FocusTarget.Move -> FocusRequester.Default
         else -> FocusRequester.Cancel
     }
-    left = if (keyboardFocusTarget(row, column, down = null, right = false) == FocusTarget.Stay) {
+    left = if (keyboardFocusTarget(row, column, columnCount, down = null, right = false) == FocusTarget.Stay) {
         FocusRequester.Cancel
     } else {
         FocusRequester.Default
     }
-    right = if (keyboardFocusTarget(row, column, down = null, right = true) == FocusTarget.Stay) {
+    right = if (keyboardFocusTarget(row, column, columnCount, down = null, right = true) == FocusTarget.Stay) {
         FocusRequester.Cancel
     } else {
         FocusRequester.Default
@@ -392,6 +413,8 @@ private fun KeyCell(
     key: TvKey,
     row: Int,
     column: Int,
+    columnCount: Int,
+    width: androidx.compose.ui.unit.Dp,
     fieldFocus: FocusRequester,
     resultsFocus: FocusRequester?,
     focusRequester: FocusRequester?,
@@ -404,27 +427,26 @@ private fun KeyCell(
     // 外层留 4dp 槽位：焦点环外偏 2dp + 描边 2dp，不被网格或父容器裁掉。
     Box(
         modifier = Modifier
+            .width(width)
             .height(SearchKeyHeight + GlassTokens.SpaceXs * 2)
             .padding(GlassTokens.SpaceXs)
             .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset)
-            .focusProperties { applyKeyboardBoundary(row, column, fieldFocus, resultsFocus) },
+            .focusProperties { applyKeyboardBoundary(row, column, columnCount, fieldFocus, resultsFocus) },
     ) {
         Surface(
-            onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SearchKeyHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .focusScaleAt(focused = focused, scale = 1.02f)
+                .clickable(onClick = onClick)
                 .semantics { contentDescription = key.contentDescription },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
+            shape = shape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().height(SearchKeyHeight),
@@ -444,4 +466,3 @@ private fun KeyCell(
         }
     }
 }
-
