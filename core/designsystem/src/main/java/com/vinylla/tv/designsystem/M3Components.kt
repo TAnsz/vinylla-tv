@@ -271,13 +271,12 @@ fun M3IconButton(
 }
 
 /**
- * 左侧 M3 Navigation Rail（TV 版）：宽 100dp 整列到底，竖排导航项。
+ * 左侧 M3 Navigation Rail（TV 版）：宽 132dp 整列到底，竖排导航项。
  *
+ * - 电视规则「焦点即切换」：焦点移到某项（↑↓）立即回调 [onSelected]，
+ *   不需要按确定键；确定键同样触发（点击）。
  * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
- * - 图标位沿用占位小圆点（material-icons-extended 未引入）。
- * - D-pad：rail 内 ↑↓ 移动；[onMoveToContent] 在内容区按 ← 时回 rail；
- *   rail 最后一项按 ↓ 吞掉（不出去）。
- * - 顶部 wordmark 槽 [header] 画在 rail 顶端（设计稿：vinyl♬）。
+ * - [onMoveToContent]：rail 上按 → 进内容区入口。
  */
 @Composable
 fun M3NavigationRail(
@@ -306,10 +305,10 @@ fun M3NavigationRail(
                 label = label,
                 selected = index == selectedIndex,
                 onClick = { onSelected(index) },
+                // 焦点即切换：焦点落到这项就回调（调用方切页并把焦点交给内容区）。
+                onFocused = { onSelected(index) },
                 focusRequester = itemFocusRequesters?.getOrNull(index),
-                onFocused = { },
                 modifier = Modifier
-                    .height(44.dp)
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (event.key) {

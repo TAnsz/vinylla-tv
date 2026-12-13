@@ -103,7 +103,8 @@ private fun ToplistListPage(
     onToplistClick: (String) -> Unit,
     entryFocus: FocusRequester?,
 ) {
-    val firstCardFocus = remember { FocusRequester() }
+    val firstCardFocus = entryFocus ?: remember { FocusRequester() }
+    // 外层没传 entryFocus 时页内自落第一张卡；传了则由外层（rail 切页）把焦点交给这里。
     LaunchedEffect(state) {
         if (entryFocus == null) runCatching { firstCardFocus.requestFocus() }
     }
