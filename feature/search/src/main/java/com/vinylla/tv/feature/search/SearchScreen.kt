@@ -63,6 +63,26 @@ import com.google.zxing.qrcode.QRCodeWriter
 import android.graphics.Bitmap
 
 /**
+ * 平台选项：平台 id（kw/kg/tx/wy/mg）+ 显示名；[enabled]=false 时置灰不可选，
+ * [badge] 为附加说明（如「即将支持」），可空。
+ */
+data class PlatformOption(
+    val id: String,
+    val label: String,
+    val enabled: Boolean = true,
+    val badge: String? = null,
+)
+
+/** 默认平台清单：五个平台全部可选（app 未传 platforms 时的向后兼容值）。 */
+val DEFAULT_PLATFORMS: List<PlatformOption> = listOf(
+    PlatformOption("kw", "酷我"),
+    PlatformOption("kg", "酷狗"),
+    PlatformOption("tx", "QQ音乐"),
+    PlatformOption("wy", "网易云"),
+    PlatformOption("mg", "咪咕"),
+)
+
+/**
  * 搜索页：输入框 + 结果列表。
  *
  * 纯 UI：搜索状态与点歌编排由调用方（MainActivity）做，本页只回显。
@@ -75,6 +95,8 @@ import android.graphics.Bitmap
  *
  * @param errorMessage 失败原文，非空且非加载时原样显示，不改写不截断。
  * @param platformId 当前音乐平台 id，只回显；切换回调外层。
+ * @param platforms 平台清单（app 从 MusicProviders.items() 映射进来）；
+ *   默认五个平台全部可选、无 badge。本组件不硬编码平台。
  */
 @Composable
 fun SearchScreen(
@@ -89,6 +111,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
+    platforms: List<PlatformOption> = DEFAULT_PLATFORMS,
 ) {
     DeviceScaleBox(modifier = modifier) {
         // 结果列表的确定性入口：输入框按下 ↓ 时把焦点交给第一条结果。
@@ -150,6 +173,7 @@ fun SearchScreen(
                 },
                 onOpenPhoneImport = openPhoneImport,
                 platformId = platformId,
+                platformLabel = platforms.firstOrNull { it.id == platformId }?.label ?: platformId,
                 onOpenPlatformPicker = { platformPickerOpen = true },
             )
             Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
@@ -177,7 +201,8 @@ fun SearchScreen(
             )
         }
 
-        // 平台选择弹层：M3 风格居中面板，可选平台（酷我 / QQ音乐） + 置灰「即将支持」。
+        // 平台选择弹层：M3 风格居中面板。平台列表由参数 platforms 驱动（app 从
+        // MusicProviders.items() 映射进来），本组件不硬编码任何平台。
         if (platformPickerOpen) {
             val platformPickerFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { platformPickerFocus.requestFocus() } }
@@ -200,26 +225,19 @@ fun SearchScreen(
                         color = GlassTokens.Ink,
                         style = GlassTokens.TypeTitle,
                     )
-                    VinyllaFilterChip(
-                        label = "酷我",
-                        selected = platformId == "kw",
-                        onClick = {
-                            onPlatformChange("kw")
-                            platformPickerOpen = false
-                        },
-                        focusRequester = platformPickerFocus,
-                    )
-                    VinyllaFilterChip(
-                        label = "QQ音乐",
-                        selected = platformId == "tx",
-                        onClick = {
-                            onPlatformChange("tx")
-                            platformPickerOpen = false
-                        },
-                    )
-                    VinyllaFilterChip(label = "酷狗", selected = false, enabled = false, badge = "即将支持", onClick = {})
-                    VinyllaFilterChip(label = "网易云", selected = false, enabled = false, badge = "即将支持", onClick = {})
-                    VinyllaFilterChip(label = "咪咕", selected = false, enabled = false, badge = "即将支持", onClick = {})
+                    platforms.forEachIndexed { index, option ->
+                        VinyllaFilterChip(
+                            label = option.label,
+                            selected = option.id == platformId,
+                            enabled = option.enabled,
+                            badge = option.badge,
+                            onClick = {
+                                onPlatformChange(option.id)
+                                platformPickerOpen = false
+                            },
+                            focusRequester = if (index == 0) platformPickerFocus else null,
+                        )
+                    }
                 }
             }
         }
@@ -236,6 +254,8 @@ private fun SearchHeader(
     onInputDown: () -> Unit,
     onOpenPhoneImport: () -> Unit,
     platformId: String,
+    /** 当前平台显示名（调用方从 platforms 查好传入，本组件不持有平台清单）。 */
+    platformLabel: String,
     onOpenPlatformPicker: () -> Unit,
 ) {
     Row(
@@ -263,10 +283,7 @@ private fun SearchHeader(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // 平台 chip：显示当前平台名，点开可选平台弹层。
             VinyllaFilterChip(
-                label = when (platformId) {
-                    "tx" -> "QQ音乐"
-                    else -> "酷我"
-                },
+                label = platformLabel,
                 selected = true,
                 onClick = onOpenPlatformPicker,
             )
