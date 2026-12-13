@@ -36,12 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +72,11 @@ val SecondaryGradient: Brush
 /**
  * 封面：有图走 Coil 加载，失败或无图退到渐变占位。
  * 业务层只需要给 URL，不需要判断「有没有图」。
+ *
+ * P3 预烘（对照 Aerial AppTile.kt:417）：圆角裁切不再走 `Modifier.clip`（每帧
+ * path/mask 裁切在 MiTV 上单帧 11ms→15-72ms），改 `drawWithCache`——尺寸不变时
+ * 缓存渐变笔刷与圆角 Outline，每帧只做「单次 drawImage + clipPath」，内容变化
+ * （尺寸/圆角/配色）才失效重烘。
  */
 @Composable
 fun GlassCover(
@@ -78,7 +86,23 @@ fun GlassCover(
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
     contentDescription: String? = null,
 ) {
-    Box(modifier = modifier.clip(shape).background(Brush.linearGradient(listOf(accent.first, accent.second)))) {
+    Box(
+        modifier = modifier
+            .drawWithCache {
+                // 缓存段：尺寸/shape/accent 不变只执行一次（P3 预烘，对照 Aerial AppTile）。
+                // toPath 是 designsystem 同包共用 helper（FocusRing.kt:183）。
+                val path = shape.toPath(size, layoutDirection, this)
+                val placeholder = Brush.linearGradient(listOf(accent.first, accent.second))
+                onDrawWithContent {
+                    // 渐变占位底（有图时被图像盖住，无图/加载中可见）。
+                    drawRect(placeholder)
+                    // 子内容（AsyncImage）画进圆角 path：等效 clip 但 path 只烘一次。
+                    clipPath(path) {
+                        this@onDrawWithContent.drawContent()
+                    }
+                }
+            },
+    ) {
         if (!url.isNullOrBlank()) {
             // P1 卡顿优化：全局 ImageLoader 在 VinyllaApp 配置（内存 25%/磁盘 200MB/
             // 无 crossfade）；AsyncImage 按最终绘制尺寸解码（Coil 内建 resolveSize），
