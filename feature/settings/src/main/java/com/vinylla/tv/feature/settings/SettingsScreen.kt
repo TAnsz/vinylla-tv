@@ -115,6 +115,14 @@ fun SettingsScreen(
     appVersionName: String = "",
     appVersionCode: Long = 0,
     availablePlatformCount: Int = 5,
+    lastCheckText: String? = null,
+    updateState: UpdateUiState = UpdateUiState(),
+    onCheckUpdate: () -> Unit = {},
+    onShowUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
+    onStartDownload: () -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -232,6 +240,14 @@ fun SettingsScreen(
                 appVersionName = appVersionName,
                 appVersionCode = appVersionCode,
                 availablePlatformCount = availablePlatformCount,
+                lastCheckText = lastCheckText,
+                updateState = updateState,
+                onCheckUpdate = onCheckUpdate,
+                onShowUpdate = onShowUpdate,
+                onDismissUpdate = onDismissUpdate,
+                onStartDownload = onStartDownload,
+                onCancelDownload = onCancelDownload,
+                onInstallUpdate = onInstallUpdate,
                 onManageSources = { showSourceManager = true },
                 entry = entry,
                 onBack = onBack,
@@ -641,6 +657,14 @@ private fun SettingsGroupsPage(
     appVersionName: String,
     appVersionCode: Long,
     availablePlatformCount: Int,
+    lastCheckText: String?,
+    updateState: UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onShowUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    onStartDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onManageSources: () -> Unit,
     entry: FocusRequester,
     onBack: () -> Unit,
@@ -737,11 +761,41 @@ private fun SettingsGroupsPage(
                 )
             }
 
-            // 关于。
+            // 关于：版本信息 + 更新入口。
             SettingsCard(title = "关于") {
                 SettingsHint("版本 $appVersionName（$appVersionCode） · 已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
+                SettingsHint("上次检查：" + (lastCheckText ?: "从未检查"))
+                SettingsActionRow(
+                    text = if (updateState.checking) "正在检查更新…" else "检查是否有新版本",
+                    actionLabel = if (updateState.checking) "检查中…" else "检查更新",
+                    focusRequester = null,
+                    enabled = !updateState.checking,
+                    onClick = onCheckUpdate,
+                )
+                // 有新版本时给出入口；弹层由 updateState 驱动。
+                if (updateState.availableVersion != null) {
+                    SettingsActionRow(
+                        text = "发现新版本 ${updateState.availableVersion}",
+                        actionLabel = "查看",
+                        focusRequester = null,
+                        enabled = true,
+                        onClick = onShowUpdate,
+                    )
+                }
             }
         }
+    }
+
+    // 更新弹层：状态机随 updateState，关闭/下载/安装回调全部向外抛。
+    if (updateState.dialogVisible) {
+        UpdateDialog(
+            state = updateState,
+            onStartDownload = onStartDownload,
+            onCancelDownload = onCancelDownload,
+            onInstallUpdate = onInstallUpdate,
+            onRetry = onCheckUpdate,
+            onDismiss = onDismissUpdate,
+        )
     }
 
     if (cacheLimitPickerOpen) {
@@ -860,13 +914,14 @@ private fun SettingsCard(
     }
 }
 
-/** 左说明 + 右按钮的行。 */
+/** 左说明 + 右按钮的行。[enabled]=false 时按钮置灰不可点。 */
 @Composable
 private fun SettingsActionRow(
     text: String,
     actionLabel: String,
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -879,7 +934,12 @@ private fun SettingsActionRow(
             style = GlassTokens.TypeBody,
             modifier = Modifier.weight(1f),
         )
-        GlassButton(label = actionLabel, focusRequester = focusRequester, onClick = onClick)
+        GlassButton(
+            label = actionLabel,
+            focusRequester = focusRequester,
+            enabled = enabled,
+            onClick = onClick,
+        )
     }
 }
 
