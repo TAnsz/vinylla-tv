@@ -486,6 +486,8 @@ private fun AppRoot() {
         rankDetailId = null
         rankDetailName = ""
         rankDetailState = null
+        // 快照命中标志（IO 协程写，网络刷新协程读）——供 HomeWire 拆「上屏=快照还是网络首帧」。
+        var snapshotHit = false
 
         // 先缓存后刷新：轻量首页快照（home_<platform>.json，只含歌单摘要+12条曲目摘要）
         // 在 IO 线程读——整份 PlaylistDetail 反序列化是冷启动 1–2 秒的来源，快照把它压到 <400ms。
@@ -510,6 +512,7 @@ private fun AppRoot() {
             } else {
                 kotlinx.coroutines.withContext(Dispatchers.Main) { homeState = HomeUiState.Loading }
             }
+            snapshotHit = !playlists.isNullOrEmpty()
             android.util.Log.i(
                 HomeWire.TAG,
                 "快照读取+解析 ${tRead - t0}ms 组装上屏 ${System.currentTimeMillis() - tRead}ms platform=${platform.id} " +
@@ -555,7 +558,7 @@ private fun AppRoot() {
                         android.util.Log.i(
                             HomeWire.TAG,
                             "推荐歌单上屏 ${System.currentTimeMillis() - t0}ms " +
-                                "(快照命中=${snap?.playlists?.isNotEmpty() == true} → 此值=网络刷新完成时间; 快照未命中 → 此值=首帧网络取数)",
+                                "(快照命中=$snapshotHit → true=网络刷新完成时间/false=首帧网络取数)",
                         )
                     }
                     val detail = async {
