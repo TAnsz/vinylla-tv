@@ -934,12 +934,16 @@ private fun TabsRoot(
                     }
                 },
         ) {
-            // slim top bar：左 wordmark，右「搜索提示 chip + 状态 chip」（曲名信息归底部播放条）。
+            // slim top bar：左 wordmark，右「搜索提示 chip + 状态 chip」。
+            // 安全边：左右 24dp、顶部 24dp（稿 px-margin/py-margin）。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(GlassTokens.TopBarHeight)
-                    .padding(horizontal = GlassTokens.SafeMargin),
+                    .padding(
+                        horizontal = GlassTokens.SafeMargin,
+                        vertical = GlassTokens.SpaceS,
+                    )
+                    .padding(top = GlassTokens.SpaceL),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
@@ -1010,7 +1014,12 @@ private fun TabsRoot(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        // 安全边：内容区右 24dp（左缘由 rail 右侧起算）；底部距底条 16dp。
+                        .padding(
+                            end = GlassTokens.SafeMargin,
+                            bottom = GlassTokens.SpaceL,
+                        ),
                 ) {
                     when (selectedTab) {
                         TAB_HOME -> HomeScreen(
@@ -1123,8 +1132,11 @@ private fun TabsRoot(
                     )
                 }
                 }
-                // 底部常驻 now-playing 条（设计稿：全页常驻，未播放灰态）。
+                // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
                 M3NowPlayingBar(
+                    modifier = Modifier.padding(
+                        horizontal = GlassTokens.SafeMargin,
+                    ).padding(bottom = GlassTokens.SpaceS),
                     title = playerState.track?.name.orEmpty(),
                     artist = playerState.track?.singer.orEmpty(),
                     positionText = formatDuration(playerState.positionMs / 1000),
