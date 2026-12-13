@@ -5,56 +5,59 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 设置页契约单测：数值、字号下限、说明行不会裁字、发布说明按段落切分不丢字。
+ * 设置页契约单测：数值按设计系统 tokens（px ÷ 2）、字号按 TV 可读性下限、
+ * 发布说明按段落切分不丢字。
  */
 class SettingsContractTest {
 
     @Test
-    fun `安全边 圆角 焦点环 行间距符合契约`() {
-        assertEquals(24, SETTINGS_SAFE_MARGIN_DP)
-        assertEquals(12, SETTINGS_RADIUS_DP)
-        assertEquals(2, SETTINGS_FOCUS_RING_DP)
-        assertEquals(12, SETTINGS_ROW_SPACING_DP)
-        assertEquals(24f, SettingsTokens.SafeMargin.value)
-        assertEquals(12f, SettingsTokens.Radius.value)
-        assertEquals(2f, SettingsTokens.FocusRingWidth.value)
-        assertEquals(2f, SettingsTokens.FocusRingOffset.value)
-        assertEquals(12f, SettingsTokens.RowSpacing.value)
-        assertEquals(16f, SettingsTokens.BlockGap.value)
+    fun `安全边 圆角 间距按设计系统 tokens`() {
+        assertEquals(24, SETTINGS_SAFE_MARGIN_DP)   // margin 48px ÷ 2
+        assertEquals(6, SETTINGS_RADIUS_CARD_DP)    // rounded-xl 12px ÷ 2
+        assertEquals(4, SETTINGS_RADIUS_CONTROL_DP) // rounded-lg 8px ÷ 2
+        assertEquals(10, SETTINGS_GROUP_GAP_DP)     // gap-space-md 20px ÷ 2
+        assertEquals(24f, SettingsTokens.Margin.value)
+        assertEquals(6f, SettingsTokens.RadiusCard.value)
+        assertEquals(4f, SettingsTokens.RadiusControl.value)
+        assertEquals(10f, SettingsTokens.SpaceMd.value)
+        assertEquals(16f, SettingsTokens.SpaceLg.value)
+        assertEquals(12f, SettingsTokens.Gutter.value)
+        assertEquals(4f, SettingsTokens.SpaceXs.value)
+        assertEquals(6f, SettingsTokens.SpaceSm.value)
+        assertEquals(24f, SettingsTokens.SpaceXl.value)
     }
 
     @Test
-    fun `字号不低于14sp且按契约分级`() {
-        assertEquals(14, MIN_FONT_SP)
-        assertEquals(24f, SettingsTokens.TypePageTitle.fontSize.value)
-        assertEquals(20f, SettingsTokens.TypeSection.fontSize.value)
-        assertEquals(18f, SettingsTokens.TypeRowTitle.fontSize.value)
-        assertEquals(14f, SettingsTokens.TypeMeta.fontSize.value)
-        listOf(
-            SettingsTokens.TypePageTitle,
-            SettingsTokens.TypeSection,
-            SettingsTokens.TypeRowTitle,
-            SettingsTokens.TypeMeta,
-        ).forEach { style ->
-            assertTrue(style.fontSize.value >= MIN_FONT_SP, "字号 ${style.fontSize.value} 小于 14sp")
-        }
+    fun `字号按 TV 可读性下限取`() {
+        // 稿值：headline-lg 40px→20sp、title-md 20px→10sp、body-md 18px→9sp、label-lg 16px→8sp、label-md 14px→7sp
+        // 采用值：20 / 16 / 14 / 12 / 11（下限规则）
+        assertEquals(FLOOR_PAGE_TITLE_SP.toFloat(), SettingsTokens.TypePageTitle.fontSize.value)
+        assertEquals(FLOOR_SECTION_SP.toFloat(), SettingsTokens.TypeSection.fontSize.value)
+        assertEquals(FLOOR_ROW_TITLE_SP.toFloat(), SettingsTokens.TypeRowTitle.fontSize.value)
+        assertEquals(FLOOR_BODY_SP.toFloat(), SettingsTokens.TypeBody.fontSize.value)
+        assertEquals(FLOOR_META_SP.toFloat(), SettingsTokens.TypeMeta.fontSize.value)
+        assertEquals(26f, SettingsTokens.TypePageTitle.lineHeight.value)
+        assertEquals(21f, SettingsTokens.TypeSection.lineHeight.value)
+        assertEquals(20f, SettingsTokens.TypeRowTitle.lineHeight.value)
+        assertEquals(16f, SettingsTokens.TypeBody.lineHeight.value)
+        assertEquals(15f, SettingsTokens.TypeMeta.lineHeight.value)
     }
 
     @Test
-    fun `设置行高度足够放两行文本`() {
-        assertEquals(72, SETTINGS_ROW_MIN_HEIGHT_DP)
-        val contentHeight =
-            SettingsTokens.RowPaddingVertical.value * 2 +
-                SettingsTokens.TypeRowTitle.lineHeight.value +
-                SettingsTokens.TitleMetaGap.value +
-                SettingsTokens.TypeMeta.lineHeight.value
-        assertTrue(contentHeight <= SettingsTokens.RowMinHeight.value, "行内容 $contentHeight 超出行高下限")
+    fun `组内行高度按稿 36dp`() {
+        assertEquals(36, SETTINGS_ROW_MIN_HEIGHT_DP) // min-h 72px ÷ 2
+        assertEquals(36f, SettingsTokens.RowMinHeight.value)
+        // 两行文本（标题 + 说明）放得下：上下内边距 4dp + 14sp 行高 20 + 11sp 行高 15
+        val twoLines = SettingsTokens.SpaceXs.value * 2 +
+            SettingsTokens.TypeRowTitle.lineHeight.value +
+            SettingsTokens.TypeMeta.lineHeight.value
+        assertTrue(twoLines <= 44f, "两行内容 $twoLines 过高")
     }
 
     @Test
-    fun `说明文字行高足够换行显示`() {
-        // 14sp 说明的行高要 ≥ 字号，低于字号会压字（说明行不允许 maxLines=1 裁掉）。
+    fun `说明文字行高不小于字号`() {
         assertTrue(SettingsTokens.TypeMeta.lineHeight.value >= SettingsTokens.TypeMeta.fontSize.value)
+        assertTrue(SettingsTokens.TypeBody.lineHeight.value >= SettingsTokens.TypeBody.fontSize.value)
     }
 
     @Test

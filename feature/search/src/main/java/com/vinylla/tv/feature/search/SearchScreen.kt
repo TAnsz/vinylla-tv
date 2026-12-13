@@ -27,7 +27,8 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,7 +46,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -66,11 +66,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
-import com.vinylla.tv.designsystem.GlassListPlaceholder
+import com.vinylla.tv.designsystem.GlassCover
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.M3IconButton
 import com.vinylla.tv.designsystem.VinyllaFilterChip
-import com.vinylla.tv.designsystem.focusScale
+import com.vinylla.tv.designsystem.focusIndicatorOuter
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -97,23 +97,20 @@ val DEFAULT_PLATFORMS: List<PlatformOption> = listOf(
 )
 
 /**
- * 搜索页：搜索框 + 电视键盘（左）+ 结果列表（右），两栏并排各占一半高度。
+ * 搜索页（按 `design/stitch-m3/search.png` 还原）：
+ *
+ * ```
+ * ┌ 搜索药丸 60%（放大镜 + placeholder）· 手机扫码输入 chip · 平台 chip · 清空 ┐
+ * ├ 左：电视键盘 55%（10×4、键 48dp、间距 8dp）┬ 右：结果面板 45% ┤
+ * └ 底部常驻播放条由 app 主容器提供（本页不画第二条，也不留空档）┘
+ * ```
  *
  * 纯 UI：搜索状态与点歌编排由调用方（MainActivity）做，本页只回显。
- * Track 直接消费 core/player 模型；interval 已是格式化字符串，直接显示。
- *
  * 四态：空态（未搜索）/ 加载中 / 无结果 / 失败（errorMessage 原文原样显示）。
  *
- * 焦点链（四块互通，边界规则见 [keyboardFocusTarget] / [resultRowFocusTarget]）：
- *   播放条 ↕ 搜索框 ↕ 键盘（10×4 网格，不外逃）↕ 结果列表，结果列表 ← 回键盘。
- *   Back：结果列表 → 键盘，键盘 → 页面返回（[onBack]）。
- *
- * @param errorMessage 失败原文，非空且非加载时原样显示，不改写不截断。
- * @param platformId 当前音乐平台 id，只回显；切换回调外层。
- * @param platforms 平台清单（app 从 MusicProviders.items() 映射进来）；
- *   默认五个平台全部可选、无 badge。本组件不硬编码平台。
- * @param entryFocus 外层（Tab 行按 ↓）注入的入口焦点；不传时落到搜索框。
- * @param onFocusPlayerBar 顶部播放条的焦点落点（app 注入）；不传时该方向键不外逃。
+ * 焦点链（边界规则见 [keyboardFocusTarget] / [resultRowFocusTarget]）：
+ * 播放条 ↕ 搜索药丸 ↕ 键盘（10×4 网格，不外逃）↕ 结果列表，结果列表 ← 回搜索框。
+ * Back：结果列表 → 搜索框，搜索框 → 页面返回（[onBack]）。
  */
 @Composable
 fun SearchScreen(
@@ -132,12 +129,18 @@ fun SearchScreen(
     entryFocus: FocusRequester? = null,
     onFocusPlayerBar: (() -> Unit)? = null,
 ) {
-    DeviceScaleBox(modifier = modifier) {
+    DeviceScaleBox(
+        modifier = modifier
+            .fillMaxSize()
+            .background(SearchTokens.Canvas),
+    ) {
+        // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时页面自建。
+        val fieldFocus = remember(entryFocus) { entryFocus ?: FocusRequester() }
+        val keyboardFirstFocus = remember { FocusRequester() }
         val firstResultFocus = remember { FocusRequester() }
-        // 搜索框的 requesters：外层注入了入口焦点就沿用那个（Tab 行 ↓ 直接落到搜索框），
-        // 否则页面自建一个。同一个 requester 只挂在一个节点上，所以这里不另建。
-        val inputFocus = remember(entryFocus) { entryFocus ?: FocusRequester() }
         val platformChipFocus = remember { FocusRequester() }
+
+        val keyboardState = rememberTvKeyboardState(query, onQueryChange)
 
         // 手机扫码输入：页面自建导入服务，/input 页面回传搜索词写入搜索框。
         val context = LocalContext.current
@@ -146,31 +149,21 @@ fun SearchScreen(
         val serverState by importServer.state.collectAsState()
         var phoneImportOpen by remember { mutableStateOf(false) }
 
-        // 手机提交搜索词 → 填入搜索框（不自动触发搜索，用户确认键自己发）。
         LaunchedEffect(importServer) {
             importServer.phoneInput.collect { text -> onQueryChange(text) }
         }
-
-        // 离开搜索页兜底停服务（幂等）。
         DisposableEffect(Unit) {
             onDispose { importServer.stop() }
         }
 
-        val openPhoneImport = {
-            phoneImportOpen = true
-            importServer.start()
-            Unit
-        }
-
-        // 平台选择弹层。
         var platformPickerOpen by remember { mutableStateOf(false) }
+        val hasResultList = results.isNotEmpty() && !isLoading && errorMessage == null
 
-        // 进入页面时焦点落在搜索框（外层注入了入口焦点就优先用它）。
-        LaunchedEffect(inputFocus) {
-            runCatching { inputFocus.requestFocus() }
+        // 进入页面：焦点落在搜索药丸。
+        LaunchedEffect(fieldFocus) {
+            runCatching { fieldFocus.requestFocus() }
         }
-
-        // 平台弹层关闭后，焦点回到进来时那颗 chip，不留在空处。
+        // 平台弹层关闭后焦点回到平台 chip。
         LaunchedEffect(platformPickerOpen) {
             if (!platformPickerOpen) runCatching { platformChipFocus.requestFocus() }
         }
@@ -178,65 +171,78 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = SearchTokens.SafeMargin),
+                .padding(horizontal = SearchTokens.Margin)
+                .padding(top = SearchTokens.Margin),
         ) {
-            Spacer(modifier = Modifier.height(SearchTokens.SafeMargin))
-            SearchHeader(
-                platformLabel = platforms.firstOrNull { it.id == platformId }?.label ?: platformId,
-                onOpenPlatformPicker = { platformPickerOpen = true },
-                onOpenPhoneImport = openPhoneImport,
-                onBack = onBack,
-                platformChipFocus = platformChipFocus,
-            )
+            // ---- 顶部：搜索药丸（约占 60%）+ 扫码 chip + 平台 chip + 清空 ----
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    TvSearchField(
+                        state = keyboardState,
+                        focusRequester = fieldFocus,
+                        onDown = {
+                            runCatching { keyboardFirstFocus.requestFocus() }
+                            Unit
+                        },
+                        onUp = onFocusPlayerBar,
+                    )
+                }
+                TonalIconChip(
+                    icon = Icons.Rounded.QrCode2,
+                    label = "手机扫码输入",
+                    onClick = {
+                        phoneImportOpen = true
+                        importServer.start()
+                    },
+                )
+                VinyllaFilterChip(
+                    label = platforms.firstOrNull { it.id == platformId }?.label ?: platformId,
+                    selected = false,
+                    onClick = { platformPickerOpen = true },
+                    focusRequester = platformChipFocus,
+                )
+                M3IconButton(
+                    icon = Icons.Rounded.Clear,
+                    contentDescription = "清空搜索词",
+                    onClick = {
+                        keyboardState.clear()
+                        runCatching { fieldFocus.requestFocus() }
+                    },
+                )
+            }
 
-            Spacer(modifier = Modifier.height(SearchTokens.BlockGap))
+            Spacer(modifier = Modifier.height(SearchTokens.SpaceLg))
 
+            // ---- 中部：左键盘 55% / 右结果面板 45% ----
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
-                // 左栏：电视键盘（含只读搜索框）。
-                TvKeyboard(
-                    initial = query,
-                    onTextChange = onQueryChange,
+                TvKeyboardGrid(
+                    state = keyboardState,
+                    fieldFocus = fieldFocus,
+                    resultsFocus = if (hasResultList) firstResultFocus else null,
+                    firstKeyFocus = keyboardFirstFocus,
                     onSubmit = onSubmit,
-                    onDismiss = onBack,
-                    inputFocus = inputFocus,
-                    // 搜索框 ↓ 落到键盘首格（TvKeyboard 内部显式送焦点），
-                    // 键盘末行 ↓ 才进结果列表：搜索框 ↔ 键盘 ↔ 结果列表 是连续链路，不跳档。
-                    onFieldUp = onFocusPlayerBar,
-                    resultsFocus = if (results.isNotEmpty() && !isLoading && errorMessage == null) {
-                        firstResultFocus
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.weight(0.52f),
+                    modifier = Modifier.weight(0.55f),
                 )
 
-                // 右栏：结果区。四态由状态驱动，组件不判断业务。
-                Column(modifier = Modifier.weight(0.48f).fillMaxSize()) {
-                    Text(
-                        text = if (results.isEmpty()) "搜索结果" else "搜索结果 · ${results.size} 条",
-                        color = GlassTokens.Ink,
-                        style = SearchTokens.TypeSection,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(SearchTokens.ColumnGap))
-                    when {
-                        isLoading -> GlassListPlaceholder(text = "搜索中…")
-                        errorMessage != null -> GlassListPlaceholder(text = errorMessage)
-                        results.isEmpty() && query.isNotBlank() -> GlassListPlaceholder(text = "没有找到「$query」相关歌曲")
-                        results.isEmpty() -> GlassListPlaceholder(text = "输入歌名或歌手开始搜索，按确认键提交")
-                        else -> TrackResultList(
-                            results = results,
-                            firstRowFocus = firstResultFocus,
-                            inputFocus = inputFocus,
-                            onFocusPlayerBar = onFocusPlayerBar,
-                            onPlay = onPlay,
-                        )
-                    }
-                }
+                ResultsPanel(
+                    modifier = Modifier.weight(0.45f).fillMaxSize(),
+                    query = query,
+                    results = results,
+                    isLoading = isLoading,
+                    errorMessage = errorMessage,
+                    firstRowFocus = firstResultFocus,
+                    fieldFocus = fieldFocus,
+                    hasPlayerBar = onFocusPlayerBar != null,
+                    onFocusPlayerBar = onFocusPlayerBar,
+                    onPlay = onPlay,
+                )
             }
         }
 
@@ -250,7 +256,6 @@ fun SearchScreen(
             )
         }
 
-        // 平台选择弹层：tv-material3 面板，平台列表由参数 platforms 驱动。
         if (platformPickerOpen) {
             val pickerFocus = remember { FocusRequester() }
             LaunchedEffect(pickerFocus) { runCatching { pickerFocus.requestFocus() } }
@@ -269,95 +274,80 @@ fun SearchScreen(
     }
 }
 
-/** 顶部：页面标题（24sp）+ 平台 chip + 手机输入 / 返回（图标按钮）。 */
+/** 结果面板：solid 卡片（#EEF0FF）+ 区块标题「歌曲」20sp + 结果行 + 底部操作提示。 */
 @Composable
-private fun SearchHeader(
-    platformLabel: String,
-    onOpenPlatformPicker: () -> Unit,
-    onOpenPhoneImport: () -> Unit,
-    onBack: () -> Unit,
-    platformChipFocus: FocusRequester,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
-    ) {
-        Text(
-            text = "搜索",
-            color = GlassTokens.Ink,
-            style = SearchTokens.TypePageTitle,
-            modifier = Modifier.weight(1f),
-        )
-        VinyllaFilterChip(
-            label = "平台：$platformLabel",
-            selected = false,
-            onClick = onOpenPlatformPicker,
-            focusRequester = platformChipFocus,
-        )
-        PageIconButton(
-            icon = Icons.Rounded.QrCode2,
-            contentDescription = "手机扫码输入文字",
-            onClick = onOpenPhoneImport,
-        )
-        PageIconButton(
-            icon = Icons.Rounded.ArrowBack,
-            contentDescription = "返回上一级",
-            onClick = onBack,
-        )
-    }
-}
-
-/**
- * 图标按钮：tv-material3 Surface 承载 clip / 背景 / 波纹 / 缩放（同一 shape 贯穿），
- * 外圈再叠一条外偏 2dp 的焦点环；图标一律走 [ImageVector]，不用文字冒充图标。
- */
-@Composable
-internal fun PageIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
+private fun ResultsPanel(
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null,
+    query: String,
+    results: List<Track>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    firstRowFocus: FocusRequester,
+    fieldFocus: FocusRequester,
+    hasPlayerBar: Boolean,
+    onFocusPlayerBar: (() -> Unit)?,
+    onPlay: (Track) -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
-    val desc = contentDescription
-
-    Box(
-        modifier = modifier
-            .size(44.dp + SearchTokens.FocusRingWidth * 2)
-            .padding(SearchTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(SearchTokens.RadiusCard),
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
+            containerColor = SearchTokens.Container,
+            contentColor = SearchTokens.Ink,
+        ),
     ) {
-        Surface(
-            onClick = onClick,
+        Column(
             modifier = Modifier
-                .size(44.dp)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .semantics { this.contentDescription = desc },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.PrimaryStart,
-            ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                .fillMaxSize()
+                .padding(SearchTokens.SpaceLg),
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
+            Text(
+                text = "歌曲",
+                color = SearchTokens.Ink,
+                style = SearchTokens.TypeSection,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+            Box(modifier = Modifier.weight(1f)) {
+                when {
+                    isLoading -> PanelPlaceholder("搜索中…")
+                    errorMessage != null -> PanelPlaceholder(errorMessage)
+                    results.isEmpty() && query.isNotBlank() -> PanelPlaceholder("没有找到「$query」相关歌曲")
+                    results.isEmpty() -> PanelPlaceholder("输入歌名或歌手开始搜索，按确认键提交")
+                    else -> TrackResultList(
+                        results = results,
+                        firstRowFocus = firstRowFocus,
+                        fieldFocus = fieldFocus,
+                        hasPlayerBar = hasPlayerBar,
+                        onFocusPlayerBar = onFocusPlayerBar,
+                        onPlay = onPlay,
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+            Text(
+                text = "按确定播放 · 按返回关闭键盘",
+                color = SearchTokens.InkMuted,
+                style = SearchTokens.TypeMeta,
+                maxLines = 1,
+            )
         }
     }
 }
 
+/** 面板内的空态 / 加载 / 失败文案：居中一行，14sp 起。 */
+@Composable
+private fun PanelPlaceholder(text: String) {
+    Box(modifier = Modifier.fillMaxSize().padding(SearchTokens.SpaceLg), contentAlignment = Alignment.Center) {
+        Text(text = text, color = SearchTokens.InkMuted, style = SearchTokens.TypeMeta)
+    }
+}
+
 /**
- * 搜索结果行：序号 + 标题（18sp 单行省略）+「歌手 · 专辑」（14sp 单行省略）+ 时长。
+ * 结果行：封面 48dp + 标题 18sp（单行省略）+「歌手 · 专辑」14sp（单行省略）+ 时长 + 播放三角。
  *
- * 行高下限 72dp = 上 12 + 标题 24 + 中间 4 + 副标题 19 + 下 12，两行文本都完整可见；
- * 焦点环 2dp 外偏 2dp，行外留 4dp 槽位，环不压邻行、不被列表裁切。
+ * 行高下限 72dp = 上 12 + 标题 24 + 中间 4 + 副标题 19 + 下 12；
+ * 首行焦点态 #DFE8FF + 2dp 主色环（外偏 2dp）。
  */
 @Composable
 private fun TrackResultRow(
@@ -370,7 +360,7 @@ private fun TrackResultRow(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
     val subtitle = searchResultSubtitle(track.singer, track.albumName)
 
@@ -381,8 +371,8 @@ private fun TrackResultRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SearchTokens.FocusRingWidth)
-            .pageFocusRing(focused = focused, shape = shape),
+            .padding(SearchTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
     ) {
         Surface(
             onClick = onClick,
@@ -399,8 +389,7 @@ private fun TrackResultRow(
                 )
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
-                // 末行 ↓：有播放条就把焦点送过去（焦点转移走回调，不靠方向查找猜），
-                // 没有播放条就吞掉——「到头不跳键盘」。
+                // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
                         onDownAtEnd()
@@ -419,10 +408,10 @@ private fun TrackResultRow(
                 },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.SurfaceL3,
-                focusedContentColor = GlassTokens.Ink,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = SearchTokens.Ink,
+                focusedContainerColor = SearchTokens.ContainerHigh,
+                focusedContentColor = SearchTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
@@ -431,30 +420,22 @@ private fun TrackResultRow(
                     .fillMaxWidth()
                     .heightIn(min = SearchTokens.RowMinHeight)
                     .padding(
-                        horizontal = SearchTokens.ColumnGap,
+                        horizontal = SearchTokens.Gutter,
                         vertical = SearchTokens.RowVerticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(SearchTokens.Radius))
-                        .background(if (focused) GlassTokens.PrimaryStart else GlassTokens.SurfaceL1),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "${index + 1}",
-                        color = if (focused) GlassTokens.OnPrimary else GlassTokens.InkMuted,
-                        style = SearchTokens.TypeMeta,
-                        maxLines = 1,
-                    )
-                }
+                GlassCover(
+                    url = track.img.takeIf { it.isNotBlank() },
+                    modifier = Modifier.size(SearchTokens.ThumbSize),
+                    shape = RoundedCornerShape(SearchTokens.RadiusControl),
+                    accent = SearchTokens.Primary to SearchTokens.Secondary,
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.name,
-                        color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                        color = if (focused) SearchTokens.Primary else SearchTokens.Ink,
                         style = SearchTokens.TypeRowTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -462,7 +443,7 @@ private fun TrackResultRow(
                     Spacer(modifier = Modifier.height(SearchTokens.TitleMetaGap))
                     Text(
                         text = subtitle,
-                        color = GlassTokens.InkMuted,
+                        color = SearchTokens.InkMuted,
                         style = SearchTokens.TypeMeta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -470,9 +451,15 @@ private fun TrackResultRow(
                 }
                 Text(
                     text = track.interval.orEmpty(),
-                    color = GlassTokens.InkMuted,
+                    color = SearchTokens.InkMuted,
                     style = SearchTokens.TypeMeta,
                     maxLines = 1,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = if (focused) SearchTokens.Primary else SearchTokens.InkMuted,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -481,72 +468,113 @@ private fun TrackResultRow(
 
 /**
  * 结果列表：↑↓ 在行间走、到头不外逃（首行 ↑ 与末行 ↓ 都吞掉，末行 ↓ 有播放条时去播放条），
- * ← 回键盘，Back 也回键盘（再按一次才退出本页）。
+ * ← 回搜索框，Back 也回搜索框（再按一次才退出本页）。
  */
 @Composable
 private fun TrackResultList(
     results: List<Track>,
     firstRowFocus: FocusRequester,
-    inputFocus: FocusRequester,
+    fieldFocus: FocusRequester,
+    hasPlayerBar: Boolean,
     onFocusPlayerBar: (() -> Unit)?,
     onPlay: (Track) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            // 结果区按返回键回键盘，不直接退出页面；键盘获得焦点后返回键才往下走。
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                    runCatching { inputFocus.requestFocus() }
+                    runCatching { fieldFocus.requestFocus() }
                     true
                 } else {
                     false
                 }
             }
             .focusRestorer(),
-        verticalArrangement = Arrangement.spacedBy(SearchTokens.RowGap),
-        contentPadding = PaddingValues(
-            top = SearchTokens.FocusRingWidth,
-            bottom = SearchTokens.BlockGap,
-        ),
+        verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
+        contentPadding = PaddingValues(vertical = SearchTokens.FocusSlot),
     ) {
         items(results.size) { index ->
-            val track = results[index]
             TrackResultRow(
                 index = index,
-                track = track,
+                track = results[index],
                 isLast = index == results.size - 1,
                 focusRequester = if (index == 0) firstRowFocus else null,
                 focusProps = {
-                    val upTarget = resultRowFocusTarget(
-                        index = index,
-                        count = results.size,
-                        down = false,
-                        left = null,
-                        hasPlayerBar = onFocusPlayerBar != null,
-                    )
-                    up = if (upTarget == FocusTarget.Move) FocusRequester.Default else FocusRequester.Cancel
-                    val downTarget = resultRowFocusTarget(
-                        index = index,
-                        count = results.size,
-                        down = true,
-                        left = null,
-                        hasPlayerBar = onFocusPlayerBar != null,
-                    )
-                    down = when (downTarget) {
+                    up = if (
+                        resultRowFocusTarget(index, results.size, down = false, left = null, hasPlayerBar = hasPlayerBar) ==
+                        FocusTarget.Move
+                    ) {
+                        FocusRequester.Default
+                    } else {
+                        FocusRequester.Cancel
+                    }
+                    down = when (
+                        resultRowFocusTarget(index, results.size, down = true, left = null, hasPlayerBar = hasPlayerBar)
+                    ) {
                         FocusTarget.Move -> FocusRequester.Default
                         else -> FocusRequester.Cancel
                     }
-                    left = if (resultRowFocusTarget(index, results.size, null, true, onFocusPlayerBar != null) == FocusTarget.Input) {
-                        inputFocus
+                    left = if (
+                        resultRowFocusTarget(index, results.size, down = null, left = true, hasPlayerBar = hasPlayerBar) ==
+                        FocusTarget.Input
+                    ) {
+                        fieldFocus
                     } else {
                         FocusRequester.Default
                     }
                     right = FocusRequester.Cancel
                 },
                 onDownAtEnd = { onFocusPlayerBar?.invoke() },
-                onClick = { onPlay(track) },
+                onClick = { onPlay(results[index]) },
             )
+        }
+    }
+}
+
+/**
+ * 带图标的 tonal chip：底 [SearchTokens.Container]、胶囊形、图标 20dp + 文字 14sp，
+ * 高度 40dp；焦点态底转 [SearchTokens.ContainerHigh] + 2dp 主色环。
+ */
+@Composable
+private fun TonalIconChip(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    // 药丸（rounded-full）：规格里药丸不随 radius tokens 变。
+    val shape = RoundedCornerShape(percent = 50)
+    val desc = label
+
+    Box(
+        modifier = Modifier
+            .padding(SearchTokens.FocusSlot)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
+    ) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier
+                .height(44.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = desc },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = SearchTokens.Container,
+                contentColor = SearchTokens.Ink,
+                focusedContainerColor = SearchTokens.ContainerHigh,
+                focusedContentColor = SearchTokens.Ink,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = SearchTokens.SpaceLg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
+            ) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(text = label, color = SearchTokens.Ink, style = SearchTokens.TypeKey, maxLines = 1)
+            }
         }
     }
 }
@@ -559,20 +587,20 @@ private fun PlatformPickerPanel(
     firstChipFocus: FocusRequester,
     onPick: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     Surface(
         modifier = Modifier.width(360.dp),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = GlassTokens.SurfaceL2,
-            contentColor = GlassTokens.Ink,
+            containerColor = SearchTokens.Container,
+            contentColor = SearchTokens.Ink,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(SearchTokens.BlockGap),
-            verticalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+            modifier = Modifier.padding(SearchTokens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
         ) {
-            Text(text = "选择音乐平台", color = GlassTokens.Ink, style = SearchTokens.TypeSection)
+            Text(text = "选择音乐平台", color = SearchTokens.Ink, style = SearchTokens.TypeSection)
             platforms.forEachIndexed { index, option ->
                 VinyllaFilterChip(
                     label = option.label,
@@ -611,7 +639,7 @@ private fun PhoneInputOverlay(
     onDismiss: () -> Unit,
 ) {
     val overlayFocus = remember { FocusRequester() }
-    val shape = RoundedCornerShape(SearchTokens.Radius)
+    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
             modifier = Modifier
@@ -630,17 +658,17 @@ private fun PhoneInputOverlay(
                 .semantics { contentDescription = "手机输入弹层，按返回键关闭" },
             shape = shape,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL2,
-                contentColor = GlassTokens.Ink,
+                containerColor = SearchTokens.Container,
+                contentColor = SearchTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SearchTokens.BlockGap),
-                verticalArrangement = Arrangement.spacedBy(SearchTokens.ColumnGap),
+                modifier = Modifier.padding(SearchTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
             ) {
-                Text(text = "手机扫码输入", style = SearchTokens.TypeSection, color = GlassTokens.Ink)
+                Text(text = "手机扫码输入", style = SearchTokens.TypeSection, color = SearchTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(SearchTokens.BlockGap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceLg)) {
                         Image(
                             bitmap = remember(info.url) {
                                 qrBitmap(info.url.trimEnd('/') + "/input")
@@ -648,24 +676,24 @@ private fun PhoneInputOverlay(
                             contentDescription = "手机扫码打开输入页",
                             modifier = Modifier.heightIn(max = 240.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(SearchTokens.RowGap)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs)) {
                             Text(
                                 text = "手机连同一 Wi-Fi，扫码打开输入页：",
                                 style = SearchTokens.TypeMeta,
-                                color = GlassTokens.Ink,
+                                color = SearchTokens.Ink,
                                 maxLines = 2,
                             )
                             Text(
                                 text = info.url.trimEnd('/') + "/input",
                                 style = SearchTokens.TypeMeta,
-                                color = GlassTokens.InkMuted,
+                                color = SearchTokens.InkMuted,
                                 maxLines = 2,
                             )
                             Text(
                                 text = "在手机网页里输入搜索词，点「发送到电视」，词会填进电视搜索框；" +
                                     "再按遥控器确认键开始搜索。",
                                 style = SearchTokens.TypeMeta,
-                                color = GlassTokens.InkMuted,
+                                color = SearchTokens.InkMuted,
                             )
                         }
                     }
@@ -673,10 +701,10 @@ private fun PhoneInputOverlay(
                     Text(
                         text = errorText + "（设置页的导入服务可能已占用端口，可先去设置页关闭再试）",
                         style = SearchTokens.TypeMeta,
-                        color = GlassTokens.Ink,
+                        color = SearchTokens.Ink,
                     )
                 } else {
-                    Text(text = "正在启动服务…", style = SearchTokens.TypeMeta, color = GlassTokens.Ink)
+                    Text(text = "正在启动服务…", style = SearchTokens.TypeMeta, color = SearchTokens.Ink)
                 }
             }
         }
