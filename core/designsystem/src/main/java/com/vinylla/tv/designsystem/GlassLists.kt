@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -83,12 +84,13 @@ fun GlassSectionHeader(
 
 /**
  * 通用列表行：左插槽 + 标题/副标题 + 右插槽。
- * 默认高度 96dp（设计稿横条）、整行可聚焦、焦点用 Inset 形态。
+ * 默认最小高度 72dp（标题 18sp 单行 + 副标题 14sp + 4dp 间距 + 上下 12dp 内边距，
+ * 两行文本完整可见不被裁），整行可聚焦、焦点用 Inset 形态。
  */
 @Composable
 fun GlassListRow(
     title: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(48.dp),
+    modifier: Modifier = Modifier.defaultMinSize(minHeight = 72.dp),
     subtitle: String? = null,
     leading: (@Composable BoxScope.() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
@@ -124,7 +126,7 @@ fun GlassListRow(
                 Box(content = leading)
                 Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = GlassTokens.SpaceL)) {
                 Text(
                     text = title,
                     color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
@@ -160,7 +162,7 @@ fun GlassTrackRow(
     title: String,
     subtitle: String,
     duration: String,
-    modifier: Modifier = Modifier.fillMaxWidth().height(48.dp),
+    modifier: Modifier = Modifier.defaultMinSize(minHeight = 72.dp),
     index: Int? = null,
     playing: Boolean = false,
     focusRequester: FocusRequester? = null,

@@ -213,6 +213,59 @@ fun M3Wordmark(
 }
 
 /**
+ * 图标按钮：48dp 可聚焦区、24dp 图标，tv-material3 Surface 实现。
+ * [primary]=true 时 primary 实心圆 + 白图标（播放/暂停主键）；[active]=true 时图标 primary 染色。
+ */
+@Composable
+fun M3IconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    active: Boolean = false,
+    focusRequester: FocusRequester? = null,
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
+
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .size(48.dp)
+            .onFocusChanged { },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = if (primary) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = when {
+                primary -> GlassTokens.OnPrimary
+                active -> GlassTokens.PrimaryStart
+                else -> GlassTokens.Ink
+            },
+            focusedContainerColor = if (primary) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
+            focusedContentColor = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
+            ),
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+/**
  * 左侧 M3 Navigation Rail（TV 版）：宽 100dp 整列到底，竖排导航项。
  *
  * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
