@@ -132,6 +132,8 @@ internal fun TvSearchField(
     modifier: Modifier = Modifier,
     onDown: (() -> Unit)? = null,
     onUp: (() -> Unit)? = null,
+    /** BACK：搜索框上再按返回 = 离开本页（回 rail）；不传则交给上层默认处理。 */
+    onBack: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(SearchFieldHeight / 2)
@@ -165,6 +167,12 @@ internal fun TvSearchField(
                             Key.DirectionUp -> {
                                 onUp?.invoke()
                                 onUp != null
+                            }
+
+                            // BACK 不许被静默吞掉：搜索框上是「离开本页」，没接就放行给上层。
+                            Key.Back -> {
+                                onBack?.invoke()
+                                onBack != null
                             }
 
                             else -> false
@@ -219,8 +227,8 @@ internal fun TvSearchField(
  * 键高 48dp、键间距 4dp，行内按 10 个单位列分配宽度并居中——
  * 字符键 1 单位、退格 3、空格 7、「搜索」3。
  *
- * 焦点边界（[keyboardFocusTarget] 是唯一判定处，单测覆盖）：
- *  首行 ↑ 回搜索框；末行 ↓ 交给结果列表；行首 ← / 行末 → 吞掉——四个方向都不越出键盘。
+ * 焦点边界（[keyboardNavTable] 是唯一判定处，单测覆盖）：
+ *  首行 ↑ 回搜索框；末行 ↓ 交给结果列表；行首 ← / 行末 → 停住——四个方向都不越出键盘。
  *
  * @param resultsFocus 键盘末行 ↓ 的落点（结果列表第一条）。
  * @param firstKeyFocus 键盘首格的 requester（搜索框 ↓ 的落点由调用方持有并传进来）。
@@ -240,6 +248,12 @@ internal fun TvKeyboardGrid(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // 一个「单位列」宽度：10 个单位 + 9 个键间距铺满可用宽度。
         val unit = (maxWidth - gap * (KEY_COLUMNS - 1)) / KEY_COLUMNS
+        // 显式焦点链：每个键一个 requester，四方向目标由纯函数 [keyboardNavTable] 算出。
+        // 不用几何导航——四行键宽不同又整行居中，上下两行的列不重叠，↑ 会找不到目标。
+        val keyFocus = remember(rows) { rows.map { row -> row.map { FocusRequester() } } }
+        val navTable = remember(rows, unit, gap) {
+            keyboardNavTable(keyWidthUnits(rows), unit.value, gap.value)
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEachIndexed { rowIndex, keys ->
@@ -255,13 +269,13 @@ internal fun TvKeyboardGrid(
                         val span = keyUnits(key)
                         KeyCell(
                             key = key,
-                            row = rowIndex,
-                            column = column,
-                            columnCount = keys.size,
+                            nav = navTable[rowIndex][column],
                             width = unit * span + gap * (span - 1),
+                            focusRequester = if (rowIndex == 0 && column == 0) firstKeyFocus else keyFocus[rowIndex][column],
+                            focusGrid = keyFocus,
+                            firstKeyFocus = firstKeyFocus,
                             fieldFocus = fieldFocus,
                             resultsFocus = resultsFocus,
-                            focusRequester = if (rowIndex == 0 && column == 0) firstKeyFocus else null,
                             onClick = {
                                 when (key) {
                                     is TvKey.Char -> state.insert(key.text)
@@ -371,37 +385,25 @@ internal fun keyUnits(key: TvKey): Int = when (key) {
 }
 
 /**
- * 把 [keyboardFocusTarget] 的规则挂到 focusProperties 上：边界键一律吞掉，
- * 只有「首行 ↑」「末行 ↓」有跨区块落点。
+ * 把 [keyboardNavTable] 算好的四方向目标挂到**键节点自己的** focusProperties 上：
+ * 首行 ↑ → 搜索框、末行 ↓ → 结果面板，行首/行尾 ←/→ 停住（Cancel，不吞事件）。
+ *
+ * 注意：这个函数必须作用在焦点节点那条修饰符链上（`focusRequester` 之后、`clickable` 之前），
+ * 挂在外面包一层的 Box 上不会生效。
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-internal fun FocusProperties.applyKeyboardBoundary(
-    row: Int,
-    column: Int,
-    columnCount: Int,
+internal fun FocusProperties.applyKeyNav(
+    nav: KeyNav,
+    requesterAt: (KeyPos) -> FocusRequester,
     fieldFocus: FocusRequester,
     resultsFocus: FocusRequester?,
 ) {
-    up = if (keyboardFocusTarget(row, column, columnCount, down = false, right = null) == FocusTarget.Input) {
-        fieldFocus
-    } else {
-        FocusRequester.Cancel
-    }
-    down = when (keyboardFocusTarget(row, column, columnCount, down = true, right = null)) {
-        FocusTarget.Results -> resultsFocus ?: FocusRequester.Cancel
-        FocusTarget.Move -> FocusRequester.Default
-        else -> FocusRequester.Cancel
-    }
-    left = if (keyboardFocusTarget(row, column, columnCount, down = null, right = false) == FocusTarget.Stay) {
-        FocusRequester.Cancel
-    } else {
-        FocusRequester.Default
-    }
-    right = if (keyboardFocusTarget(row, column, columnCount, down = null, right = true) == FocusTarget.Stay) {
-        FocusRequester.Cancel
-    } else {
-        FocusRequester.Default
-    }
+    // 上下：表里算好的目标（首行 null → 搜索框，末行 null → 结果面板）。
+    up = nav.up?.let(requesterAt) ?: fieldFocus
+    down = nav.down?.let(requesterAt) ?: (resultsFocus ?: FocusRequester.Cancel)
+    // 左右：行首/行尾停住（Cancel = 不动焦点，只是不跳走，事件不吞）。
+    left = nav.left?.let(requesterAt) ?: FocusRequester.Cancel
+    right = nav.right?.let(requesterAt) ?: FocusRequester.Cancel
 }
 
 /**
@@ -411,18 +413,22 @@ internal fun FocusProperties.applyKeyboardBoundary(
 @Composable
 private fun KeyCell(
     key: TvKey,
-    row: Int,
-    column: Int,
-    columnCount: Int,
+    nav: KeyNav,
     width: androidx.compose.ui.unit.Dp,
+    focusRequester: FocusRequester,
+    focusGrid: List<List<FocusRequester>>,
+    firstKeyFocus: FocusRequester,
     fieldFocus: FocusRequester,
     resultsFocus: FocusRequester?,
-    focusRequester: FocusRequester?,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val icon = key.icon
+    // (0,0) 的节点挂的是 firstKeyFocus，表里的目标也要指回同一个实例。
+    val requesterAt: (KeyPos) -> FocusRequester = { pos ->
+        if (pos.row == 0 && pos.column == 0) firstKeyFocus else focusGrid[pos.row][pos.column]
+    }
 
     // 外层留 4dp 槽位：焦点环外偏 2dp + 描边 2dp，不被网格或父容器裁掉。
     Box(
@@ -430,14 +436,17 @@ private fun KeyCell(
             .width(width)
             .height(SearchKeyHeight + GlassTokens.SpaceXs * 2)
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset)
-            .focusProperties { applyKeyboardBoundary(row, column, columnCount, fieldFocus, resultsFocus) },
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SearchKeyHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .focusRequester(focusRequester)
+                // focusProperties 必须挂在**焦点节点自己**这条链上、且在 clickable 之前：
+                // 挂在外面包一层的 Box 上不会生效（上一版就是这么失效的——首行 ↑ 回搜索框
+                // 和行首 ← 停住两条规则根本没落到键节点上）。
+                .focusProperties { applyKeyNav(nav, requesterAt, fieldFocus, resultsFocus) }
                 .onFocusChanged { focused = it.isFocused }
                 .focusScaleAt(focused = focused, scale = 1.02f)
                 .clickable(onClick = onClick)

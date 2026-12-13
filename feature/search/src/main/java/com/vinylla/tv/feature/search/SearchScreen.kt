@@ -118,7 +118,7 @@ val DEFAULT_PLATFORMS: List<PlatformOption> = listOf(
  * 纯 UI：搜索状态与点歌编排由调用方（MainActivity）做，本页只回显。
  * 四态：空态（未搜索）/ 加载中 / 无结果 / 失败（errorMessage 原文原样显示）。
  *
- * 焦点链（边界规则见 [keyboardFocusTarget] / [resultRowFocusTarget]）：
+ * 焦点链（键盘键位见 [keyboardNavTable]，结果行边界见 [resultRowFocusTarget]）：
  * 播放条 ↕ 搜索药丸 ↕ 键盘（四行，行内左右到头即停，不外逃）↕ 结果列表，结果列表 ← 回搜索框。
  * Back：结果列表 → 搜索框，搜索框 → 页面返回（[onBack]）。
  */
@@ -197,6 +197,12 @@ fun SearchScreen(
                             Unit
                         },
                         onUp = onFocusPlayerBar,
+                        // BACK 矩阵：搜索框 → 离开本页回 rail（[searchBackAction] 的 Input 档）。
+                        onBack = if (searchBackAction(SearchFocusZone.Input) == SearchBackAction.LeavePage) {
+                            onBack
+                        } else {
+                            null
+                        },
                     )
                 }
                 TonalIconChip(
@@ -231,7 +237,21 @@ fun SearchScreen(
             ) {
                 // 键盘在左栏垂直居中（稿里键盘上下都有留白，不贴着搜索栏）。
                 Box(
-                    modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                        // BACK 矩阵：键盘 → 收起键盘、回搜索框（Keyboard → ToInput）。
+                        // 只处理这一个键，其余方向键一律放行，不吞事件。
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.Back &&
+                                searchBackAction(SearchFocusZone.Keyboard) == SearchBackAction.ToInput
+                            ) {
+                                runCatching { fieldFocus.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     TvKeyboardGrid(
