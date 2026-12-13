@@ -70,6 +70,8 @@ fun ToplistScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
+    focusTrackKey: String? = null,
 ) {
     DeviceScaleBox(modifier = modifier) {
         if (detailState != null) {
@@ -80,6 +82,7 @@ fun ToplistScreen(
                 onTrackClick = onTrackClick,
                 onBack = onBack,
                 entryFocus = entryFocus,
+                focusTrackKey = focusTrackKey,
             )
         } else {
             ToplistListPage(
@@ -205,9 +208,18 @@ private fun ToplistDetailPage(
     onTrackClick: (com.vinylla.tv.metadata.model.MusicMetadata) -> Unit,
     onBack: () -> Unit,
     entryFocus: FocusRequester?,
+    focusTrackKey: String? = null,
 ) {
     val playAllFocus = entryFocus ?: remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
+    val matchedRowFocus = remember { FocusRequester() }
+
+    // 焦点恢复：focusTrackKey 匹配到的曲目行拿初始焦点（从播放页返回落回刚才那首）。
+    val content = (state as? ToplistDetailUiState.Content)?.content
+    val focusRowIndex = content?.tracks?.indexOfFirst { "${it.source}|${it.songmid}" == focusTrackKey } ?: -1
+    LaunchedEffect(focusTrackKey, content?.listId) {
+        if (focusRowIndex >= 0) runCatching { matchedRowFocus.requestFocus() }
+    }
 
     when (state) {
         ToplistDetailUiState.Loading -> Box(
@@ -297,7 +309,11 @@ private fun ToplistDetailPage(
                                             .filter { it.isNotBlank() }
                                             .joinToString(" · "),
                                         focusStyle = FocusStyle.INSET,
-                                        focusRequester = if (index == 0) firstTrackFocus else null,
+                                        focusRequester = when (index) {
+                                            focusRowIndex -> matchedRowFocus
+                                            0 -> firstTrackFocus
+                                            else -> null
+                                        },
                                         onClick = { onTrackClick(meta) },
                                         leading = {
                                             Text(

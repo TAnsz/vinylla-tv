@@ -105,11 +105,20 @@ fun PlayerScreen(
     onAddFavorite: (com.vinylla.tv.player.model.Track) -> Unit = {},
     onAddToPlaylist: (com.vinylla.tv.player.model.Track) -> Unit = {},
     favoriteSongmids: Set<String> = emptySet(),
+    /** 当前播放模式（app 从 PlaybackModePrefs 读入）；UI 只显示与回调切换。 */
+    playbackMode: com.vinylla.tv.player.PlaybackMode = com.vinylla.tv.player.PlaybackMode.LIST_LOOP,
+    /** 切到下一种模式（列表循环→单曲循环→顺序→随机→列表循环）；纯回调不打断播放。 */
+    onCycleMode: () -> Unit = {},
+    /** 当前曲是否已在收藏（app 从 LibraryStore.isFavorite 读入）。 */
+    isFavorite: Boolean = false,
+    /** 收藏切换（加入/移出收藏），app 层接线 LibraryStore.toggleFavorite。 */
+    onToggleFavorite: () -> Unit = {},
 ) {
     val prevFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
     val qualityFocus = remember { FocusRequester() }
+    val modeFocus = remember { FocusRequester() }
     val queueFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val context0 = LocalContext.current
@@ -191,13 +200,29 @@ fun PlayerScreen(
                         accent = glassAccentOf(track?.songmid ?: "empty"),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceS)) {
-                        Text(
-                            text = track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
-                            color = GlassTokens.Ink,
-                            style = GlassTokens.TypeHeadline,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                        ) {
+                            Text(
+                                text = track?.name?.takeIf { it.isNotBlank() } ?: "未在播放",
+                                color = GlassTokens.Ink,
+                                style = GlassTokens.TypeHeadline,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            // 收藏心形图标：实心 primary=已收藏，描边 muted=未收藏；app 接线 LibraryStore。
+                            com.vinylla.tv.designsystem.M3IconButton(
+                                icon = if (isFavorite) {
+                                    com.vinylla.tv.designsystem.VinyllaIcons.FavoriteFilled
+                                } else {
+                                    com.vinylla.tv.designsystem.VinyllaIcons.FavoriteBorder
+                                },
+                                contentDescription = if (isFavorite) "取消收藏" else "加入收藏",
+                                onClick = onToggleFavorite,
+                            )
+                        }
                         Text(
                             text = listOfNotNull(
                                 track?.singer?.takeIf { it.isNotBlank() },
@@ -300,7 +325,7 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PlayerControl(
-                            glyph = "⏮",
+                            icon = com.vinylla.tv.designsystem.VinyllaIcons.SkipPrevious,
                             label = "上一首",
                             focusRequester = prevFocus,
                             left = null,
@@ -309,7 +334,11 @@ fun PlayerScreen(
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
-                            glyph = if (playerState.isPlaying) "❚❚" else "▶",
+                            icon = if (playerState.isPlaying) {
+                                com.vinylla.tv.designsystem.VinyllaIcons.Pause
+                            } else {
+                                com.vinylla.tv.designsystem.VinyllaIcons.Play
+                            },
                             label = if (playerState.isPlaying) "暂停" else "播放",
                             primary = true,
                             focusRequester = playPauseFocus,
@@ -321,17 +350,38 @@ fun PlayerScreen(
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
-                            glyph = "⏭",
+                            icon = com.vinylla.tv.designsystem.VinyllaIcons.SkipNext,
                             label = "下一首",
                             focusRequester = nextFocus,
                             left = playPauseFocus,
-                            right = qualityFocus,
+                            right = modeFocus,
                             onClick = { controller.skipNext() },
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceXl))
+                        // 播放模式：四态图标（列表循环/单曲循环/顺序/随机），激活态 primary 染色。
                         Box(
                             modifier = Modifier.focusProperties {
                                 left = nextFocus
+                                right = qualityFocus
+                            },
+                        ) {
+                            com.vinylla.tv.designsystem.M3IconButton(
+                                icon = when (playbackMode) {
+                                    com.vinylla.tv.player.PlaybackMode.LIST_LOOP -> com.vinylla.tv.designsystem.VinyllaIcons.Repeat
+                                    com.vinylla.tv.player.PlaybackMode.SINGLE_LOOP -> com.vinylla.tv.designsystem.VinyllaIcons.RepeatOne
+                                    com.vinylla.tv.player.PlaybackMode.SEQUENTIAL -> com.vinylla.tv.designsystem.VinyllaIcons.Sequential
+                                    com.vinylla.tv.player.PlaybackMode.SHUFFLE -> com.vinylla.tv.designsystem.VinyllaIcons.Shuffle
+                                },
+                                contentDescription = "播放模式：" + playbackModeLabel(playbackMode),
+                                onClick = onCycleMode,
+                                active = playbackMode != com.vinylla.tv.player.PlaybackMode.LIST_LOOP,
+                                focusRequester = modeFocus,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
+                        Box(
+                            modifier = Modifier.focusProperties {
+                                left = modeFocus
                                 right = queueFocus
                             },
                         ) {
@@ -347,10 +397,11 @@ fun PlayerScreen(
                                 left = qualityFocus
                             },
                         ) {
-                            GlassButton(
-                                label = "播放列表",
-                                focusRequester = queueFocus,
+                            com.vinylla.tv.designsystem.M3IconButton(
+                                icon = com.vinylla.tv.designsystem.VinyllaIcons.QueueMusic,
+                                contentDescription = "播放列表",
                                 onClick = { overlay = PlayerOverlay.Queue },
+                                focusRequester = queueFocus,
                             )
                         }
                     }
@@ -408,6 +459,19 @@ private fun qualityLabel(type: String): String = when (type) {
     "320k" -> "320k"
     "128k" -> "标准"
     else -> type
+}
+
+/**
+ * 播放模式：直接用 core:player 的 PlaybackMode（feature:player 本就依赖 core:player，
+ * 不再保留 feature 层同构枚举）。
+ */
+
+/** 播放模式的按钮标签：当前模式一眼可读（不用 icons-extended，文字即语义）。 */
+internal fun playbackModeLabel(mode: com.vinylla.tv.player.PlaybackMode): String = when (mode) {
+    com.vinylla.tv.player.PlaybackMode.LIST_LOOP -> "循环"
+    com.vinylla.tv.player.PlaybackMode.SINGLE_LOOP -> "单曲"
+    com.vinylla.tv.player.PlaybackMode.SEQUENTIAL -> "顺序"
+    com.vinylla.tv.player.PlaybackMode.SHUFFLE -> "随机"
 }
 
 /**
@@ -493,10 +557,10 @@ private fun LyricsPanel(
     }
 }
 
-/** 播放控制键：圆形；主键（播放/暂停）用主色实心。 */
+/** 播放控制键：纯图标（M3IconButton），主键（播放/暂停）primary 实心圆 + 白图标。 */
 @Composable
 private fun PlayerControl(
-    glyph: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     focusRequester: FocusRequester,
     left: FocusRequester?,
@@ -504,41 +568,18 @@ private fun PlayerControl(
     onClick: () -> Unit,
     primary: Boolean = false,
 ) {
-    var focused by remember { mutableStateOf(false) }
-
     Box(
-        modifier = Modifier
-            // 设计稿主键 96px、次键 72px
-            .size(if (primary) 48.dp else 36.dp)
-            .focusRequester(focusRequester)
-            .focusScale(focused)
-            .onFocusChanged { focused = it.isFocused }
-            // 用 focusProperties 声明左右邻居，让 Compose 焦点系统自己算导航，
-            // 不再用 onPreviewKeyEvent 吞方向键（后者绕过框架）。
-            .focusProperties {
-                if (left != null) this.left = left
-                if (right != null) this.right = right
-            }
-            .clickable(onClick = onClick)
-            // 图标是纯字符（⏮ / ▶ / ⏭），读屏需要可读描述。
-            .semantics { contentDescription = label }
-            .focusIndicator(focused = focused, shape = CircleShape, style = FocusStyle.GLOW)
-            .clip(CircleShape)
-            .then(
-                if (primary) {
-                    Modifier.background(PrimaryGradient)
-                } else {
-                    Modifier.background(
-                        if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
-                    )
-                },
-            ),
-        contentAlignment = Alignment.Center,
+        modifier = Modifier.focusProperties {
+            if (left != null) this.left = left
+            if (right != null) this.right = right
+        },
     ) {
-        Text(
-            text = glyph,
-            color = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
-            style = if (primary) GlassTokens.TypeTitle else GlassTokens.TypeCardTitle,
+        com.vinylla.tv.designsystem.M3IconButton(
+            icon = icon,
+            contentDescription = label,
+            onClick = onClick,
+            primary = primary,
+            focusRequester = focusRequester,
         )
     }
 }

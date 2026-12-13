@@ -1,0 +1,36 @@
+package com.vinylla.tv.designsystem
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.ArrowRightAlt
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Subtitles
+
+/**
+ * 图标封装层：内部引用官方 Material Icons（material-icons-extended，Apache 2.0），
+ * 调用方只认这里的名字，以后换 vector XML 只改这一个文件。
+ */
+object VinyllaIcons {
+    val SkipPrevious = Icons.Filled.SkipPrevious
+    val Play = Icons.Filled.PlayArrow
+    val Pause = Icons.Filled.Pause
+    val SkipNext = Icons.Filled.SkipNext
+    val Repeat = Icons.Filled.Repeat
+    val RepeatOne = Icons.Filled.RepeatOne
+    val Sequential = Icons.Rounded.ArrowRightAlt
+    val Shuffle = Icons.Filled.Shuffle
+    val FavoriteFilled = Icons.Filled.Favorite
+    val FavoriteBorder = Icons.Filled.FavoriteBorder
+    val QueueMusic = Icons.Filled.QueueMusic
+    val Lyrics = Icons.Rounded.Lyrics
+    val Subtitles = Icons.Rounded.Subtitles
+}
