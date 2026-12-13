@@ -88,6 +88,8 @@ fun LibraryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
+    focusTrackKey: String? = null,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
@@ -178,6 +180,7 @@ fun LibraryScreen(
                             firstTrackFocus = remember { FocusRequester() },
                             playAllAnchor = playAllAnchor,
                             onMoveLeft = { runCatching { leftColumnFocus.requestFocus() } },
+                            focusTrackKey = focusTrackKey,
                         )
                     }
                 }
@@ -318,6 +321,8 @@ private fun PlaylistDetailColumn(
     playAllAnchor: FocusRequester,
     /** 右栏按 ← 回左栏的回调。 */
     onMoveLeft: () -> Unit,
+    /** 要恢复焦点的曲目 key（`source|songmid`），null 走默认首行。 */
+    focusTrackKey: String? = null,
 ) {
     val playAllFocus = remember { FocusRequester() }
 
@@ -371,6 +376,14 @@ private fun PlaylistDetailColumn(
             focusRequester = playAllAnchor,
             onClick = { onPlayAll(detail.playlist.id) },
         )
+        // 焦点恢复：focusTrackKey 匹配到的曲目行拿初始焦点（从播放页返回落回刚才那首）。
+        val focusRowIndex = detail.tracks.indexOfFirst { "${it.source}|${it.songmid}" == focusTrackKey }
+        val matchedRowFocus = remember { FocusRequester() }
+        LaunchedEffect(focusTrackKey, detail.playlist.id) {
+            if (focusRowIndex >= 0) {
+                runCatching { matchedRowFocus.requestFocus() }
+            }
+        }
         if (detail.tracks.isEmpty()) {
             GlassListPlaceholder(
                 text = "这个列表还没有曲目",
@@ -386,7 +399,7 @@ private fun PlaylistDetailColumn(
             ) {
                 itemsIndexed(detail.tracks, key = { _, t -> "${t.source}:${t.songmid}" }) { index, track ->
                     val rowModifier = if (index == 0) {
-                        Modifier.focusProperties { left = playAllFocus }
+                        Modifier.focusProperties { left = playAllAnchor }
                     } else {
                         Modifier
                     }
@@ -397,7 +410,11 @@ private fun PlaylistDetailColumn(
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · "),
                             focusStyle = FocusStyle.INSET,
-                            focusRequester = if (index == 0) firstTrackFocus else null,
+                            focusRequester = when (index) {
+                                focusRowIndex -> matchedRowFocus
+                                0 -> firstTrackFocus
+                                else -> null
+                            },
                             onClick = { onTrackClick(track) },
                             leading = {
                                 Text(
