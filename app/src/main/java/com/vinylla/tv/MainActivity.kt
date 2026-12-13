@@ -793,6 +793,14 @@ private fun TabsRoot(
                         onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                         platformId = platformId,
                         onPlatformChange = onPlatformChange,
+                        platforms = MusicProviders.items().map {
+                            com.vinylla.tv.feature.search.PlatformOption(
+                                id = it.platform.id,
+                                label = it.platform.displayName,
+                                enabled = it.platform.supported,
+                                badge = if (it.platform.supported) null else "即将支持",
+                            )
+                        },
                     )
 
                     TAB_SETTINGS -> SettingsScreen(
