@@ -116,7 +116,9 @@ private fun playMetadata(
 ) {
     val track = meta.toTrack()
     scope.launch {
-        val resolved = PlaybackResolver.get(context).resolvePlayback(meta)
+        // 音质偏好：auto → null（自动挑），其余档位原样传。
+        val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+        val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
         val media = resolved.data
         if (media != null) {
             PlayerController.get(context).play(
@@ -141,7 +143,8 @@ private fun playAll(
     if (metas.isEmpty()) return
     val first = metas.first()
     scope.launch {
-        val resolved = PlaybackResolver.get(context).resolvePlayback(first)
+        val quality = com.vinylla.tv.settings.QualityPrefs.get(context).selected()
+        val resolved = PlaybackResolver.get(context).resolvePlayback(first, quality)
         val media = resolved.data
         if (media == null) {
             android.util.Log.w("PlaybackWiring", "播放全部取址失败: ${resolved.error}")
