@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.search
 
 import com.vinylla.tv.designsystem.GlassTokens
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -156,5 +157,34 @@ class SearchContractTest {
             SearchPanelState.Idle,
             searchPanelState(isLoading = false, errorMessage = null, resultCount = 0, query = ""),
         )
+    }
+
+    /**
+     * 键盘每行左右留白必须相等（真机实测过 ASDF 行整行右偏 5px）。
+     * 可用宽 = 10 单位 + 9 键距；行宽 = units 单位 + (units-1) 键距。
+     */
+    @Test
+    fun `键盘不足10单位的行左右留白相等`() {
+        val unit = 76.dp
+        val gap = 4.dp
+        for (units in 1..KEY_COLUMNS) {
+            val left = keyRowLeading(unit = unit, gap = gap, units = units)
+            val rowWidth = unit * units + gap * (units - 1)
+            val available = unit * KEY_COLUMNS + gap * (KEY_COLUMNS - 1)
+            // Spacer 自身参与 spacedBy，还会再吃一格 gap。
+            val leftInk = if (units < KEY_COLUMNS) left + gap else left
+            val rightInk = available - leftInk - rowWidth
+            assertTrue(
+                kotlin.math.abs((leftInk - rightInk).value) <= 0.001f,
+                "units=$units 左 $leftInk / 右 $rightInk 不相等",
+            )
+        }
+        // 满行不留白。
+        assertEquals(0.dp, keyRowLeading(unit = unit, gap = gap, units = KEY_COLUMNS))
+    }
+
+    @Test
+    fun `手机扫码弹层二维码边长不变`() {
+        assertEquals(240f, PhoneQrSize.value)
     }
 }

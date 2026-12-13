@@ -19,6 +19,9 @@ internal val SettingsContentMaxWidth = 560.dp
 /** 焦点环外偏：稿 ring-offset-2 = 2px → 1dp（GlassTokens 暂无偏移档，暂放页面常量）。 */
 internal val PageFocusRingOffset = 1.dp
 
+/** 手机导入弹层二维码边长：240dp（现值，只留二维码后不变）。 */
+internal val PhoneImportQrSize = 240.dp
+
 // ---- 确认弹层（danger / 清理二次确认）· 稿值由总管下发，单位已换算成 dp ----
 
 /** 弹层宽：稿 480dp。 */

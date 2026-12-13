@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -209,13 +210,17 @@ fun SettingsScreen(
         onDispose { importServer.stop() }
     }
 
-    // 「音源管理」那一行自己的焦点请求器：外层入口焦点优先，返回二级页时回到它。
+    // 二级页返回时的焦点落点：「音源管理」那一行。
     val manageRowFocus = remember { FocusRequester() }
+    // 本页首焦点：「音乐平台」第一颗 chip（rail → 内容区 的落点）。
+    // 以前首焦点挂在「音源管理」行上，进场时 bringIntoView 把首屏滚到中间，
+    // 真机上第一张卡「音乐平台」被裁掉一半——这就是那处裁切的根因。
+    val firstChipFocus = remember { FocusRequester() }
     // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
     val phoneImportButtonFocus = remember { FocusRequester() }
     // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
     val sourcePageAnchorFocus = remember { FocusRequester() }
-    val entry = entryFocus ?: manageRowFocus
+    val entry = entryFocus ?: firstChipFocus
     val bannerFocus = remember { FocusRequester() }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
@@ -271,7 +276,8 @@ fun SettingsScreen(
                 onCancelDownload = onCancelDownload,
                 onInstallUpdate = onInstallUpdate,
                 onManageSources = { showSourceManager = true },
-                manageRowFocus = entry,
+                manageRowFocus = manageRowFocus,
+                firstChipFocus = firstChipFocus,
                 bannerText = bannerText,
                 bannerIsError = bannerIsError,
                 bannerFocused = bannerFocused,
@@ -318,8 +324,14 @@ fun SettingsScreen(
     }
 
     // 二级页返回：焦点回到进来时那一行（音源管理），不留在空处。
+    // 只在「去过二级页再回来」时归还——首次组合时不要抢本页首焦点。
+    var sourceManagerVisited by remember { mutableStateOf(false) }
     LaunchedEffect(showSourceManager) {
-        if (!showSourceManager) runCatching { entry.requestFocus() }
+        if (showSourceManager) {
+            sourceManagerVisited = true
+        } else if (sourceManagerVisited) {
+            runCatching { manageRowFocus.requestFocus() }
+        }
     }
 }
 
@@ -358,6 +370,8 @@ private fun SettingsGroupsPage(
     onInstallUpdate: () -> Unit,
     onManageSources: () -> Unit,
     manageRowFocus: FocusRequester,
+    /** 本页首焦点：第一颗平台 chip。 */
+    firstChipFocus: FocusRequester,
     bannerText: String?,
     bannerIsError: Boolean,
     bannerFocused: Boolean,
@@ -412,8 +426,11 @@ private fun SettingsGroupsPage(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // 限宽必须写在 fill 之前：`fillMaxSize()` 会先把宽度钉成父约束的上限，
+                // 之后内层的 `widthIn(max = …)` 再也缩不回来。真机实测卡片铺到 1550px(775dp)，
+                // 而稿是 max-w 1120px = 560dp —— 就是这一处顺序导致的。
                 .widthIn(max = SettingsContentMaxWidth)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 // 上留焦点环槽位；下留 24dp 安全边，最后一行不被常驻播放条压住。
                 .padding(top = GlassTokens.SpaceXs, bottom = GlassTokens.SafeMargin),
@@ -437,14 +454,18 @@ private fun SettingsGroupsPage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 ) {
-                    platformOptions.forEach { chip ->
+                    platformOptions.forEachIndexed { index, chip ->
                         SettingsChip(
                             label = chip.second,
                             selected = chip.first == platformId,
                             onClick = { onPlatformChange(chip.first) },
+                            // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
+                            // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
+                            focusRequester = if (index == 0) firstChipFocus else null,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
                 Text(
                     text = "切换后首页、歌单、排行榜按所选平台取数",
                     color = GlassTokens.InkMuted,
@@ -637,10 +658,12 @@ private fun SettingsCard(
     ) {
         Column(
             modifier = Modifier.padding(GlassTokens.SpaceL),
-            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             Text(text = title, color = GlassTokens.Ink, style = GlassTokens.TypeSection, maxLines = 1)
-            content()
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
+            // 组内子项之间**不再**加统一间距：稿是「行 / 1px 分隔线 / 行」紧邻，
+            // 之前用 spacedBy(SpaceM) 会在分隔线上下各塞 6dp（真机实测行底 714 → 线 726）。
+            Column { content() }
         }
     }
 }
@@ -879,7 +902,13 @@ private fun SettingsChip(
                     focused -> GlassTokens.SurfaceL3
                     else -> GlassTokens.SurfaceL2
                 },
-                contentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
+                // 反色配对：主色实底（含焦点 PrimaryEnd）→ on-primary 白字；
+                // 浅底 → 墨色；禁用态最浅底 → 次色，保证「不可点」看得出且仍可读。
+                contentColor = when {
+                    !enabled -> GlassTokens.InkMuted
+                    selected -> GlassTokens.OnPrimary
+                    else -> GlassTokens.Ink
+                },
             ),
         ) {
             Box(
@@ -915,7 +944,12 @@ private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
     ) {
         Text(
             text = label,
-            color = if (focused && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
+            // 反色配对：焦点态升为 PrimaryEnd 实底 → 白字；禁用 → 次色；其余墨色。
+            color = when {
+                !enabled -> GlassTokens.InkMuted
+                focused -> GlassTokens.OnPrimary
+                else -> GlassTokens.Ink
+            },
             style = GlassTokens.TypeBody,
             maxLines = 1,
         )
@@ -1273,36 +1307,31 @@ private fun PhoneImportOverlay(
             ),
         ) {
             Column(
-                modifier = Modifier.padding(GlassTokens.SpaceL),
+                modifier = Modifier.fillMaxWidth().padding(GlassTokens.SpaceL),
+                // 只留二维码（居中）；原来的「连同一 Wi-Fi / 网址 / 上传成功说明」整段已删。
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Text(text = "手机导入音源", style = GlassTokens.TypeSection, color = GlassTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
-                        Image(
-                            bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
-                            contentDescription = "手机扫码打开导入页",
-                            modifier = Modifier.heightIn(max = 240.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
-                            Text(
-                                text = "手机连同一 Wi-Fi，扫码或输入网址：",
-                                style = GlassTokens.TypeBody,
-                                color = GlassTokens.Ink,
-                            )
-                            Text(text = info.url, style = GlassTokens.TypeCaption, color = GlassTokens.InkMuted)
-                            Text(
-                                text = "上传成功后本弹层自动关闭。按返回键关闭并停止服务。",
-                                style = GlassTokens.TypeCaption,
-                                color = GlassTokens.InkMuted,
-                            )
-                        }
-                    }
-                } else {
+                    Image(
+                        bitmap = remember(info.url) { qrBitmap(info.url) }.asImageBitmap(),
+                        contentDescription = "手机扫码打开导入页",
+                        modifier = Modifier.size(PhoneImportQrSize),
+                    )
+                }
+                // 动态状态（不是提示语）：启动中 / 启动失败原因，放弹层底部一行。
+                val statusText = when {
+                    errorText != null -> "启动失败：$errorText"
+                    info == null -> "正在启动导入服务…"
+                    else -> null
+                }
+                if (statusText != null) {
                     Text(
-                        text = "正在启动导入服务…" + (errorText?.let { " 失败：$it" } ?: ""),
+                        text = statusText,
                         style = GlassTokens.TypeBody,
-                        color = GlassTokens.Ink,
+                        color = if (errorText != null) GlassTokens.Danger else GlassTokens.InkMuted,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

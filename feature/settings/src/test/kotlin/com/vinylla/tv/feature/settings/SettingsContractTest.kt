@@ -31,6 +31,7 @@ class SettingsContractTest {
         assertEquals(24f, SettingsChipMinHeight.value)     // min-h 48px ÷ 2
         assertEquals(560f, SettingsContentMaxWidth.value)  // max-w 1120px ÷ 2
         assertEquals(1f, PageFocusRingOffset.value)        // ring-offset-2 ÷ 2
+        assertEquals(240f, PhoneImportQrSize.value)        // 手机导入二维码现值
     }
 
     @Test
