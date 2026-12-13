@@ -55,28 +55,43 @@ class SearchContractTest {
     }
 
     @Test
-    fun `键盘是10列4行40键`() {
+    fun `键盘按稿是四行 10-9-8-2`() {
         val rows = keyRows()
         assertEquals(KEY_ROWS, rows.size)
-        rows.forEach { row -> assertEquals(KEY_COLUMNS, row.size) }
-        assertEquals(KEY_COLUMNS * KEY_ROWS, rows.flatten().size)
-        assertEquals("1", (rows[0][0] as TvKey.Char).text)
-        assertEquals("0", (rows[0][9] as TvKey.Char).text)
-        assertEquals(TvKey.Space, rows[2][9])
-        assertTrue(rows[3].contains(TvKey.Backspace))
-        assertTrue(rows[3].contains(TvKey.Clear))
-        assertTrue(rows[3].contains(TvKey.Submit))
+        assertEquals(listOf(10, 9, 8, 2), rows.map { it.size })
+        assertEquals("Q", (rows[0][0] as TvKey.Char).text)
+        assertEquals("P", (rows[0][9] as TvKey.Char).text)
+        assertEquals("A", (rows[1][0] as TvKey.Char).text)
+        assertEquals("L", (rows[1][8] as TvKey.Char).text)
+        assertEquals("Z", (rows[2][0] as TvKey.Char).text)
+        assertEquals(TvKey.Backspace, rows[2][7])
+        assertEquals(listOf(TvKey.Space, TvKey.Submit), rows[3])
+    }
+
+    @Test
+    fun `键宽按10单位栅格铺满且退格空格是宽键`() {
+        val rows = keyRows()
+        assertEquals(KEY_COLUMNS, rows[0].sumOf { keyUnits(it) })
+        assertEquals(KEY_COLUMNS - 1, rows[1].sumOf { keyUnits(it) }) // ASDF 行 9 单位，左右居中
+        assertEquals(KEY_COLUMNS, rows[2].sumOf { keyUnits(it) })
+        assertEquals(KEY_COLUMNS, rows[3].sumOf { keyUnits(it) })
+        assertEquals(1, keyUnits(rows[0][0]))
+        assertEquals(3, keyUnits(TvKey.Backspace))
+        assertEquals(7, keyUnits(TvKey.Space))
+        assertEquals(3, keyUnits(TvKey.Submit))
     }
 
     @Test
     fun `键盘方向键不越界`() {
-        assertEquals(FocusTarget.Input, keyboardFocusTarget(0, 4, down = false, right = null))
-        assertEquals(FocusTarget.Results, keyboardFocusTarget(3, 4, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 4, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(2, 4, down = false, right = null))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 0, down = null, right = false))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 9, down = null, right = true))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 3, down = null, right = false))
+        assertEquals(FocusTarget.Input, keyboardFocusTarget(0, 4, 10, down = false, right = null))
+        assertEquals(FocusTarget.Results, keyboardFocusTarget(3, 0, 2, down = true, right = null))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 4, 9, down = true, right = null))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(2, 4, 8, down = false, right = null))
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 0, 9, down = null, right = false))
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 8, 9, down = null, right = true))
+        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 3, 9, down = null, right = false))
+        // 退格键（ZXCV 行末，列 7）按 → 也不越界
+        assertEquals(FocusTarget.Stay, keyboardFocusTarget(2, 7, 8, down = null, right = true))
     }
 
     @Test

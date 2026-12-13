@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +108,8 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
+    /** 平台清单（id → 显示名）：由 app 传真实平台表；不传时用内置五平台（向后兼容）。 */
+    platformOptions: List<Pair<String, String>> = PLATFORM_CHIPS,
     onOpenLibrary: () -> Unit = {},
     quality: String = "auto",
     onQualityChange: (String) -> Unit = {},
@@ -205,6 +206,8 @@ fun SettingsScreen(
 
     // 「音源管理」那一行自己的焦点请求器：外层入口焦点优先，返回二级页时回到它。
     val manageRowFocus = remember { FocusRequester() }
+    // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
+    val phoneImportButtonFocus = remember { FocusRequester() }
     val entry = entryFocus ?: manageRowFocus
     val bannerFocus = remember { FocusRequester() }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
@@ -224,12 +227,14 @@ fun SettingsScreen(
                     importLauncher.launch(arrayOf("text/*", "application/javascript", "*/*"))
                 },
                 onPhoneImport = { openPhoneImport() },
+                phoneImportFocus = phoneImportButtonFocus,
                 onBack = { showSourceManager = false },
             )
         } else {
             SettingsGroupsPage(
                 platformId = platformId,
                 onPlatformChange = onPlatformChange,
+                platformOptions = platformOptions,
                 sourceCount = sources.size,
                 enabledSourceCount = sources.count { it.enabled },
                 quality = quality,
@@ -268,7 +273,12 @@ fun SettingsScreen(
         if (phoneImportOpen) {
             val serverInfo = (serverState as? ImportServerState.Running)?.info
             val serverError = (serverState as? ImportServerState.Failed)?.message
-            PhoneImportOverlay(info = serverInfo, errorText = serverError, onDismiss = closePhoneImport)
+            PhoneImportOverlay(
+                info = serverInfo,
+                errorText = serverError,
+                onDismiss = closePhoneImport,
+                restoreFocus = phoneImportButtonFocus,
+            )
         }
     }
 
@@ -292,6 +302,7 @@ fun SettingsScreen(
 private fun SettingsGroupsPage(
     platformId: String,
     onPlatformChange: (String) -> Unit,
+    platformOptions: List<Pair<String, String>>,
     sourceCount: Int,
     enabledSourceCount: Int,
     quality: String,
@@ -327,6 +338,9 @@ private fun SettingsGroupsPage(
 ) {
     var cacheLimitPickerOpen by remember { mutableStateOf(false) }
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
+    // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
+    val cacheLimitRowFocus = remember { FocusRequester() }
+    val checkUpdateFocus = remember { FocusRequester() }
 
     Column(
         modifier = Modifier
@@ -382,7 +396,7 @@ private fun SettingsGroupsPage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                 ) {
-                    PLATFORM_CHIPS.forEach { chip ->
+                    platformOptions.forEach { chip ->
                         SettingsChip(
                             label = chip.second,
                             selected = chip.first == platformId,
@@ -426,6 +440,7 @@ private fun SettingsGroupsPage(
                 SettingActionRow(
                     title = "缓存上限",
                     valueLabel = cacheLimitLabel,
+                    focusRequester = cacheLimitRowFocus,
                     onClick = { cacheLimitPickerOpen = true },
                 )
                 SettingDivider()
@@ -455,6 +470,7 @@ private fun SettingsGroupsPage(
                 SettingActionRow(
                     title = "检查更新",
                     actionLabel = if (updateState.checking) "检查中…" else "检查",
+                    focusRequester = checkUpdateFocus,
                     enabled = !updateState.checking,
                     onClick = onCheckUpdate,
                 )
@@ -484,13 +500,18 @@ private fun SettingsGroupsPage(
             onInstallUpdate = onInstallUpdate,
             onRetry = onCheckUpdate,
             onDismiss = onDismissUpdate,
+            restoreFocus = checkUpdateFocus,
         )
     }
 
     if (cacheLimitPickerOpen) {
         val pickerFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { pickerFocus.requestFocus() } }
-        GlassOverlay(visible = true, onDismiss = { cacheLimitPickerOpen = false }) {
+        GlassOverlay(
+            visible = true,
+            onDismiss = { cacheLimitPickerOpen = false },
+            restoreFocus = cacheLimitRowFocus,
+        ) {
             Surface(
                 modifier = Modifier.padding(GlassTokens.SafeMargin).widthIn(max = 360.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusCard),
@@ -754,9 +775,9 @@ private fun SettingsChip(
                 .semantics { contentDescription = desc },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (selected && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
+                containerColor = if (selected && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL2,
                 contentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
-                focusedContainerColor = if (selected && enabled) GlassTokens.PrimaryEnd else GlassTokens.SurfaceL1,
+                focusedContainerColor = if (selected && enabled) GlassTokens.PrimaryEnd else GlassTokens.SurfaceL3,
                 focusedContentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
                 disabledContainerColor = GlassTokens.SurfaceL1,
                 disabledContentColor = GlassTokens.InkMuted,
@@ -787,7 +808,7 @@ private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
                 color = when {
                     !enabled -> GlassTokens.SurfaceL1
                     focused -> GlassTokens.PrimaryEnd
-                    else -> GlassTokens.SurfaceL3
+                    else -> GlassTokens.SurfaceL2
                 },
                 shape = shape,
             )
@@ -909,6 +930,7 @@ private fun SourceManagerPage(
     onRemove: (SourceInfo) -> Unit,
     onImportClick: () -> Unit,
     onPhoneImport: () -> Unit,
+    phoneImportFocus: FocusRequester,
     onBack: () -> Unit,
 ) {
     Column(
@@ -941,7 +963,11 @@ private fun SourceManagerPage(
                 kind = GlassButtonKind.Primary,
                 onClick = onImportClick,
             )
-            GlassButton(label = "手机导入", onClick = onPhoneImport)
+            GlassButton(
+                label = "手机导入",
+                onClick = onPhoneImport,
+                focusRequester = phoneImportFocus,
+            )
             Spacer(modifier = Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
@@ -1113,17 +1139,19 @@ private fun PhoneImportOverlay(
     info: ImportServerInfo?,
     errorText: String?,
     onDismiss: () -> Unit,
+    restoreFocus: FocusRequester? = null,
 ) {
     val overlayFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     LaunchedEffect(overlayFocus) { runCatching { overlayFocus.requestFocus() } }
-    GlassOverlay(visible = true, onDismiss = onDismiss) {
+    GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Surface(
             modifier = Modifier
                 .padding(GlassTokens.SafeMargin).widthIn(max = 760.dp)
                 .focusRequester(overlayFocus)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        runCatching { restoreFocus?.requestFocus() }
                         onDismiss()
                         true
                     } else {

@@ -39,7 +39,6 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassButton
-import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassOverlay
@@ -55,6 +54,8 @@ import com.vinylla.tv.designsystem.focusIndicatorOuter
  *
  * 焦点：主按钮（下载/安装/重试）优先获得初始焦点；发布说明区可聚焦，
  * ↑↓ 先把长文滚完，滚到底才把焦点交出去。
+ *
+ * @param restoreFocus 关闭后焦点归还的目标（「检查更新」行）。
  */
 @Composable
 fun UpdateDialog(
@@ -65,13 +66,14 @@ fun UpdateDialog(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    restoreFocus: FocusRequester? = null,
 ) {
     val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(state.readyToInstall, state.availableVersion, state.error) {
         runCatching { primaryFocus.requestFocus() }
     }
 
-    GlassOverlay(visible = true, onDismiss = onDismiss) {
+    GlassOverlay(visible = true, onDismiss = onDismiss, restoreFocus = restoreFocus) {
         Surface(
             modifier = modifier.padding(GlassTokens.SafeMargin).widthIn(max = 640.dp),
             shape = RoundedCornerShape(GlassTokens.RadiusCard),
