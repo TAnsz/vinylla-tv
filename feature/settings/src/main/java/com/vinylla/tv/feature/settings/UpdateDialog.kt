@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +39,9 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassButton
+import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
+import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.focusIndicatorOuter
 /**
@@ -70,25 +73,25 @@ fun UpdateDialog(
 
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
-            modifier = modifier.width(640.dp),
-            shape = RoundedCornerShape(SettingsTokens.RadiusCard),
+            modifier = modifier.padding(GlassTokens.SafeMargin).widthIn(max = 640.dp),
+            shape = RoundedCornerShape(GlassTokens.RadiusCard),
             colors = SurfaceDefaults.colors(
-                containerColor = SettingsTokens.Container,
-                contentColor = SettingsTokens.Ink,
+                containerColor = GlassTokens.SurfaceL2,
+                contentColor = GlassTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SettingsTokens.SpaceLg),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
+                modifier = Modifier.padding(GlassTokens.SpaceL),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
-                Text(text = "软件更新", color = SettingsTokens.Ink, style = SettingsTokens.TypeSection, maxLines = 1)
+                Text(text = "软件更新", color = GlassTokens.Ink, style = GlassTokens.TypeSection, maxLines = 1)
 
                 when {
                     state.checking -> {
                         Text(
                             text = "正在检查更新…",
-                            color = SettingsTokens.InkMuted,
-                            style = SettingsTokens.TypeMeta,
+                            color = GlassTokens.InkMuted,
+                            style = GlassTokens.TypeCaption,
                         )
                         DialogButtonRow {
                             GlassButton(label = "关闭", onClick = onDismiss)
@@ -105,7 +108,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onRetry,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
+                            Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                             GlassButton(label = "关闭", onClick = onDismiss)
                         }
                     }
@@ -113,8 +116,8 @@ fun UpdateDialog(
                     state.downloading -> {
                         Text(
                             text = "正在下载新版本… ${state.progressPercent}%",
-                            color = SettingsTokens.Ink,
-                            style = SettingsTokens.TypeMeta,
+                            color = GlassTokens.Ink,
+                            style = GlassTokens.TypeCaption,
                         )
                         DownloadProgress(percent = state.progressPercent)
                         DialogButtonRow {
@@ -125,14 +128,14 @@ fun UpdateDialog(
                     state.readyToInstall -> {
                         Text(
                             text = "下载完成，可以安装",
-                            color = SettingsTokens.Ink,
-                            style = SettingsTokens.TypeRowTitle,
+                            color = GlassTokens.Ink,
+                            style = GlassTokens.TypeRow,
                         )
                         // 安装引导：不承诺静默，遥控器用户自己确认。
                         Text(
                             text = "系统会弹出安装确认，用遥控器选择「安装」。",
-                            color = SettingsTokens.InkMuted,
-                            style = SettingsTokens.TypeMeta,
+                            color = GlassTokens.InkMuted,
+                            style = GlassTokens.TypeCaption,
                         )
                         DialogButtonRow {
                             GlassButton(
@@ -141,7 +144,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onInstallUpdate,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
+                            Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                             GlassButton(label = "取消", onClick = onDismiss)
                         }
                     }
@@ -150,8 +153,8 @@ fun UpdateDialog(
                         Text(
                             text = "发现新版本 ${state.availableVersion}" +
                                 (state.sizeText?.let { " · $it" } ?: ""),
-                            color = SettingsTokens.Ink,
-                            style = SettingsTokens.TypeRowTitle,
+                            color = GlassTokens.Ink,
+                            style = GlassTokens.TypeRow,
                         )
                         NotesPanel(text = state.notes.orEmpty())
                         DialogButtonRow {
@@ -161,7 +164,7 @@ fun UpdateDialog(
                                 focusRequester = primaryFocus,
                                 onClick = onStartDownload,
                             )
-                            Spacer(modifier = Modifier.width(SettingsTokens.SpaceMd))
+                            Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                             GlassButton(label = "关闭", onClick = onDismiss)
                         }
                     }
@@ -195,21 +198,21 @@ private fun NotesPanel(text: String) {
     val paragraphs = remember(text) { notesParagraphs(text) }
     val scroll = rememberScrollState()
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val lineStep = 60f
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SettingsTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SettingsTokens.FocusRingOffset),
+            .padding(GlassTokens.SpaceXs)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 260.dp)
                 .clip(shape)
-                .background(SettingsTokens.ContainerLow)
+                .background(GlassTokens.SurfaceL1)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .onPreviewKeyEvent { event ->
@@ -241,14 +244,14 @@ private fun NotesPanel(text: String) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(scroll)
-                    .padding(SettingsTokens.SpaceMd),
-                verticalArrangement = Arrangement.spacedBy(SettingsTokens.SpaceMd),
+                    .padding(GlassTokens.SpaceM),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 paragraphs.forEach { paragraph ->
                     Text(
                         text = paragraph,
-                        color = SettingsTokens.InkMuted,
-                        style = SettingsTokens.TypeMeta,
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
                     )
                 }
             }
@@ -260,13 +263,13 @@ private fun NotesPanel(text: String) {
 @Composable
 private fun DownloadProgress(percent: Int) {
     val fraction = (percent.coerceIn(0, 100)) / 100f
-    val shape = RoundedCornerShape(SettingsTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(6.dp)
             .clip(shape)
-            .background(SettingsTokens.ContainerLow),
+            .background(GlassTokens.SurfaceL1),
     ) {
         Box(
             modifier = Modifier
@@ -275,10 +278,9 @@ private fun DownloadProgress(percent: Int) {
                 .clip(shape)
                 .background(
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(SettingsTokens.Primary, SettingsTokens.Secondary),
+                        listOf(GlassTokens.PrimaryStart, GlassTokens.SecondaryStart),
                     ),
                 ),
         )
     }
 }
-

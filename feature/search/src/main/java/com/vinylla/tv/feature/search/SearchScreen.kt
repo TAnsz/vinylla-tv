@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -66,6 +67,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassCover
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.M3IconButton
@@ -132,7 +134,7 @@ fun SearchScreen(
     DeviceScaleBox(
         modifier = modifier
             .fillMaxSize()
-            .background(SearchTokens.Canvas),
+            .background(GlassTokens.Canvas),
     ) {
         // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时页面自建。
         val fieldFocus = remember(entryFocus) { entryFocus ?: FocusRequester() }
@@ -171,14 +173,16 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = SearchTokens.Margin)
-                .padding(top = SearchTokens.Margin),
+                .padding(horizontal = GlassTokens.SafeMargin)
+                .padding(top = GlassTokens.SafeMargin)
+                // 四边安全边：左/右/上 24dp；底部给常驻播放条留 16dp（SpaceL），页面不贴底。
+                .padding(bottom = GlassTokens.SpaceL),
         ) {
             // ---- 顶部：搜索药丸（约占 60%）+ 扫码 chip + 平台 chip + 清空 ----
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     TvSearchField(
@@ -215,12 +219,12 @@ fun SearchScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(SearchTokens.SpaceLg))
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
 
             // ---- 中部：左键盘 55% / 右结果面板 45% ----
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 TvKeyboardGrid(
                     state = keyboardState,
@@ -290,24 +294,24 @@ private fun ResultsPanel(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(SearchTokens.RadiusCard),
+        shape = RoundedCornerShape(GlassTokens.RadiusCard),
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = SearchTokens.Container,
-            contentColor = SearchTokens.Ink,
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
         ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(SearchTokens.SpaceLg),
+                .padding(GlassTokens.SpaceL),
         ) {
             Text(
                 text = "歌曲",
-                color = SearchTokens.Ink,
-                style = SearchTokens.TypeSection,
+                color = GlassTokens.Ink,
+                style = GlassTokens.TypeSection,
                 maxLines = 1,
             )
-            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     isLoading -> PanelPlaceholder("搜索中…")
@@ -324,11 +328,11 @@ private fun ResultsPanel(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+            Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
             Text(
                 text = "按确定播放 · 按返回关闭键盘",
-                color = SearchTokens.InkMuted,
-                style = SearchTokens.TypeMeta,
+                color = GlassTokens.InkMuted,
+                style = GlassTokens.TypeCaption,
                 maxLines = 1,
             )
         }
@@ -338,8 +342,8 @@ private fun ResultsPanel(
 /** 面板内的空态 / 加载 / 失败文案：居中一行，14sp 起。 */
 @Composable
 private fun PanelPlaceholder(text: String) {
-    Box(modifier = Modifier.fillMaxSize().padding(SearchTokens.SpaceLg), contentAlignment = Alignment.Center) {
-        Text(text = text, color = SearchTokens.InkMuted, style = SearchTokens.TypeMeta)
+    Box(modifier = Modifier.fillMaxSize().padding(GlassTokens.SpaceL), contentAlignment = Alignment.Center) {
+        Text(text = text, color = GlassTokens.InkMuted, style = GlassTokens.TypeCaption)
     }
 }
 
@@ -360,7 +364,7 @@ private fun TrackResultRow(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val bringIntoView = remember { BringIntoViewRequester() }
     val subtitle = searchResultSubtitle(track.singer, track.albumName)
 
@@ -371,14 +375,14 @@ private fun TrackResultRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
+            .padding(GlassTokens.SpaceXs)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = SearchTokens.RowMinHeight)
+                .heightIn(min = SearchRowMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(
                     if (focusProps != null) {
@@ -409,57 +413,57 @@ private fun TrackResultRow(
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.ContainerHigh,
-                focusedContentColor = SearchTokens.Ink,
+                contentColor = GlassTokens.Ink,
+                focusedContainerColor = GlassTokens.SurfaceL3,
+                focusedContentColor = GlassTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = SearchTokens.RowMinHeight)
+                    .heightIn(min = SearchRowMinHeight)
                     .padding(
-                        horizontal = SearchTokens.Gutter,
-                        vertical = SearchTokens.RowVerticalPadding,
+                        horizontal = GlassTokens.SpaceM,
+                        vertical = GlassTokens.SpaceM,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
                 GlassCover(
                     url = track.img.takeIf { it.isNotBlank() },
-                    modifier = Modifier.size(SearchTokens.ThumbSize),
-                    shape = RoundedCornerShape(SearchTokens.RadiusControl),
-                    accent = SearchTokens.Primary to SearchTokens.Secondary,
+                    modifier = Modifier.size(SearchThumbSize),
+                    shape = RoundedCornerShape(GlassTokens.RadiusChip),
+                    accent = GlassTokens.PrimaryStart to GlassTokens.SecondaryStart,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.name,
-                        color = if (focused) SearchTokens.Primary else SearchTokens.Ink,
-                        style = SearchTokens.TypeRowTitle,
+                        color = if (focused) GlassTokens.PrimaryStart else GlassTokens.Ink,
+                        style = GlassTokens.TypeRow,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(SearchTokens.TitleMetaGap))
+                    Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
                     Text(
                         text = subtitle,
-                        color = SearchTokens.InkMuted,
-                        style = SearchTokens.TypeMeta,
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(
                     text = track.interval.orEmpty(),
-                    color = SearchTokens.InkMuted,
-                    style = SearchTokens.TypeMeta,
+                    color = GlassTokens.InkMuted,
+                    style = GlassTokens.TypeCaption,
                     maxLines = 1,
                 )
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = if (focused) SearchTokens.Primary else SearchTokens.InkMuted,
-                    modifier = Modifier.size(20.dp),
+                    tint = if (focused) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
+                    modifier = Modifier.size(GlassTokens.IconMd),
                 )
             }
         }
@@ -491,8 +495,8 @@ private fun TrackResultList(
                 }
             }
             .focusRestorer(),
-        verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
-        contentPadding = PaddingValues(vertical = SearchTokens.FocusSlot),
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+        contentPadding = PaddingValues(vertical = GlassTokens.SpaceXs),
     ) {
         items(results.size) { index ->
             TrackResultRow(
@@ -533,8 +537,8 @@ private fun TrackResultList(
 }
 
 /**
- * 带图标的 tonal chip：底 [SearchTokens.Container]、胶囊形、图标 20dp + 文字 14sp，
- * 高度 40dp；焦点态底转 [SearchTokens.ContainerHigh] + 2dp 主色环。
+ * 带图标的 tonal chip：底 [GlassTokens.SurfaceL2]、胶囊形、图标 20dp + 文字 14sp，
+ * 高度 40dp；焦点态底转 [GlassTokens.SurfaceL3] + 2dp 主色环。
  */
 @Composable
 private fun TonalIconChip(
@@ -549,8 +553,8 @@ private fun TonalIconChip(
 
     Box(
         modifier = Modifier
-            .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
+            .padding(GlassTokens.SpaceXs)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         Surface(
             onClick = onClick,
@@ -560,20 +564,20 @@ private fun TonalIconChip(
                 .semantics { contentDescription = desc },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SearchTokens.Container,
-                contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.ContainerHigh,
-                focusedContentColor = SearchTokens.Ink,
+                containerColor = GlassTokens.SurfaceL2,
+                contentColor = GlassTokens.Ink,
+                focusedContainerColor = GlassTokens.SurfaceL3,
+                focusedContentColor = GlassTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = SearchTokens.SpaceLg),
+                modifier = Modifier.padding(horizontal = GlassTokens.SpaceL),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs),
+                horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
             ) {
-                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(text = label, color = SearchTokens.Ink, style = SearchTokens.TypeKey, maxLines = 1)
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(GlassTokens.IconMd))
+                Text(text = label, color = GlassTokens.Ink, style = GlassTokens.TypeRow, maxLines = 1)
             }
         }
     }
@@ -587,20 +591,20 @@ private fun PlatformPickerPanel(
     firstChipFocus: FocusRequester,
     onPick: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     Surface(
-        modifier = Modifier.width(360.dp),
+        modifier = Modifier.padding(GlassTokens.SafeMargin).widthIn(max = 360.dp),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
-            containerColor = SearchTokens.Container,
-            contentColor = SearchTokens.Ink,
+            containerColor = GlassTokens.SurfaceL2,
+            contentColor = GlassTokens.Ink,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(SearchTokens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+            modifier = Modifier.padding(GlassTokens.SpaceL),
+            verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
-            Text(text = "选择音乐平台", color = SearchTokens.Ink, style = SearchTokens.TypeSection)
+            Text(text = "选择音乐平台", color = GlassTokens.Ink, style = GlassTokens.TypeSection)
             platforms.forEachIndexed { index, option ->
                 VinyllaFilterChip(
                     label = option.label,
@@ -639,11 +643,11 @@ private fun PhoneInputOverlay(
     onDismiss: () -> Unit,
 ) {
     val overlayFocus = remember { FocusRequester() }
-    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     GlassOverlay(visible = true, onDismiss = onDismiss) {
         Surface(
             modifier = Modifier
-                .width(760.dp)
+                .padding(GlassTokens.SafeMargin).widthIn(max = 760.dp)
                 .focusRequester(overlayFocus)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
@@ -658,17 +662,17 @@ private fun PhoneInputOverlay(
                 .semantics { contentDescription = "手机输入弹层，按返回键关闭" },
             shape = shape,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
-                containerColor = SearchTokens.Container,
-                contentColor = SearchTokens.Ink,
+                containerColor = GlassTokens.SurfaceL2,
+                contentColor = GlassTokens.Ink,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(SearchTokens.SpaceLg),
-                verticalArrangement = Arrangement.spacedBy(SearchTokens.Gutter),
+                modifier = Modifier.padding(GlassTokens.SpaceL),
+                verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
-                Text(text = "手机扫码输入", style = SearchTokens.TypeSection, color = SearchTokens.Ink)
+                Text(text = "手机扫码输入", style = GlassTokens.TypeSection, color = GlassTokens.Ink)
                 if (info != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(SearchTokens.SpaceLg)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL)) {
                         Image(
                             bitmap = remember(info.url) {
                                 qrBitmap(info.url.trimEnd('/') + "/input")
@@ -676,35 +680,35 @@ private fun PhoneInputOverlay(
                             contentDescription = "手机扫码打开输入页",
                             modifier = Modifier.heightIn(max = 240.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(SearchTokens.SpaceXs)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs)) {
                             Text(
                                 text = "手机连同一 Wi-Fi，扫码打开输入页：",
-                                style = SearchTokens.TypeMeta,
-                                color = SearchTokens.Ink,
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.Ink,
                                 maxLines = 2,
                             )
                             Text(
                                 text = info.url.trimEnd('/') + "/input",
-                                style = SearchTokens.TypeMeta,
-                                color = SearchTokens.InkMuted,
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.InkMuted,
                                 maxLines = 2,
                             )
                             Text(
                                 text = "在手机网页里输入搜索词，点「发送到电视」，词会填进电视搜索框；" +
                                     "再按遥控器确认键开始搜索。",
-                                style = SearchTokens.TypeMeta,
-                                color = SearchTokens.InkMuted,
+                                style = GlassTokens.TypeCaption,
+                                color = GlassTokens.InkMuted,
                             )
                         }
                     }
                 } else if (errorText != null) {
                     Text(
                         text = errorText + "（设置页的导入服务可能已占用端口，可先去设置页关闭再试）",
-                        style = SearchTokens.TypeMeta,
-                        color = SearchTokens.Ink,
+                        style = GlassTokens.TypeCaption,
+                        color = GlassTokens.Ink,
                     )
                 } else {
-                    Text(text = "正在启动服务…", style = SearchTokens.TypeMeta, color = SearchTokens.Ink)
+                    Text(text = "正在启动服务…", style = GlassTokens.TypeCaption, color = GlassTokens.Ink)
                 }
             }
         }
