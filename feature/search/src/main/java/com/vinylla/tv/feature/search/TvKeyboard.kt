@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -56,6 +57,7 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.focusIndicatorOuter
 
 /**
@@ -119,7 +121,7 @@ internal fun rememberTvKeyboardState(
 }
 
 /**
- * 搜索框（solid 药丸）：高度 48dp，底 [SearchTokens.Container]，放大镜图标 24dp，
+ * 搜索框（solid 药丸）：高度 48dp，底 [GlassTokens.SurfaceL2]，放大镜图标 24dp，
  * 占位文案「搜索歌曲、歌手、专辑」18sp；焦点态 2dp 主色环外偏 2dp。
  *
  * 只读（readOnly）：电视上没有输入法，文本只能由下方键盘写入。
@@ -134,13 +136,13 @@ internal fun TvSearchField(
     onUp: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.SearchFieldHeight / 2)
+    val shape = RoundedCornerShape(SearchFieldHeight / 2)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset),
+            .padding(GlassTokens.SpaceXs)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
     ) {
         BasicTextField(
             value = state.value,
@@ -148,7 +150,7 @@ internal fun TvSearchField(
             readOnly = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SearchTokens.SearchFieldHeight)
+                .height(SearchFieldHeight)
                 .focusRequester(focusRequester)
                 .onFocusChanged { focused = it.isFocused }
                 // 只读输入框会把方向键当光标移动吃掉，↓ / ↑ 在这里拦下来交给调用方。
@@ -171,8 +173,8 @@ internal fun TvSearchField(
                         }
                     }
                 },
-            textStyle = SearchTokens.TypeRowTitle.copy(color = SearchTokens.Ink),
-            cursorBrush = SolidColor(SearchTokens.Primary),
+            textStyle = GlassTokens.TypeRow.copy(color = GlassTokens.Ink),
+            cursorBrush = SolidColor(GlassTokens.PrimaryStart),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Ascii,
                 imeAction = ImeAction.None,
@@ -183,26 +185,26 @@ internal fun TvSearchField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(SearchTokens.SearchFieldHeight)
+                        .height(SearchFieldHeight)
                         .clip(shape)
-                        .background(if (focused) SearchTokens.ContainerHigh else SearchTokens.Container)
-                        .padding(horizontal = SearchTokens.SpaceLg),
+                        .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)
+                        .padding(horizontal = GlassTokens.SpaceL),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 图标本体 24dp、垂直居中（图标偏上/偏左的老问题在这里定死）。
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = if (focused) SearchTokens.Primary else SearchTokens.InkMuted,
-                        modifier = Modifier.size(24.dp),
+                        tint = if (focused) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
+                        modifier = Modifier.size(GlassTokens.IconLg),
                     )
-                    Spacer(modifier = Modifier.width(SearchTokens.Gutter))
+                    Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (state.value.text.isEmpty()) {
                             Text(
                                 text = "搜索歌曲、歌手、专辑",
-                                color = SearchTokens.InkMuted,
-                                style = SearchTokens.TypeRowTitle,
+                                color = GlassTokens.InkMuted,
+                                style = GlassTokens.TypeRow,
                                 maxLines = 1,
                             )
                         }
@@ -241,11 +243,11 @@ internal fun TvKeyboardGrid(
             .fillMaxWidth()
             // 4 行固定，恰好放得下；禁掉滚动避免方向键误触。
             .height(
-                (SearchTokens.KeyHeight + SearchTokens.FocusSlot * 2 + SearchTokens.KeyGap) * KEY_ROWS -
-                    SearchTokens.KeyGap,
+                (SearchKeyHeight + GlassTokens.SpaceXs * 2 + GlassTokens.SpaceXs) * KEY_ROWS -
+                    GlassTokens.SpaceXs,
             ),
-        horizontalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
-        verticalArrangement = Arrangement.spacedBy(SearchTokens.KeyGap),
+        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceXs),
         userScrollEnabled = false,
     ) {
         items(flat.size) { index ->
@@ -302,7 +304,7 @@ fun TvKeyboard(
             },
             onUp = onFieldUp,
         )
-        Spacer(modifier = Modifier.height(SearchTokens.Gutter))
+        Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
         TvKeyboardGrid(
             state = state,
             fieldFocus = inputFocus,
@@ -311,11 +313,11 @@ fun TvKeyboard(
             onSubmit = onSubmit,
             modifier = Modifier,
         )
-        Spacer(modifier = Modifier.height(SearchTokens.SpaceXs))
+        Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
         Text(
             text = "支持英文 / 数字；中文请用手机扫码在网页端输入",
-            color = SearchTokens.InkMuted,
-            style = SearchTokens.TypeMeta,
+            color = GlassTokens.InkMuted,
+            style = GlassTokens.TypeCaption,
             maxLines = 2,
         )
     }
@@ -382,8 +384,8 @@ internal fun FocusProperties.applyKeyboardBoundary(
 }
 
 /**
- * 单个键：底 [SearchTokens.Container]、圆角 12dp、键面文字 16sp / 图标 20dp 居中；
- * 焦点态底色转 [SearchTokens.ContainerHigh] + 2dp 主色环（外偏 2dp），不填满主色。
+ * 单个键：底 [GlassTokens.SurfaceL2]、圆角 12dp、键面文字 16sp / 图标 20dp 居中；
+ * 焦点态底色转 [GlassTokens.SurfaceL3] + 2dp 主色环（外偏 2dp），不填满主色。
  */
 @Composable
 private fun KeyCell(
@@ -396,46 +398,46 @@ private fun KeyCell(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(SearchTokens.RadiusCard)
+    val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     val icon = key.icon
 
     // 外层留 4dp 槽位：焦点环外偏 2dp + 描边 2dp，不被网格或父容器裁掉。
     Box(
         modifier = Modifier
-            .height(SearchTokens.KeyHeight + SearchTokens.FocusSlot * 2)
-            .padding(SearchTokens.FocusSlot)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = SearchTokens.FocusRingOffset)
+            .height(SearchKeyHeight + GlassTokens.SpaceXs * 2)
+            .padding(GlassTokens.SpaceXs)
+            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset)
             .focusProperties { applyKeyboardBoundary(row, column, fieldFocus, resultsFocus) },
     ) {
         Surface(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SearchTokens.KeyHeight)
+                .height(SearchKeyHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = key.contentDescription },
             shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = SearchTokens.Container,
-                contentColor = SearchTokens.Ink,
-                focusedContainerColor = SearchTokens.ContainerHigh,
-                focusedContentColor = SearchTokens.Ink,
+                containerColor = GlassTokens.SurfaceL2,
+                contentColor = GlassTokens.Ink,
+                focusedContainerColor = GlassTokens.SurfaceL3,
+                focusedContentColor = GlassTokens.Ink,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(SearchTokens.KeyHeight),
+                modifier = Modifier.fillMaxWidth().height(SearchKeyHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 if (icon == null) {
-                    Text(text = (key as TvKey.Char).text, style = SearchTokens.TypeKey, maxLines = 1)
+                    Text(text = (key as TvKey.Char).text, style = GlassTokens.TypeRow, maxLines = 1)
                 } else {
                     // 图标本体 20dp，在 48dp 键内水平垂直都居中。
                     Icon(
                         imageVector = icon,
                         contentDescription = key.contentDescription,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(GlassTokens.IconMd),
                     )
                 }
             }
