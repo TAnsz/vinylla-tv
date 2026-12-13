@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,9 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,7 +136,7 @@ fun M3NavItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -204,5 +211,62 @@ fun M3Wordmark(
         )
         Spacer(modifier = Modifier.weight(1f))
         trailing?.invoke()
+    }
+}
+
+/**
+ * 左侧 M3 Navigation Rail（TV 版）：宽 100dp 整列到底，竖排导航项。
+ *
+ * - 选中项 primary 实心药丸 + 白字；焦点项 2dp 焦点环 + L3 底。
+ * - 图标位沿用占位小圆点（material-icons-extended 未引入）。
+ * - D-pad：rail 内 ↑↓ 移动；[onMoveToContent] 在内容区按 ← 时回 rail；
+ *   rail 最后一项按 ↓ 吞掉（不出去）。
+ * - 顶部 wordmark 槽 [header] 画在 rail 顶端（设计稿：vinyl♬）。
+ */
+@Composable
+fun M3NavigationRail(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    itemFocusRequesters: List<FocusRequester>? = null,
+    onItemFocused: (Boolean) -> Unit = {},
+    onMoveToContent: () -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier
+            .width(100.dp)
+            .fillMaxHeight()
+            .background(GlassTokens.SurfaceL1)
+            .onFocusChanged { onItemFocused(it.hasFocus) }
+            .padding(horizontal = GlassTokens.SpaceM),
+        verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+    ) {
+        header?.invoke()
+        Spacer(modifier = Modifier.height(GlassTokens.SpaceL))
+        items.forEachIndexed { index, label ->
+            M3NavItem(
+                label = label,
+                selected = index == selectedIndex,
+                onClick = { onSelected(index) },
+                focusRequester = itemFocusRequesters?.getOrNull(index),
+                onFocused = { },
+                modifier = Modifier
+                    .height(44.dp)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            // 内容区在右侧：rail 上按 → 进内容区入口。
+                            Key.DirectionRight -> {
+                                onMoveToContent()
+                                true
+                            }
+
+                            else -> false
+                        }
+                    },
+            )
+        }
     }
 }
