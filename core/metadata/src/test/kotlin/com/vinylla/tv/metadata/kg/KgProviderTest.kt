@@ -120,16 +120,19 @@ class KgProviderTest {
         val body = """
             {"errcode":0,"data":{"info":[
               {"rankid":8888,"rankname":"TOP500","isvol":1,"album_img_9":"http://img/{size}/x.png"},
+              {"rankid":8889,"rankname":"无 isvol 字段的榜","album_img_9":"http://img/{size}/y.png"},
               {"rankid":1,"rankname":"隐藏榜","isvol":0}
             ]}}
         """.trimIndent()
 
         val list = provider { _, _ -> body }.toplists().data
         assertNotNull(list)
-        assertEquals(1, list.size)
+        // isvol=1 与「字段缺失」都收（真实接口 57 条里 56 条 isvol=1），只有明确 0 的跳过。
+        assertEquals(2, list.size)
         assertEquals("kg__8888", list[0].id)
         assertEquals("TOP500", list[0].name)
         assertEquals("http://img/240/x.png", list[0].cover)
+        assertEquals("kg__8889", list[1].id)
     }
 
     @Test
