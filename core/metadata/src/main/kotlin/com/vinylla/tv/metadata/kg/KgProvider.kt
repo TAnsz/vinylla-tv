@@ -565,12 +565,20 @@ class KgProvider(
         private const val GATEWAY_BATCH = 100
         private const val KRC_HEADER = 4
 
+        /*
+         * 协议不是随手写的：2026-12-13 本机对每个域名同时试 https/http 后定版。
+         * - songsearch / pubsongscdn / gateway / lyrics：https 证书正常，用 https；
+         * - www2.kugou.kugou.com / media.store.kugou.com / mobilecdnbj.kugou.com：
+         *   https 返回 ERR_TLS_CERT_ALTNAME_INVALID（证书域名不匹配），只有 http 200，
+         *   所以这三处必须保留 http；Android 侧靠 manifest 全局 cleartextTrafficPermitted=true。
+         * 榜单目录/曲目走 http 实测 200 且带 rankid/audio_id，不再吃静态表。
+         */
         private const val SEARCH_URL = "https://songsearch.kugou.com/song_search_v2"
         private const val RECOMMEND_URL = "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial"
-        private const val COLLECTION_URL = "http://pubsongscdn.tx.kugou.com/v2/get_other_list_file"
-        private const val GATEWAY_URL = "http://gateway.kugou.com/v3/album_audio/audio"
-        private const val LYRIC_SEARCH_URL = "http://lyrics.kugou.com/search"
-        private const val LYRIC_DOWNLOAD_URL = "http://lyrics.kugou.com/download"
+        private const val COLLECTION_URL = "https://pubsongscdn.tx.kugou.com/v2/get_other_list_file"
+        private const val GATEWAY_URL = "https://gateway.kugou.com/v3/album_audio/audio"
+        private const val LYRIC_SEARCH_URL = "https://lyrics.kugou.com/search"
+        private const val LYRIC_DOWNLOAD_URL = "https://lyrics.kugou.com/download"
         private const val PIC_URL = "http://media.store.kugou.com/v1/get_res_privilege"
         private const val RANK_LIST_URL =
             "http://mobilecdnbj.kugou.com/api/v5/rank/list" +
