@@ -15,8 +15,8 @@ android {
         minSdk = 23
         targetSdk = 34
         // 每次发版 versionCode 必须 +1，tag 用 v<versionName>（PackageInstaller 的 NotNewer 校验依赖它）
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 8
+        versionName = "0.8.0"
 
         // One universal APK carrying both ABIs: the dev phone is arm64-v8a,
         // the Mi TV is armeabi-v7a only. No splits on purpose.
