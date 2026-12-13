@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -148,7 +147,10 @@ fun PlaylistDetailScreen(
         }
     }
 
-    LaunchedEffect(Unit) { runCatching { playAllFocus.requestFocus() } }
+    // P0 真因（12-13 真机复现）：这里原先无条件 `playAllFocus.requestFocus()`，
+    // 切到「歌单」页时页面组合即把 rail 焦点抢进内容区，导致 rail 连按 ↓ 走不完。
+    // 进内容的唯一入口是容器的显式 → / 确定（pendingEnterContent → contentFocus），
+    // 页面侧不再自行请求焦点。
 }
 
 @Composable
