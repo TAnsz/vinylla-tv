@@ -166,6 +166,8 @@ fun GlassTrackRow(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
+    /** 追加到时长右侧的槽位（如收藏心形），不参与焦点链。 */
+    trailing: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? = null,
 ) {
     val leadingSlot: (@Composable BoxScope.() -> Unit)? = when {
         playing -> {
@@ -204,6 +206,10 @@ fun GlassTrackRow(
                 color = if (playing) GlassTokens.PrimaryStart else GlassTokens.InkMuted,
                 style = GlassTokens.TypeNumeric,
             )
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(GlassTokens.SpaceM))
+                Box(content = trailing)
+            }
         },
         focusRequester = focusRequester,
         onFocused = onFocused,
