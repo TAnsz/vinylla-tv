@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.settings
 
 import com.vinylla.tv.designsystem.GlassTokens
+import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,6 +30,30 @@ class SettingsContractTest {
         assertEquals(24f, SettingsChipMinHeight.value)     // min-h 48px ÷ 2
         assertEquals(560f, SettingsContentMaxWidth.value)  // max-w 1120px ÷ 2
         assertEquals(1f, PageFocusRingOffset.value)        // ring-offset-2 ÷ 2
+    }
+
+    @Test
+    fun `确认弹层常量按稿`() {
+        assertEquals(480f, ConfirmDialogWidth.value)       // 弹层宽 480dp
+        assertEquals(24f, ConfirmDialogPadding.value)      // 内边距 24dp
+        assertEquals(12f, ConfirmTitleGap.value)           // 标题→正文 12dp
+        assertEquals(24f, ConfirmActionGap.value)          // 正文→按钮行 24dp
+        assertEquals(48f, ConfirmButtonHeight.value)       // 按钮高 48dp（TV 可点下限）
+        assertEquals(16f, ConfirmButtonHPadding.value)     // 按钮左右内边距 16dp
+        assertEquals(10f, ConfirmButtonGap.value)          // 按钮间距 10dp
+        assertEquals(0.32f, ConfirmOverlayAlpha)           // rgba(18,28,45,0.32) 的 alpha
+        // 按钮高不低于可点下限，圆角走控件档。
+        assertTrue(ConfirmButtonHeight.value >= 48f, "按钮高 ${ConfirmButtonHeight.value} 低于 48dp")
+        assertEquals(4f, GlassTokens.RadiusChip.value)     // 按钮圆角 4dp
+        assertEquals(6f, GlassTokens.RadiusCard.value)     // 弹层圆角 6dp
+        assertEquals(1f, GlassTokens.StrokeWidth.value)    // 弹层描边 1dp
+        // 危险色必须是 designsystem 的 danger 档（#BA1A1A），不许页面自建 token。
+        assertEquals(Color(0xFFBA1A1A), GlassTokens.Danger)
+        // 正文用 Body 档 12sp、次色 InkMuted（#454655）；取消键底 #dfe8ff。
+        assertEquals(12f, GlassTokens.TypeBody.fontSize.value)
+        assertEquals(Color(0xFF454655), GlassTokens.InkMuted)
+        assertEquals(Color(0xFFDFE8FF), GlassTokens.SurfaceL3)
+        assertEquals(Color(0xFFFFFFFF), GlassTokens.SurfaceLowest)
     }
 
     @Test

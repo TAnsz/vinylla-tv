@@ -8,10 +8,14 @@ import androidx.compose.ui.unit.dp
  * 与可单测的焦点/键盘规则。
  */
 
-/** 键盘列数（与 [TvKeyboardGrid] 的 10 列网格一致）。 */
+/**
+ * 键盘栅格单位列数：10。每行按键宽度按「单位」分配
+ * （字符键 1、退格 3、空格 7、「搜索」3），行内不足 10 单位时左右居中——
+ * 对齐设计稿 `search.png` 的 QWERTY 三行 + 空格行。
+ */
 internal const val KEY_COLUMNS = 10
 
-/** 键盘行数（4 行）。 */
+/** 键盘行数（4 行：QWERTY / ASDF / ZXCV+退格 / 空格+搜索）。 */
 internal const val KEY_ROWS = 4
 
 /** 结果行最小高度（dp 整数）：稿中无该项，沿用 72dp，等 search 的 HTML 数值再定。 */
@@ -65,14 +69,23 @@ internal enum class FocusTarget {
 }
 
 /**
- * 键盘方向键边界：↑ 在首行回搜索框，↓ 在末行交给结果列表，首列 ← 与末列 → 吞掉。
- * 键盘是 10 列 × 4 行的固定网格，索引从 0 开始。
+ * 键盘方向键边界：↑ 在首行回搜索框，↓ 在末行交给结果列表，
+ * 行首 ← 与行末 → 吞掉（末格按本行实际键数算，行内居中后两端都到头）。
+ *
+ * @param column 本行内的键序号（0 起）
+ * @param columnCount 本行实际键数（QWERTY 10 / ASDF 9 / ZXCV+退格 8 / 空格+搜索 2）
  */
-internal fun keyboardFocusTarget(row: Int, column: Int, down: Boolean?, right: Boolean?): FocusTarget = when {
+internal fun keyboardFocusTarget(
+    row: Int,
+    column: Int,
+    columnCount: Int,
+    down: Boolean?,
+    right: Boolean?,
+): FocusTarget = when {
     down == true && row == KEY_ROWS - 1 -> FocusTarget.Results
     down == false && row == 0 -> FocusTarget.Input
     down != null -> FocusTarget.Move
-    right == true && column == KEY_COLUMNS - 1 -> FocusTarget.Stay
+    right == true && column >= columnCount - 1 -> FocusTarget.Stay
     right == false && column == 0 -> FocusTarget.Stay
     else -> FocusTarget.Move
 }
@@ -97,4 +110,40 @@ internal fun resultRowFocusTarget(
     left == true -> FocusTarget.Input
     left == false -> FocusTarget.Stay
     else -> FocusTarget.Move
+}
+
+
+/** 结果面板的五种显示态。 */
+internal enum class SearchPanelState {
+    /** 失败：错误卡（优先级最高，与加载互斥）。 */
+    Error,
+
+    /** 加载中且没有可显示结果：骨架。 */
+    Loading,
+
+    /** 有结果：结果列表（有结果时绝不显示骨架/空态/错误卡）。 */
+    Results,
+
+    /** 搜过了但没有结果：空态面板。 */
+    Empty,
+
+    /** 还没开始搜索：引导文案。 */
+    Idle,
+}
+
+/**
+ * 结果面板状态决策（纯函数，单测覆盖）：
+ * 错误优先 → 加载（仅在无结果时）→ 有结果 → 空态（搜过）→ 引导。
+ */
+internal fun searchPanelState(
+    isLoading: Boolean,
+    errorMessage: String?,
+    resultCount: Int,
+    query: String,
+): SearchPanelState = when {
+    errorMessage != null -> SearchPanelState.Error
+    isLoading && resultCount == 0 -> SearchPanelState.Loading
+    resultCount > 0 -> SearchPanelState.Results
+    query.isNotBlank() -> SearchPanelState.Empty
+    else -> SearchPanelState.Idle
 }
