@@ -315,17 +315,30 @@ class MgProvider(
 
     override suspend fun lyric(item: MusicMetadata): ProviderResult<LyricText> =
         withContext(Dispatchers.IO) {
-            val direct = item.lrcUrl?.takeIf { it.isNotBlank() }
-            val url = direct ?: resolveLrcUrl(item.copyrightId)
-            if (url == null) {
-                return@withContext ProviderResult(null, MetadataError.NoResult)
-            }
+            val directLrc = item.lrcUrl?.takeIf { it.isNotBlank() }
+            val resource = if (directLrc == null) resolveResource(item.copyrightId) else null
+            val lrcUrl = directLrc ?: resource?.lrcUrl
+            val mrcUrl = resource?.mrcUrl
             try {
-                val text = http.get(url, PAGE_HEADERS)
-                if (text.isBlank()) {
-                    ProviderResult(null, MetadataError.NoResult)
-                } else {
-                    ProviderResult(LyricText(text), null)
+                when {
+                    lrcUrl != null -> {
+                        val text = http.get(lrcUrl, PAGE_HEADERS)
+                        if (text.isBlank()) {
+                            ProviderResult(null, MetadataError.NoResult)
+                        } else {
+                            ProviderResult(LyricText(text), null)
+                        }
+                    }
+                    mrcUrl != null -> {
+                        val hex = http.get(mrcUrl, PAGE_HEADERS)
+                        val lrc = MgMrc.parseToLrc(MgMrc.decrypt(hex))
+                        if (lrc.isBlank()) {
+                            ProviderResult(null, MetadataError.NoResult)
+                        } else {
+                            ProviderResult(LyricText(lrc), null)
+                        }
+                    }
+                    else -> ProviderResult(null, MetadataError.NoResult)
                 }
             } catch (e: SocketTimeoutException) {
                 ProviderResult(null, MetadataError.Timeout)
@@ -336,7 +349,10 @@ class MgProvider(
             }
         }
 
-    private suspend fun resolveLrcUrl(copyrightId: String?): String? {
+    /** 咪咕资源详情里的歌词地址（LRC 优先，MRC 次选）。 */
+    private data class ResourceLyrics(val lrcUrl: String?, val mrcUrl: String?)
+
+    private suspend fun resolveResource(copyrightId: String?): ResourceLyrics? {
         if (copyrightId.isNullOrBlank()) return null
         return try {
             val body = http.post(
@@ -346,10 +362,20 @@ class MgProvider(
                 FORM,
             )
             val root = json.parseToJsonElement(body).jsonObject
-            if (root.stringOrNull("code") != SUCCESS_CODE) return null
-            val resource = root.objectOrNull("data")?.arrayOrNull("resource")?.firstOrNull()
-                as? JsonObject
-            resource?.stringOrNull("lrcUrl")?.takeIf { it.isNotBlank() }
+            if (root.stringOrNull("code") != SUCCESS_CODE) {
+                null
+            } else {
+                val resource = root.objectOrNull("data")?.arrayOrNull("resource")?.firstOrNull()
+                    as? JsonObject
+                if (resource == null) {
+                    null
+                } else {
+                    ResourceLyrics(
+                        lrcUrl = resource.stringOrNull("lrcUrl")?.takeIf { it.isNotBlank() },
+                        mrcUrl = resource.stringOrNull("mrcUrl")?.takeIf { it.isNotBlank() },
+                    )
+                }
+            }
         } catch (e: Exception) {
             null
         }
