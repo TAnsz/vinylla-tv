@@ -53,6 +53,19 @@
             </intent-filter>
         </service>
 
+        <!-- 媒体键权威归一：只有这一套 Media3 MediaSessionService（core/player），
+             无 MediaSessionCompat 第二实例。此 receiver 是 Media3 官方 legacy 分发入口——
+             小爱/部分遥控路径仍发 MEDIA_BUTTON 广播（API<31 或 media button receiver 缺失时
+             报「Couldn't find a unique registered media button receiver」），由它转发给
+             MediaSessionService 落到 PlayerController。 -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <!-- P2 调试入口：不装机可 adb shell am broadcast 验语音点歌路径 -->
         <receiver
             android:name=".VoiceSearchReceiver"

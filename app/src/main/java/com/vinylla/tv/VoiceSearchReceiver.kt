@@ -45,6 +45,9 @@ class VoiceSearchReceiver : BroadcastReceiver() {
         const val EXTRA_QUERY = "query"
         const val EXTRA_MEDIA_ID = "mediaId"
 
+        /** 联调调试日志 TAG：语音点歌链路（query/命中/起播/取址结果）。 */
+        const val WIRE = "VoiceWire"
+
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /**
@@ -52,16 +55,22 @@ class VoiceSearchReceiver : BroadcastReceiver() {
          * 后台协程执行，回调不阻塞系统；失败写日志不崩。
          */
         fun playFromSearch(context: Context, query: String) {
+            android.util.Log.i(WIRE, "playFromSearch: query=[$query]")
             val platform = PlatformPrefs.get(context).selected()
-            val provider = MusicProviders.of(platform) ?: return
+            val provider = MusicProviders.of(platform) ?: run {
+                android.util.Log.w(WIRE, "playFromSearch: 平台 ${platform.id} 无 provider，放弃")
+                return
+            }
             scope.launch {
                 val res = provider.search(query, 1)
-                val first = res.data?.list?.firstOrNull()
+                val list = res.data?.list.orEmpty()
+                android.util.Log.i(WIRE, "playFromSearch: 平台=${platform.id} 命中 ${list.size} 条")
+                val first = list.firstOrNull()
                 if (first == null) {
-                    android.util.Log.w("VoiceSearch", "语音搜索无结果: query=$query err=${res.error}")
+                    android.util.Log.w(WIRE, "playFromSearch: 无结果 query=$query err=${res.error}")
                     return@launch
                 }
-                android.util.Log.i("VoiceSearch", "语音搜索命中: ${first.name} - ${first.singer}")
+                android.util.Log.i(WIRE, "playFromSearch: 起播 #1 [${first.name} - ${first.singer}] source=${first.source}")
                 resolveAndPlay(context, first)
             }
         }
@@ -71,32 +80,33 @@ class VoiceSearchReceiver : BroadcastReceiver() {
          * 先搜当前平台结果里的 source+songmid 匹配；搜不到直接用解析值构造元数据试一次取址。
          */
         fun playFromMediaId(context: Context, mediaId: String) {
+            android.util.Log.i(WIRE, "playFromMediaId: mediaId=[$mediaId]")
             val parts = com.vinylla.tv.player.voice.VoiceMediaLogic.decodeMediaId(mediaId)
             if (parts == null) {
-                android.util.Log.w("VoiceSearch", "mediaId 解析失败: $mediaId")
+                android.util.Log.w(WIRE, "playFromMediaId: 解析失败: $mediaId")
                 return
             }
             val (source, songmid) = parts
             val platform = PlatformPrefs.get(context).selected()
             val provider = MusicProviders.of(platform)
             scope.launch {
-                // 队列里有就 playAt（不经搜索）。
                 val controller = PlayerController.get(context)
                 val idx = controller.queue.indexOfFirst { it.songmid == songmid && it.source == source }
                 if (idx >= 0) {
+                    android.util.Log.i(WIRE, "playFromMediaId: 队列命中 idx=$idx，playAt")
                     controller.playAt(idx)
                     return@launch
                 }
-                // 队列没有：搜一次拿完整元数据再走取址。
                 val meta = provider?.let { p ->
                     p.search(songmid, 1).data?.list?.firstOrNull {
                         it.source == source && it.songmid == songmid
                     }
                 }
                 if (meta != null) {
+                    android.util.Log.i(WIRE, "playFromMediaId: 搜索命中 [${meta.name}]，起播")
                     resolveAndPlay(context, meta)
                 } else {
-                    android.util.Log.w("VoiceSearch", "mediaId 搜不到完整元数据，跳过: $mediaId")
+                    android.util.Log.w(WIRE, "playFromMediaId: 搜不到完整元数据，跳过: $mediaId")
                 }
             }
         }
@@ -108,11 +118,12 @@ class VoiceSearchReceiver : BroadcastReceiver() {
                 val resolved = PlaybackResolver.get(context).resolvePlayback(meta, quality)
                 val media = resolved.data
                 if (media != null) {
+                    android.util.Log.i(WIRE, "resolveAndPlay: 取址成功 [${meta.name}] quality=${media.quality}")
                     PlayerController.get(context).play(
                         meta.toTrack().withMedia(url = media.url, headers = media.headers, quality = media.quality),
                     )
                 } else {
-                    android.util.Log.w("VoiceSearch", "语音点歌取址失败: ${resolved.error}")
+                    android.util.Log.w(WIRE, "resolveAndPlay: 取址失败 [${meta.name}] ${resolved.error}")
                 }
             }
         }
