@@ -729,22 +729,20 @@ private fun SettingActionRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = SettingsRowMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(enabled = enabled, onClick = onClick)
-                .semantics { contentDescription = desc },
-            shape = shape,
+                .defaultMinSize(minHeight = SettingsRowMinHeight),
+            enabled = enabled,
+            focusRequester = focusRequester,
+            label = desc,
             colors = SurfaceDefaults.colors(
                 containerColor = if (enabled && focused) GlassTokens.SurfaceL3 else Color.Transparent,
                 contentColor = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,

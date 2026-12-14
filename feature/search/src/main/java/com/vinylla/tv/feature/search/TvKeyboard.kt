@@ -57,6 +57,8 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.focusRingOuter
+import com.vinylla.tv.designsystem.FocusKey
+import com.vinylla.tv.designsystem.FocusRegistry
 import com.vinylla.tv.designsystem.vinyllaFocusScale
 
 /**
@@ -242,6 +244,9 @@ internal fun TvKeyboardGrid(
     firstKeyFocus: FocusRequester,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 可选注册表（契约 §2）：传了就把 40 个键登记成 `页:key:r*10+c`，不传保持组件内生成。 */
+    registry: FocusRegistry? = null,
+    page: String = "keyboard",
 ) {
     val rows = remember { keyRows() }
     val gap = GlassTokens.SpaceXs
@@ -251,7 +256,14 @@ internal fun TvKeyboardGrid(
         val unit = (maxWidth - gap * (KEY_COLUMNS - 1)) / KEY_COLUMNS
         // 显式焦点链：每个键一个 requester，四方向目标由纯函数 [keyboardNavTable] 算出。
         // 不用几何导航——四行键宽不同又整行居中，上下两行的列不重叠，↑ 会找不到目标。
-        val keyFocus = remember(rows) { rows.map { row -> row.map { FocusRequester() } } }
+        val keyFocus = remember(rows, registry, page) {
+            rows.mapIndexed { row, keys ->
+                keys.mapIndexed { column, _ ->
+                    val key = FocusKey.of(page, "key", row * KEY_COLUMNS + column)
+                    registry?.let { reg -> reg.requester(key) ?: reg.newRequester(key) } ?: FocusRequester()
+                }
+            }
+        }
         val navTable = remember(rows, unit, gap) {
             keyboardNavTable(keyWidthUnits(rows), unit.value, gap.value)
         }
@@ -311,14 +323,29 @@ fun TvKeyboard(
     onFieldUp: (() -> Unit)? = null,
     resultsFocus: FocusRequester? = null,
     modifier: Modifier = Modifier,
+    /** 可选注册表（契约 §2）；默认 null 时行为与原来完全一致（library 复用它不受影响）。 */
+    registry: FocusRegistry? = null,
+    page: String = "keyboard",
 ) {
     val state = rememberTvKeyboardState(initial, onTextChange)
-    val firstKeyFocus = remember { FocusRequester() }
+    // 传了注册表：input 与首键都登记进本页表；没传：维持组件内生成（library 复用零改动）。
+    val fieldRequester = remember(registry, page, inputFocus) {
+        registry?.let { reg ->
+            val key = FocusKey.of(page, "input", 0)
+            reg.requester(key) ?: reg.newRequester(key)
+        } ?: inputFocus
+    }
+    val firstKeyFocus = remember(registry, page) {
+        registry?.let { reg ->
+            val key = FocusKey.of(page, "key", 0)
+            reg.requester(key) ?: reg.newRequester(key)
+        } ?: FocusRequester()
+    }
 
     Column(modifier = modifier) {
         TvSearchField(
             state = state,
-            focusRequester = inputFocus,
+            focusRequester = fieldRequester,
             onDown = onFieldDown ?: {
                 runCatching { firstKeyFocus.requestFocus() }
                 Unit
@@ -328,11 +355,13 @@ fun TvKeyboard(
         Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
         TvKeyboardGrid(
             state = state,
-            fieldFocus = inputFocus,
+            fieldFocus = fieldRequester,
             resultsFocus = resultsFocus,
             firstKeyFocus = firstKeyFocus,
             onSubmit = onSubmit,
             modifier = Modifier,
+            registry = registry,
+            page = page,
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
         Text(
@@ -436,23 +465,23 @@ private fun KeyCell(
         modifier = Modifier
             .width(width)
             .height(SearchKeyHeight + GlassTokens.SpaceXs * 2)
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable；四方向目标仍由 [applyKeyNav] 显式绑定。
+        PressableSurface(
+            onClick = onClick,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SearchKeyHeight)
-                .focusRequester(focusRequester)
                 // focusProperties 必须挂在**焦点节点自己**这条链上、且在 clickable 之前：
                 // 挂在外面包一层的 Box 上不会生效（上一版就是这么失效的——首行 ↑ 回搜索框
                 // 和行首 ← 停住两条规则根本没落到键节点上）。
-                .focusProperties { applyKeyNav(nav, requesterAt, fieldFocus, resultsFocus) }
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = key.contentDescription },
-            shape = shape,
+                .focusProperties { applyKeyNav(nav, requesterAt, fieldFocus, resultsFocus) },
+            focusRequester = focusRequester,
+            label = key.contentDescription,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,

@@ -151,7 +151,8 @@ fun SearchScreen(
         val fieldFocus = remember(entryFocus) {
             entryFocus ?: focusRegistry.newRequester(FocusKey.of("search", "input", 0))
         }
-        val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "keyboard", 0)) }
+        // 键盘键位也进本页注册表（`search:key:r*10+c`），键位表的目标解析同一套 key。
+        val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "key", 0)) }
         val firstResultFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "results", 0)) }
         val platformChipFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "platforms", 0)) }
         val phoneImportFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "tools", 0)) }
@@ -265,6 +266,8 @@ fun SearchScreen(
                         resultsFocus = if (hasResultList) firstResultFocus else null,
                         firstKeyFocus = keyboardFirstFocus,
                         onSubmit = onSubmit,
+                        registry = focusRegistry,
+                        page = "search",
                     )
                 }
 
@@ -481,42 +484,40 @@ private fun TrackResultRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable；末行 ↓ 的跨区落点用它的 onKey 前置钩子。
+        PressableSurface(
+            onClick = onClick,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = SearchRowMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(
                     if (focusProps != null) {
                         Modifier.focusProperties { focusProps.invoke(this) }
                     } else {
                         Modifier
                     },
-                )
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
-                        onDownAtEnd()
-                        true
-                    } else {
-                        false
-                    }
+                ),
+            focusRequester = focusRequester,
+            label = buildString {
+                append("第 ${index + 1} 首，")
+                append(track.name)
+                if (subtitle.isNotEmpty()) append("，$subtitle")
+                if (!track.interval.isNullOrBlank()) append("，${track.interval}")
+            },
+            // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
+            onKey = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
+                    onDownAtEnd()
+                    true
+                } else {
+                    false
                 }
-                .semantics {
-                    contentDescription = buildString {
-                        append("第 ${index + 1} 首，")
-                        append(track.name)
-                        if (subtitle.isNotEmpty()) append("，$subtitle")
-                        if (!track.interval.isNullOrBlank()) append("，${track.interval}")
-                    }
-                },
-            shape = shape,
+            },
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
@@ -659,18 +660,17 @@ private fun TonalIconChip(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .height(44.dp)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = desc },
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier.height(44.dp),
+            focusRequester = focusRequester,
+            label = desc,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
@@ -701,17 +701,15 @@ private fun ClearTextButton(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .height(44.dp)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = "清空搜索词" },
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier.height(44.dp),
+            label = "清空搜索词",
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
