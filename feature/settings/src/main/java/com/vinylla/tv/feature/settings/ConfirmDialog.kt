@@ -3,10 +3,10 @@ package com.vinylla.tv.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -198,33 +198,38 @@ private fun ConfirmDialogButton(
     }
     val contentColor = if (tone == ConfirmButtonTone.Secondary) GlassTokens.Ink else GlassTokens.OnPrimary
 
-    Box(
+    // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点）；四方向 focusProperties 原样搬；
+    // 契约 v2：视觉只有 focusRingOuter（1dp 间隙 + 2dp 环）+ vinyllaFocusScale（1.04 一套）。
+    PressableSurface(
+        onClick = onClick,
+        shape = shape,
+        focused = focused,
+        onFocusedChange = onFocusChanged,
         modifier = Modifier
-            // 契约 v2：焦点视觉只走 designsystem 的 focusRingOuter（1dp 间隙 + 2dp 环），
-            // 缩放只有 vinyllaFocusScale 一套（1.04 弹簧），不再用私有 1.01/1.02 分档。
-            .vinyllaFocusScale(focused)
-            .focusRequester(focusRequester)
+            .height(ConfirmButtonHeight)
             .focusProperties {
                 left = horizontalNeighbor
                 right = horizontalNeighbor
                 up = selfFocus
                 down = selfFocus
-            }
-            .onFocusChanged { onFocusChanged(it.isFocused) }
-            .focusRingOuter(focused = focused, shape = shape)
-            .clip(shape)
-            .background(containerColor)
-            .clickable(onClick = onClick)
-            .height(ConfirmButtonHeight)
-            .padding(horizontal = ConfirmButtonHPadding)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+            },
+        focusRequester = focusRequester,
+        label = label,
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
     ) {
-        Text(
-            text = label,
-            color = contentColor,
-            style = GlassTokens.TypeRow,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = ConfirmButtonHPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = contentColor,
+                style = GlassTokens.TypeRow,
+                maxLines = 1,
+            )
+        }
     }
 }

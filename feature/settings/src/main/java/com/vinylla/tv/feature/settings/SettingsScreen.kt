@@ -14,7 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -735,8 +734,9 @@ private fun SettingDivider() {
  */
 
 /**
- * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
- * **非可点 `Surface`（只画底）+ `Modifier.clickable`**，不要用 `Surface(onClick = …)`。
+ * 可点控件的统一写法（契约 v1 §3 + 真机缺陷兜底，本页全部遵循）：
+ * **非可点 `Surface`（只画底）+ `VinyllaPressable`**（壳：[PressableSurface]），
+ * 不要用 `Surface(onClick = …)`，也不再用 `Modifier.clickable`（按下即触发、无按压起点校验）。
  *
  * 原因（库字节码级证据）：tv-material3 1.0.0 的可点 Surface 只实现遥控器路径——
  * `SurfaceKt.tvClickable` = `handleDPadEnter(…).focusable(interactionSource).semantics{…}`，
@@ -913,22 +913,19 @@ private fun SettingsChip(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(
-                focused = focused,
-                shape = shape,
-                enabled = enabled,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .defaultMinSize(minHeight = SettingsChipMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(enabled = enabled, onClick = onClick)
-                .semantics { contentDescription = desc },
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier
+                .defaultMinSize(minHeight = SettingsChipMinHeight),
+            enabled = enabled,
+            focusRequester = focusRequester,
+            label = desc,
             colors = SurfaceDefaults.colors(
                 // 契约 v2：**焦点不改变填充色**（焦点只由外环表达），
                 // 主色实心只留给「选中态」——焦点时再升一档 PrimaryEnd 会被误读成另一个选中值。
@@ -1005,41 +1002,47 @@ private fun MessageBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable；↑↓ 的「先滚长文本、滚不动再放焦点」原语义
+        // 用它的 onKey 前置钩子整体搬过来（返回 true 消费、false 放行，行为与原来一致）。
+        PressableSurface(
+            onClick = onDismiss,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = onFocusChanged,
             modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .onFocusChanged { onFocusChanged(it.isFocused) }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onDismiss)
-                .onPreviewKeyEvent { event ->
-                    // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        if (scroll.value < scroll.maxValue) {
+                .fillMaxWidth(),
+            focusRequester = focusRequester,
+            label = (if (isError) "导入失败，" else "提示，") + text,
+            onKey = { event ->
+                // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
+                // 规则走纯函数 [bannerKeyAction]（单测覆盖），语义与原来的 onPreviewKeyEvent 一致。
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (
+                        bannerKeyAction(
+                            down = event.key == Key.DirectionDown,
+                            up = event.key == Key.DirectionUp,
+                            atBottom = scroll.value >= scroll.maxValue,
+                            atTop = scroll.value <= 0,
+                        )
+                    ) {
+                        BannerKeyAction.ScrollDown -> {
                             scroll.dispatchRawDelta(60f * 3)
                             true
-                        } else {
-                            false
                         }
-                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                        if (scroll.value > 0) {
+
+                        BannerKeyAction.ScrollUp -> {
                             scroll.dispatchRawDelta(-60f * 3)
                             true
-                        } else {
-                            false
                         }
-                    } else {
-                        false
+
+                        BannerKeyAction.Pass -> false
                     }
                 }
-                .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
-            shape = shape,
+            },
             colors = SurfaceDefaults.colors(
                 containerColor = if (isError || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
@@ -1192,23 +1195,18 @@ private fun SourceRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .focusRingOuter(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = { onToggle(!info.enabled) })
-                .semantics {
-                    contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +
-                        (if (info.enabled) "已启用" else "已停用")
-                },
+        // 契约 §3：整卡是焦点目标，确定键走 VinyllaPressable（松键才切启停）。
+        PressableSurface(
+            onClick = { onToggle(!info.enabled) },
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier
+                .fillMaxWidth(),
+            label = "${info.name}，v${info.version}，作者 ${info.author}，" +
+                (if (info.enabled) "已启用" else "已停用"),
             colors = SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
@@ -1394,4 +1392,3 @@ private val QUALITY_OPTIONS = listOf(
     "320k" to "320k",
     "128k" to "128k",
 )
-

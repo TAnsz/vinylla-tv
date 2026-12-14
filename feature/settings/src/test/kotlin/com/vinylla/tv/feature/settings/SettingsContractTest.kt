@@ -165,4 +165,37 @@ class SettingsContractTest {
         assertEquals(56f, SettingsListBottomInset.value)
         assertTrue(GlassTokens.SafeMargin.value + SettingsListBottomInset.value >= 80f)
     }
+
+    /**
+     * 消息横幅搬进 VinyllaPressable 的 `onKey` 后，↑↓ 的拦截语义必须与原来的
+     * onPreviewKeyEvent 一致：正文没到底/顶时先滚（消费），到了边界才放行焦点。
+     */
+    @Test
+    fun `横幅方向键先滚正文到边界才放行`() {
+        // 未到底：↓ 消费去滚动
+        assertEquals(
+            BannerKeyAction.ScrollDown,
+            bannerKeyAction(down = true, up = false, atBottom = false, atTop = true),
+        )
+        // 已到底：↓ 放行，焦点才能走（否则长报错看不到最后一行）
+        assertEquals(
+            BannerKeyAction.Pass,
+            bannerKeyAction(down = true, up = false, atBottom = true, atTop = false),
+        )
+        // 未到顶：↑ 消费去滚动
+        assertEquals(
+            BannerKeyAction.ScrollUp,
+            bannerKeyAction(down = false, up = true, atBottom = false, atTop = false),
+        )
+        // 已到顶：↑ 放行
+        assertEquals(
+            BannerKeyAction.Pass,
+            bannerKeyAction(down = false, up = true, atBottom = false, atTop = true),
+        )
+        // 不是方向键：一律放行（确定键交给 VinyllaPressable 的 KeyUp 语义）
+        assertEquals(
+            BannerKeyAction.Pass,
+            bannerKeyAction(down = false, up = false, atBottom = false, atTop = false),
+        )
+    }
 }

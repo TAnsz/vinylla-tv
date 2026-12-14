@@ -103,6 +103,35 @@ internal fun settingsScrollTarget(row: Int, bannerVisible: Boolean): Int =
 /** 列表底部额外留白：常驻播放条约 40dp + 16dp 间隙（不许最后一行被底条压住）。 */
 internal val SettingsListBottomInset = 56.dp
 
+// ---- 消息横幅的 ↑↓ 消费规则（原 onPreviewKeyEvent 逻辑，抽成纯函数可单测）----
+
+/** 横幅按键处置：先滚长文本，滚不动才把焦点放走。 */
+internal enum class BannerKeyAction {
+    /** 未到底：↓ 滚正文，消费按键。 */
+    ScrollDown,
+
+    /** 未到顶：↑ 滚正文，消费按键。 */
+    ScrollUp,
+
+    /** 滚不动/非方向键：放行给焦点导航。 */
+    Pass,
+}
+
+/**
+ * 消息横幅的按键消费矩阵（搬到 [com.vinylla.tv.designsystem.VinyllaPressable] 的 `onKey` 后，
+ * 拦截语义与原来的 `onPreviewKeyEvent` 完全一致，只是抽成纯函数以便单测）。
+ */
+internal fun bannerKeyAction(
+    down: Boolean,
+    up: Boolean,
+    atBottom: Boolean,
+    atTop: Boolean,
+): BannerKeyAction = when {
+    down && !atBottom -> BannerKeyAction.ScrollDown
+    up && !atTop -> BannerKeyAction.ScrollUp
+    else -> BannerKeyAction.Pass
+}
+
 /**
  * 设置页的纯逻辑契约（不含 token 数值）：
  * 数值一律来自 designsystem 的 `GlassTokens`；这里只放说明文本切分这类可单测逻辑。
