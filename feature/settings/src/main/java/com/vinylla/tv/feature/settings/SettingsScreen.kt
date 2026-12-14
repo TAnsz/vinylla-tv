@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -86,7 +89,6 @@ import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
 import com.vinylla.tv.source.import.LocalImportServer
 import com.vinylla.tv.source.model.SourceInfo
-import kotlinx.coroutines.launch
 
 /**
  * 设置页（按 Stitch `VINYLLA TV - 设置` 稿的结构还原，screen `6492f809afba4ba289e5e75f19a866ae`）：
@@ -433,133 +435,172 @@ private fun SettingsGroupsPage(
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
 
-        Column(
+        // 契约 §5：滚动目标由行号算（[settingsScrollTarget]），用 LazyColumn + scrollToItem，
+        // 不再用 BringIntoViewRequester（Aerial 实测 Android 9 上会抖/无效）。
+        val listState = rememberLazyListState()
+        val scrollScope = rememberCoroutineScope()
+        val onRowFocused: (Int) -> Unit = { row ->
+            scrollScope.launch {
+                runCatching {
+                    listState.animateScrollToItem(
+                        settingsScrollTarget(row, bannerVisible = bannerText != null),
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
             modifier = Modifier
                 // 限宽必须写在 fill 之前：`fillMaxSize()` 会先把宽度钉成父约束的上限，
-                // 之后内层的 `widthIn(max = …)` 再也缩不回来。真机实测卡片铺到 1550px(775dp)，
-                // 而稿是 max-w 1120px = 560dp —— 就是这一处顺序导致的。
+                // 之后内层的 `widthIn(max = …)` 再也缩不回来（真机实测卡片铺到 1550px=775dp，
+                // 稿是 max-w 1120px = 560dp）。
                 .widthIn(max = SettingsContentMaxWidth)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                // 上留焦点环槽位；下留 24dp 安全边，最后一行不被常驻播放条压住。
-                .padding(top = GlassTokens.SpaceXs, bottom = GlassTokens.SafeMargin),
-            // 组间距：稿 gap-space-md 20px ÷ 2 = 10dp（GlassTokens 无 10dp 档，取最近的 SpaceM 6dp）。
+                .fillMaxHeight(),
+            state = listState,
+            // 上留焦点环槽位；下留安全边 + 常驻播放条高度，最后一行不被底条压住。
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = GlassTokens.SpaceXs,
+                bottom = GlassTokens.SafeMargin + SettingsListBottomInset,
+            ),
+            // 组间距：稿 gap-space-md 20px ÷ 2 = 10dp（无 10dp 档，取最近的 SpaceM 6dp）。
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             if (bannerText != null) {
-                MessageBanner(
-                    text = bannerText,
-                    isError = bannerIsError,
-                    focusRequester = bannerFocus,
-                    focused = bannerFocused,
-                    onFocusChanged = onBannerFocusChange,
-                    onDismiss = onDismissBanner,
-                )
+                item(key = "banner") {
+                    MessageBanner(
+                        text = bannerText,
+                        isError = bannerIsError,
+                        focusRequester = bannerFocus,
+                        focused = bannerFocused,
+                        onFocusChanged = onBannerFocusChange,
+                        onDismiss = onDismissBanner,
+                    )
+                }
             }
 
             // ---- 音乐平台：5 颗药丸 chip + 说明 ----
-            SettingsCard(title = "音乐平台") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    platformOptions.forEachIndexed { index, chip ->
-                        SettingsChip(
-                            label = chip.second,
-                            selected = chip.first == platformId,
-                            onClick = { onPlatformChange(chip.first) },
-                            // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
-                            // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
-                            focusRequester = if (index == 0) firstChipFocus else null,
-                        )
+            item(key = "card-music") {
+                SettingsCard(title = "音乐平台") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        platformOptions.forEachIndexed { index, chip ->
+                            SettingsChip(
+                                label = chip.second,
+                                selected = chip.first == platformId,
+                                onClick = { onPlatformChange(chip.first) },
+                                // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
+                                // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
+                                focusRequester = if (index == 0) firstChipFocus else null,
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
+                    Text(
+                        text = "切换后首页、歌单、排行榜按所选平台取数",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
+                    )
                 }
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
-                Text(
-                    text = "切换后首页、歌单、排行榜按所选平台取数",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeCaption,
-                )
             }
 
             // ---- 音源管理：总览行 + 管理 chip（整行可聚焦，确定键进二级页）----
-            SettingsCard(title = "音源管理") {
-                SettingActionRow(
-                    title = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
-                    actionLabel = "管理",
-                    focusRequester = manageRowFocus,
-                    onClick = onManageSources,
-                )
+            item(key = "card-sources") {
+                SettingsCard(title = "音源管理") {
+                    SettingActionRow(
+                        title = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
+                        rowIndex = 0,
+                        onRowFocused = onRowFocused,
+                        actionLabel = "管理",
+                        focusRequester = manageRowFocus,
+                        onClick = onManageSources,
+                    )
+                }
             }
 
             // ---- 音质与缓存：4 行，行间 1px 分隔线 ----
-            SettingsCard(title = "音质与缓存") {
-                SettingChipRow(
-                    title = "音质",
-                    options = QUALITY_OPTIONS,
-                    selectedId = quality,
-                    onSelect = onQualityChange,
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "音频缓存",
-                    meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
-                    actionLabel = "清理",
-                    focusRequester = audioCacheRowFocus,
-                    onClick = { audioCacheConfirmOpen = true },
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "缓存上限",
-                    valueLabel = cacheLimitLabel,
-                    focusRequester = cacheLimitRowFocus,
-                    onClick = { cacheLimitPickerOpen = true },
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "取址缓存",
-                    meta = addressCacheSummary,
-                    actionLabel = "清空",
-                    focusRequester = addressCacheRowFocus,
-                    onClick = { addressCacheConfirmOpen = true },
-                )
+            item(key = "card-quality") {
+                SettingsCard(title = "音质与缓存") {
+                    SettingChipRow(
+                        title = "音质",
+                        options = QUALITY_OPTIONS,
+                        selectedId = quality,
+                        onSelect = onQualityChange,
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "音频缓存",
+                        rowIndex = 3,
+                        onRowFocused = onRowFocused,
+                        meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
+                        actionLabel = "清理",
+                        focusRequester = audioCacheRowFocus,
+                        onClick = { audioCacheConfirmOpen = true },
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "缓存上限",
+                        rowIndex = 1,
+                        onRowFocused = onRowFocused,
+                        valueLabel = cacheLimitLabel,
+                        focusRequester = cacheLimitRowFocus,
+                        onClick = { cacheLimitPickerOpen = true },
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "取址缓存",
+                        rowIndex = 4,
+                        onRowFocused = onRowFocused,
+                        meta = addressCacheSummary,
+                        actionLabel = "清空",
+                        focusRequester = addressCacheRowFocus,
+                        onClick = { addressCacheConfirmOpen = true },
+                    )
+                }
             }
 
             // ---- 播放列表与收藏 ----
-            SettingsCard(title = "播放列表与收藏") {
-                SettingActionRow(
-                    title = "我的收藏、临时播放列表与自建列表",
-                    actionLabel = "打开",
-                    onClick = onOpenLibrary,
-                )
+            item(key = "card-library") {
+                SettingsCard(title = "播放列表与收藏") {
+                    SettingActionRow(
+                        title = "我的收藏、临时播放列表与自建列表",
+                        actionLabel = "打开",
+                        onClick = onOpenLibrary,
+                    )
+                }
             }
 
             // ---- 关于：4 行（版本 / 音源与平台 / 检查更新 / 上次检查）----
-            SettingsCard(title = "关于") {
-                SettingStaticRow(title = "版本 $appVersionName（$appVersionCode）")
-                SettingDivider()
-                SettingStaticRow(title = "已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
-                SettingDivider()
-                SettingActionRow(
-                    title = "检查更新",
-                    actionLabel = if (updateState.checking) "检查中…" else "检查",
-                    focusRequester = checkUpdateFocus,
-                    enabled = !updateState.checking,
-                    onClick = onCheckUpdate,
-                )
-                if (updateState.availableVersion != null) {
+            item(key = "card-about") {
+                SettingsCard(title = "关于") {
+                    SettingStaticRow(title = "版本 $appVersionName（$appVersionCode）")
+                    SettingDivider()
+                    SettingStaticRow(title = "已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
                     SettingDivider()
                     SettingActionRow(
-                        title = "发现新版本 ${updateState.availableVersion}",
-                        actionLabel = "查看",
-                        onClick = onShowUpdate,
+                        title = "检查更新",
+                        rowIndex = 2,
+                        onRowFocused = onRowFocused,
+                        actionLabel = if (updateState.checking) "检查中…" else "检查",
+                        focusRequester = checkUpdateFocus,
+                        enabled = !updateState.checking,
+                        onClick = onCheckUpdate,
+                    )
+                    if (updateState.availableVersion != null) {
+                        SettingDivider()
+                        SettingActionRow(
+                            title = "发现新版本 ${updateState.availableVersion}",
+                            actionLabel = "查看",
+                            onClick = onShowUpdate,
+                        )
+                    }
+                    SettingDivider()
+                    SettingStaticRow(
+                        title = "上次检查：${lastCheckText ?: "从未检查"}",
+                        metaStyle = true,
                     )
                 }
-                SettingDivider()
-                SettingStaticRow(
-                    title = "上次检查：${lastCheckText ?: "从未检查"}",
-                    metaStyle = true,
-                )
             }
         }
     }
@@ -715,6 +756,10 @@ private fun SettingActionRow(
     valueLabel: String? = null,
     focusRequester: FocusRequester? = null,
     enabled: Boolean = true,
+    /** 本行在设置页的稳定行号（见 [settingsRowCardIndex]）；-1 = 不参与滚动定位。 */
+    rowIndex: Int = -1,
+    /** 行获得焦点时上报行号：由页面按 [settingsScrollTarget] 滚到对应卡。 */
+    onRowFocused: ((Int) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -736,7 +781,11 @@ private fun SettingActionRow(
             onClick = onClick,
             shape = shape,
             focused = focused,
-            onFocusedChange = { focused = it },
+            onFocusedChange = {
+                focused = it
+                // 契约 §5：焦点行上报 → 页面按 settingsScrollTarget 滚到对应卡。
+                if (it && rowIndex >= 0) onRowFocused?.invoke(rowIndex)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = SettingsRowMinHeight),
@@ -1345,3 +1394,4 @@ private val QUALITY_OPTIONS = listOf(
     "320k" to "320k",
     "128k" to "128k",
 )
+

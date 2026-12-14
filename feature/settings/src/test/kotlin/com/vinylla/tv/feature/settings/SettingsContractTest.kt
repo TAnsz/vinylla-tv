@@ -123,4 +123,46 @@ class SettingsContractTest {
             SettingsOverlayState(audioCacheConfirm = true, updateDialog = true).anyOpen,
         )
     }
+
+    /**
+     * 契约 §5：设置页 LazyColumn 的滚动目标由行号算（不猜、不用 scrollIntoView）。
+     * 卡序：音乐平台 0 / 音源管理 1 / 音质与缓存 2 / 播放列表与收藏 3 / 关于 4。
+     */
+    @Test
+    fun `行索引到卡索引 首行 卡边界 末行`() {
+        // 首行：音源管理属于卡 1
+        assertEquals(1, settingsRowCardIndex(0))
+        // 卡边界：缓存上限(1)/音频缓存(3)/取址缓存(4) 都在「音质与缓存」卡 2
+        assertEquals(2, settingsRowCardIndex(1))
+        assertEquals(2, settingsRowCardIndex(3))
+        assertEquals(2, settingsRowCardIndex(4))
+        // 末行：检查更新属于「关于」卡 4
+        assertEquals(4, settingsRowCardIndex(2))
+        // 越界行不越出卡范围
+        assertEquals(SETTINGS_CARD_COUNT - 1, settingsRowCardIndex(99))
+    }
+
+    @Test
+    fun `滚动目标随横幅是否显示整体后移`() {
+        // 无横幅：item 序号 = 卡序号
+        assertEquals(1, settingsScrollTarget(row = 0, bannerVisible = false))
+        assertEquals(4, settingsScrollTarget(row = 2, bannerVisible = false))
+        // 有横幅：横幅占 0 号 item，卡整体 +1
+        assertEquals(2, settingsScrollTarget(row = 0, bannerVisible = true))
+        assertEquals(5, settingsScrollTarget(row = 2, bannerVisible = true))
+        // 目标永远落在 5 张卡之内（0..4 或 1..5）
+        for (row in 0..4) {
+            val noBanner = settingsScrollTarget(row, bannerVisible = false)
+            val withBanner = settingsScrollTarget(row, bannerVisible = true)
+            assertTrue(noBanner in 0 until SETTINGS_CARD_COUNT, "row=$row 无横幅目标 $noBanner 越界")
+            assertTrue(withBanner in 1..SETTINGS_CARD_COUNT, "row=$row 有横幅目标 $withBanner 越界")
+        }
+    }
+
+    @Test
+    fun `列表底部留白覆盖常驻播放条`() {
+        // 播放条约 40dp + 16dp 间隙 = 56dp，外加 24dp 安全边 → 末行不被底条压住
+        assertEquals(56f, SettingsListBottomInset.value)
+        assertTrue(GlassTokens.SafeMargin.value + SettingsListBottomInset.value >= 80f)
+    }
 }

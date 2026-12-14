@@ -65,6 +65,44 @@ internal data class SettingsOverlayState(
         get() = cacheLimitPicker || audioCacheConfirm || addressCacheConfirm || updateDialog
 }
 
+// ---- 设置页 LazyColumn：行索引 → 卡索引（契约 §5 的滚动目标由 key/index 算）----
+
+/**
+ * 设置页 5 张卡在 [LazyColumn] 里的 item 序号（0 起；横幅若显示会整体 +1）。
+ * `音乐平台 0 / 音源管理 1 / 音质与缓存 2 / 播放列表与收藏 3 / 关于 4`。
+ */
+internal const val SETTINGS_CARD_COUNT = 5
+
+/**
+ * 可聚焦行的稳定行号（与 UI 里的调用点一一对应）：
+ * 0 音源管理 / 1 缓存上限 / 2 检查更新 / 3 音频缓存 / 4 取址缓存。
+ *
+ * 注：平台/音质 chip 行也参与滚动，但它们的落点是各自的卡（0 / 2），
+ * 这里只登记「行」这一类焦点目标，chip 走 [settingsRowCardIndex] 的同一张表。
+ */
+internal fun settingsRowCardIndex(row: Int): Int = when (row) {
+    0 -> 1            // 音源管理 → 卡 1
+    3 -> 2            // 音频缓存 → 卡 2
+    4 -> 2            // 取址缓存 → 卡 2
+    1 -> 2            // 缓存上限 → 卡 2
+    2 -> 4            // 检查更新 → 卡 4（关于）
+    else -> SETTINGS_CARD_COUNT - 1
+}
+
+/**
+ * 滚动目标 item 序号：LazyColumn 里 0 号 item 是「音乐平台」卡，
+ * 若横幅显示则所有卡整体后移一位（[bannerVisible]）。
+ *
+ * 为什么按卡而不是按行滚动：每张卡的内容高都小于视口，滚到卡顶即可保证该卡整块可见
+ * ——不会出现「只滚一半、焦点行还压在边缘」的情况；把卡拍平成逐行 item 才能按行贴边，
+ * 但会改动卡片分组绘制，本轮不做。
+ */
+internal fun settingsScrollTarget(row: Int, bannerVisible: Boolean): Int =
+    settingsRowCardIndex(row) + if (bannerVisible) 1 else 0
+
+/** 列表底部额外留白：常驻播放条约 40dp + 16dp 间隙（不许最后一行被底条压住）。 */
+internal val SettingsListBottomInset = 56.dp
+
 /**
  * 设置页的纯逻辑契约（不含 token 数值）：
  * 数值一律来自 designsystem 的 `GlassTokens`；这里只放说明文本切分这类可单测逻辑。
