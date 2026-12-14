@@ -24,6 +24,12 @@ import androidx.compose.ui.unit.dp
  * 焦点反馈形态。三者都是同一种标准焦点框：3px 主色实色描边 + 放大 1.04，
  * 区别只在描边落点。GLOW 与 BORDER 等效（保留枚举兼容旧调用点）。
  *
+ * **已废弃（Deprecated，契约 v2 收口）**：全站焦点视觉已由
+ * `VinyllaFocusSpec + focusRingOuter（1dp 间隙 + 2dp 外环）+ vinyllaFocusScale`
+ * 取代；本文件与 [focusIndicator]/[focusIndicatorOuter]/[FocusStyle] 仅剩
+ * feature/search 与 feature/settings 的迁移期调用（待界面二换完即删）。
+ * 新代码一律用 VinyllaFocus.kt，禁止再加本文件调用点。
+ *
  * - [FocusStyle.BORDER]：描边贴着外沿，最通用。
  * - [FocusStyle.INSET]：描边向内收 4dp，不占布局、不压相邻卡片（列表行默认）。
  * - [FocusStyle.GLOW]：与 BORDER 等效，保留以兼容旧调用点。

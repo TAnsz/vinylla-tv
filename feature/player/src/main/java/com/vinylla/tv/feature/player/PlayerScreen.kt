@@ -61,8 +61,7 @@ import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassTrackRow
 import com.vinylla.tv.designsystem.GlassWaveform
 import com.vinylla.tv.designsystem.PrimaryGradient
-import com.vinylla.tv.designsystem.focusIndicator
-import com.vinylla.tv.designsystem.focusScale
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.formatDuration
 import com.vinylla.tv.designsystem.glassAccentOf
 import com.vinylla.tv.metadata.lyric.LyricResolver
@@ -916,13 +915,12 @@ private fun QualityOption(
             .fillMaxWidth()
             .height(40.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         tier = GlassTier.L2,
         focused = focused,
-        focusStyle = FocusStyle.INSET,
         contentPadding = GlassTokens.SpaceM,
     ) {
         Row(

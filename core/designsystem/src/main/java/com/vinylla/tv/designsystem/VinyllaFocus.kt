@@ -52,6 +52,8 @@ object VinyllaFocusSpec {
     /**
      * 焦点缩放（全站唯一一套参数，§7）：1.04、150ms、弹簧 damping=1f/stiffness=520f
      * （Aerial Pressable 同款 critically damped，不抖）。不用 1.01/1.02 分档。
+     * **全站唯一，禁止局部覆盖**——任何页面的缩放/弹簧都从这里取，改动只允许发生在
+     * 本常量与 [VinyllaMotion]。
      */
     const val FocusScale = 1.04f
 }
