@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
  *
  * @param alignEnd true=右侧抽屉；false=居中弹层。
  * @param restoreFocus 弹层关闭后焦点归还的目标（触发按钮）。
+ * @param scrimAlpha 遮罩浓度（Ink 的 alpha）；危险操作确认弹层按稿 0.32，默认 0.25。
  */
 @Composable
 fun GlassOverlay(
@@ -50,6 +51,7 @@ fun GlassOverlay(
     modifier: Modifier = Modifier,
     alignEnd: Boolean = false,
     restoreFocus: FocusRequester? = null,
+    scrimAlpha: Float = 0.25f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     if (!visible) return
@@ -77,7 +79,7 @@ fun GlassOverlay(
             modifier = modifier
                 .fillMaxSize()
                 // 中性半透明遮罩：让弹层内容从背景里明显浮出来。
-                .background(GlassTokens.Ink.copy(alpha = 0.25f))
+                .background(GlassTokens.Ink.copy(alpha = scrimAlpha))
                 // 用 pointerInput 而不是 clickable：clickable 会让整层变成可聚焦节点，
                 // 抢走内容区的焦点。
                 .pointerInput(Unit) { detectTapGestures { dismissAndRestore() } }
