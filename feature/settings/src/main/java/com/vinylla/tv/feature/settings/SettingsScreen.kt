@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -78,7 +76,11 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.focusRingOuter
+import com.vinylla.tv.designsystem.FocusKey
+import com.vinylla.tv.designsystem.FocusRegistry
+import com.vinylla.tv.designsystem.rememberFocusRegistry
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -212,18 +214,20 @@ fun SettingsScreen(
         onDispose { importServer.stop() }
     }
 
+    // 契约 v1 §2：本页唯一一张焦点注册表；页面控件一律经它取 requester，不再各自 remember。
+    val focusRegistry = rememberFocusRegistry("settings")
     // 二级页返回时的焦点落点：「音源管理」那一行。
-    val manageRowFocus = remember { FocusRequester() }
+    val manageRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 0)) }
     // 本页首焦点：「音乐平台」第一颗 chip（rail → 内容区 的落点）。
     // 以前首焦点挂在「音源管理」行上，进场时 bringIntoView 把首屏滚到中间，
     // 真机上第一张卡「音乐平台」被裁掉一半——这就是那处裁切的根因。
-    val firstChipFocus = remember { FocusRequester() }
+    val firstChipFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "chips", 0)) }
     // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
-    val phoneImportButtonFocus = remember { FocusRequester() }
+    val phoneImportButtonFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "tools", 0)) }
     // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
-    val sourcePageAnchorFocus = remember { FocusRequester() }
+    val sourcePageAnchorFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "anchor", 0)) }
     val entry = entryFocus ?: firstChipFocus
-    val bannerFocus = remember { FocusRequester() }
+    val bannerFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "banner", 0)) }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
     // 待确认删除的音源：非空 = 危险操作确认弹层打开。触发按钮的 requester 一起存下，取消后归还给它。
@@ -279,6 +283,7 @@ fun SettingsScreen(
                 onInstallUpdate = onInstallUpdate,
                 onManageSources = { showSourceManager = true },
                 manageRowFocus = manageRowFocus,
+                focusRegistry = focusRegistry,
                 firstChipFocus = firstChipFocus,
                 bannerText = bannerText,
                 bannerIsError = bannerIsError,
@@ -372,6 +377,8 @@ private fun SettingsGroupsPage(
     onInstallUpdate: () -> Unit,
     onManageSources: () -> Unit,
     manageRowFocus: FocusRequester,
+    /** 本页焦点注册表（契约 §2）：组内行 / 横幅的 requester 全部从它派生。 */
+    focusRegistry: FocusRegistry,
     /** 本页首焦点：第一颗平台 chip。 */
     firstChipFocus: FocusRequester,
     bannerText: String?,
@@ -395,11 +402,11 @@ private fun SettingsGroupsPage(
     )
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
     // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
-    val cacheLimitRowFocus = remember { FocusRequester() }
-    val checkUpdateFocus = remember { FocusRequester() }
+    val cacheLimitRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 1)) }
+    val checkUpdateFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 2)) }
     // 清理 / 清空两行：确认弹层的焦点落点（取消与确认都回这一行）。
-    val audioCacheRowFocus = remember { FocusRequester() }
-    val addressCacheRowFocus = remember { FocusRequester() }
+    val audioCacheRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 3)) }
+    val addressCacheRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 4)) }
 
     Column(
         modifier = Modifier
@@ -682,22 +689,9 @@ private fun SettingDivider() {
 }
 
 /**
- * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`，
- * 因为本页的可点控件已改成「非可点 Surface + [Modifier.clickable]」——
- * 库里的可点 Surface 只实现遥控器键路径（见 [clickable] 调用点注释），焦点缩放要自己给。
+ * 焦点缩放已统一到 designsystem 的 [com.vinylla.tv.designsystem.vinyllaFocusScale]
+ * （契约 §7 唯一一套：1.04 + spring(1f,520f)），本页不再保留私有 1.01/1.04 分档。
  */
-@Composable
-private fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
-    val value by animateFloatAsState(
-        targetValue = if (focused) scale else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "focusScaleAt",
-    )
-    return this.graphicsLayer {
-        scaleX = value
-        scaleY = value
-    }
-}
 
 /**
  * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
@@ -725,7 +719,6 @@ private fun SettingActionRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusChip)
-    val bringIntoView = remember { BringIntoViewRequester() }
     val desc = buildString {
         append(title)
         if (!meta.isNullOrBlank()) append("，$meta")
@@ -733,18 +726,13 @@ private fun SettingActionRow(
         if (valueLabel != null) append("，$valueLabel")
     }
 
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .focusRingOuter(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(
@@ -753,8 +741,7 @@ private fun SettingActionRow(
                 .defaultMinSize(minHeight = SettingsRowMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -880,10 +867,9 @@ private fun SettingsChip(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .focusRingOuter(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
                 enabled = enabled,
             ),
     ) {
@@ -892,7 +878,7 @@ private fun SettingsChip(
                 .defaultMinSize(minHeight = SettingsChipMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.04f)
+                .vinyllaFocusScale(focused)
                 .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -973,10 +959,9 @@ private fun MessageBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .focusRingOuter(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(
@@ -984,7 +969,7 @@ private fun MessageBanner(
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onDismiss)
                 .onPreviewKeyEvent { event ->
                     // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
@@ -1156,28 +1141,21 @@ private fun SourceRow(
     var focused by remember { mutableStateOf(false) }
     val removeButtonFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
-    val bringIntoView = remember { BringIntoViewRequester() }
-
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .focusRingOuter(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = { onToggle(!info.enabled) })
                 .semantics {
                     contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +

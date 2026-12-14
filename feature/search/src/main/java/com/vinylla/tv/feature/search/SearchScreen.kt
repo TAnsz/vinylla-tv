@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QrCode2
@@ -77,7 +75,10 @@ import com.vinylla.tv.designsystem.SkeletonListRow
 import com.vinylla.tv.designsystem.VinyllaIcons
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.VinyllaFilterChip
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.focusRingOuter
+import com.vinylla.tv.designsystem.FocusKey
+import com.vinylla.tv.designsystem.rememberFocusRegistry
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -144,12 +145,16 @@ fun SearchScreen(
             .fillMaxSize()
             .background(GlassTokens.Canvas),
     ) {
-        // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时页面自建。
-        val fieldFocus = remember(entryFocus) { entryFocus ?: FocusRequester() }
-        val keyboardFirstFocus = remember { FocusRequester() }
-        val firstResultFocus = remember { FocusRequester() }
-        val platformChipFocus = remember { FocusRequester() }
-        val phoneImportFocus = remember { FocusRequester() }
+        // 契约 v1 §2：本页唯一一张焦点注册表；页面控件一律经它取 requester，不再各自 remember。
+        val focusRegistry = rememberFocusRegistry("search")
+        // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时从注册表取。
+        val fieldFocus = remember(entryFocus) {
+            entryFocus ?: focusRegistry.newRequester(FocusKey.of("search", "input", 0))
+        }
+        val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "keyboard", 0)) }
+        val firstResultFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "results", 0)) }
+        val platformChipFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "platforms", 0)) }
+        val phoneImportFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "tools", 0)) }
 
         val keyboardState = rememberTvKeyboardState(query, onQueryChange)
 
@@ -471,18 +476,13 @@ private fun TrackResultRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
-    val bringIntoView = remember { BringIntoViewRequester() }
     val subtitle = searchResultSubtitle(track.singer, track.albumName)
-
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .focusRingOuter(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier
@@ -497,8 +497,7 @@ private fun TrackResultRow(
                     },
                 )
                 .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
                 .onPreviewKeyEvent { event ->
@@ -661,14 +660,14 @@ private fun TonalIconChip(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .focusRingOuter(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier
                 .height(44.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.02f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -703,13 +702,13 @@ private fun ClearTextButton(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .focusRingOuter(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier
                 .height(44.dp)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.02f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = "清空搜索词" },
             shape = shape,
@@ -729,25 +728,9 @@ private fun ClearTextButton(
 }
 
 /**
- * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`。
- *
- * 本模块的可点控件一律「非可点 `Surface` + `Modifier.clickable`」：
- * tv-material3 1.0.0 的可点 Surface 只实现遥控器路径（库字节码 `SurfaceKt.tvClickable`
- * = `handleDPadEnter + focusable + semantics`，相关三个类里 `pointerInput` /
- * `ClickableKt.clickable` 引用数为 0），真机上 tap 不响应，所以焦点缩放也要自己给。
+ * 焦点缩放已统一到 designsystem 的 [com.vinylla.tv.designsystem.vinyllaFocusScale]
+ * （契约 §7 唯一一套：1.04 + spring(1f,520f)），本页不再保留私有 1.01/1.02 分档。
  */
-@Composable
-internal fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
-    val value by animateFloatAsState(
-        targetValue = if (focused) scale else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "focusScaleAt",
-    )
-    return this.graphicsLayer {
-        scaleX = value
-        scaleY = value
-    }
-}
 
 /** 平台选择弹层：标题 20sp + 平台 chips（选中态由参数驱动，不硬编码平台）。 */
 @Composable
