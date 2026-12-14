@@ -22,9 +22,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -201,16 +205,20 @@ fun ErrorCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        // 可点 tv-material3 Surface 退场（契约 B-2）+ v2 白名单：非唯一主行动 → 次级。
+        val retryShape = RoundedCornerShape(GlassTokens.RadiusPill)
+        var retryFocused by remember { mutableStateOf(false) }
         androidx.tv.material3.Surface(
-            onClick = onRetry,
-            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(GlassTokens.RadiusPill)),
-            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                containerColor = GlassTokens.SurfaceL3,
+            shape = retryShape,
+            colors = androidx.tv.material3.SurfaceDefaults.colors(
+                containerColor = GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
-                focusedContainerColor = GlassTokens.PrimaryStart,
-                focusedContentColor = GlassTokens.OnPrimary,
             ),
-            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
+            modifier = Modifier
+                .onFocusChanged { retryFocused = it.isFocused }
+                .clickable(onClick = onRetry)
+                .focusRingOuter(focused = retryFocused, shape = retryShape)
+                .vinyllaFocusScale(retryFocused),
         ) {
             androidx.tv.material3.Text(
                 text = "重试",

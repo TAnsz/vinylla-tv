@@ -88,28 +88,25 @@ fun M3WideCard(
     onFocused: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
+    var focused by remember { mutableStateOf(false) }
 
+    // 可点 tv-material3 Surface 退场（契约 B-2）：非可点 Surface + clickable + 统一环。
     androidx.tv.material3.Surface(
-        onClick = onClick,
         modifier = modifier
             .width(200.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocused() },
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(onClick = onClick)
+            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusScale(focused),
+        shape = shape,
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
             containerColor = GlassTokens.SurfaceL2,
             contentColor = GlassTokens.Ink,
-            focusedContainerColor = GlassTokens.SurfaceL3,
         ),
-        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
-            border = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
-            ),
-            focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
-            ),
-        ),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Column {
             GlassCover(
@@ -272,34 +269,32 @@ fun M3IconButton(
     focusRequester: FocusRequester? = null,
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
+    var focused by remember { mutableStateOf(false) }
 
+    // 可点 tv-material3 Surface 退场（真机 tap 失效根因类别，契约 B-2）：
+    // 非可点 Surface 画底 + foundation clickable + focusRingOuter 统一焦点视觉。
     androidx.tv.material3.Surface(
-        onClick = onClick,
-        enabled = enabled,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .size(buttonSize)
-            .onFocusChanged { },
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-            containerColor = if (primary) GlassTokens.PrimaryStart else androidx.compose.ui.graphics.Color.Transparent,
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(enabled = enabled, onClick = onClick)
+            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusScale(focused),
+        shape = shape,
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
+            containerColor = when {
+                !enabled -> GlassTokens.PrimaryStart.copy(alpha = 0.4f)
+                primary -> GlassTokens.PrimaryStart
+                focused -> GlassTokens.SurfaceL3
+                else -> androidx.compose.ui.graphics.Color.Transparent
+            },
             contentColor = when {
                 primary -> GlassTokens.OnPrimary
                 active -> GlassTokens.PrimaryStart
                 else -> GlassTokens.Ink
             },
-            focusedContainerColor = if (primary) GlassTokens.PrimaryStart else GlassTokens.SurfaceL3,
-            focusedContentColor = if (primary) GlassTokens.OnPrimary else GlassTokens.Ink,
         ),
-        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
-            border = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(0.dp, androidx.compose.ui.graphics.Color.Transparent),
-            ),
-            focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
-            ),
-        ),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Box(contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(

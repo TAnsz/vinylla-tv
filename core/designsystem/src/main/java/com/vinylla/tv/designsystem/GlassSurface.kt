@@ -54,7 +54,10 @@ fun GlassSurface(
 
     Box(
         modifier = modifier
-            .focusIndicator(focused = focused, shape = shape, style = focusStyle)
+            // 契约 v2：焦点环统一 focusRingOuter（边界→1dp 间隙→2dp 外环），
+            // 环画在 clip 外不被裁；style 参数保留兼容旧调用点（INSET 视觉由
+            // 外环口径替代，历史差异在像素验收时统一）。
+            .focusRingOuter(focused = focused, shape = shape)
             .clip(shape)
             .background(targetColor),
     ) {

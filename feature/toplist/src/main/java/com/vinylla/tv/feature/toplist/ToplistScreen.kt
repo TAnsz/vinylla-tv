@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.toplist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,9 @@ import com.vinylla.tv.designsystem.GlassMediaCard
 import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.FocusStyle
+import com.vinylla.tv.designsystem.focusRingOuter
 import com.vinylla.tv.designsystem.glassAccentOf
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 
 /**
  * 排行榜：两段式。listId 为空显示榜单列表页；非空显示榜单曲目页。
@@ -200,27 +203,21 @@ private fun ToplistGridCard(
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     var focused by remember { mutableStateOf(false) }
 
+    // 可点 tv-material3 Surface 退场（契约 B-2，真机 tap 失效根因）：
+    // 非可点 Surface + foundation clickable + 统一 focusRingOuter。
     androidx.tv.material3.Surface(
-        onClick = onClick,
         modifier = modifier
             .height(TOPLIST_CARD_HEIGHT_DP.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused },
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-            containerColor = GlassTokens.SurfaceL2,
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusScale(focused),
+        shape = shape,
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
+            containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
             contentColor = GlassTokens.Ink,
-            focusedContainerColor = GlassTokens.SurfaceL3,
         ),
-        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
-            border = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor),
-            ),
-            focusedBorder = androidx.tv.material3.Border(
-                androidx.compose.foundation.BorderStroke(GlassTokens.FocusRingWidth, GlassTokens.PrimaryStart),
-            ),
-        ),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Column {
             Box {
