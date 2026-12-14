@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>vinylla · 设置</title>
+<link rel="stylesheet" href="css/tokens.css"/>
+<style>
+  .field { border-radius:14px; padding:10px 16px; font-size:14px; }
+  .row { height:52px; border-radius:14px; display:flex; align-items:center; gap:14px; padding:0 16px; }
+  .banner { border-radius:14px; padding:10px 16px; font-size:13px; font-weight:600; color:#fff;
+    background:linear-gradient(90deg, var(--warn), var(--accent)); display:none; }
+</style>
+</head>
+<body>
+<div class="aurora"><i class="aurora-blob b1"></i><i class="aurora-blob b2"></i><i class="aurora-blob b3"></i><i class="aurora-blob b4"></i></div>
+<div class="page">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span><span class="name">vinylla</span></div>
+    <nav class="tabs glass-l1" data-nav>
+      <a href="#home" class="tab" data-page="home">首页</a>
+      <a href="#search" class="tab" data-page="search">搜索</a>
+      <a href="#toplist" class="tab" data-page="toplist">榜单</a>
+      <a href="#settings" class="tab active" data-page="settings">设置</a>
+    </nav>
+  </header>
+
+  <div class="banner glass-l1" id="banner" style="margin-top:8px; background:linear-gradient(90deg,var(--warn),var(--accent)); color:#fff;">
+    请先填写服务端地址，可用手机扫码填写 → 按 OK 打开扫码页
+  </div>
+
+  <main style="flex:1; display:flex; gap:16px; margin-top:10px;">
+    <!-- 左：设置表单 -->
+    <section class="glass-l2" style="flex:1; border-radius:20px; padding:20px; display:flex; flex-direction:column; gap:10px;">
+      <div class="t-headline">设置</div>
+      <div class="row glass-l1" data-focusable tabindex="-1" data-field="server">
+        <span class="t-body t-2" style="width:90px">服务端地址</span>
+        <span class="t-body num" id="f-server" style="flex:1;overflow:hidden;white-space:nowrap">http://192.168.31.56:18090</span>
+      </div>
+      <div class="row glass-l1" data-focusable tabindex="-1" data-field="token">
+        <span class="t-body t-2" style="width:90px">Token</span>
+        <span class="t-body num" id="f-token" style="flex:1">未设置</span>
+      </div>
+      <div class="row glass-l1" data-focusable tabindex="-1" data-field="quality">
+        <span class="t-body t-2" style="width:90px">默认音质</span>
+        <span class="t-body" id="f-quality" style="flex:1">标准 128k</span>
+      </div>
+      <div class="row glass-l1" data-focusable tabindex="-1" data-act="test">
+        <span class="t-body" style="flex:1; font-weight:600">测试连接</span>
+        <span class="t-caption" id="test-result" style="color:var(--ink-2)">未测试</span>
+      </div>
+      <div class="row glass-l1" data-focusable tabindex="-1" data-act="pair">
+        <span class="t-body" style="flex:1; font-weight:600">手机扫码配对</span>
+        <span class="t-caption t-2">→</span>
+      </div>
+    </section>
+
+    <!-- 右：扫码面板 -->
+    <section class="glass-l2" id="pair-panel" style="width:300px; border-radius:20px; padding:20px; display:none; flex-direction:column; align-items:center; gap:12px;">
+      <div class="t-headline" style="font-size:20px">手机扫码配对</div>
+      <div class="glass-l3" style="width:180px;height:180px;border-radius:14px;display:flex;align-items:center;justify-content:center">
+        <img id="qr" alt="二维码" style="width:160px;height:160px"/>
+      </div>
+      <div class="t-caption t-2" id="pair-url" style="text-align:center">等待壳提供地址…</div>
+      <div class="t-caption t-2" style="text-align:center">手机与电视同一 Wi-Fi，扫码后填写服务端地址与 token</div>
+    </section>
+  </main>
+
+  <div class="hint glass-l1">↑ ↓ 选择 · 确定 编辑 · 返回 上一级</div>
+</div>
+<script src="js/nav.js"></script>
+<script src="js/keys.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pages/settings.js"></script>
+</body>
+</html>

@@ -1070,9 +1070,23 @@ private fun TabsRoot(
 
     LaunchedEffect(pendingEnterContent) {
         if (pendingEnterContent) {
+            // 内容页可能还在 Loading（骨架无可聚焦节点，contentFocus 未 attach），
+            // requestFocus 会抛 IllegalStateException——最多等 30 帧（约 0.5s）重试，
+            // 成功/失败都打 KeyWire（静默失败不可接受，P0 教训）。
             repeat(2) { withFrameNanos { } }
-            if (pendingEnterContent) {
-                runCatching { contentFocus.requestFocus() }
+            var attached = false
+            repeat(30) {
+                if (!pendingEnterContent) return@LaunchedEffect
+                attached = runCatching { contentFocus.requestFocus() }.isSuccess
+                if (attached) {
+                    android.util.Log.i("KeyWire", "enter-content -> ${tabs.getOrNull(selectedTab)?.label ?: selectedTab}")
+                    pendingEnterContent = false
+                    return@LaunchedEffect
+                }
+                withFrameNanos { }
+            }
+            if (!attached && pendingEnterContent) {
+                android.util.Log.w("KeyWire", "enter-content requestFocus failed: contentFocus not attached on tab=$selectedTab")
                 pendingEnterContent = false
             }
         }
@@ -1081,7 +1095,10 @@ private fun TabsRoot(
     // 切页后焦点钉在 rail 对应项上：进二级页/加载态若无内容焦点可落，
     // 焦点回落也不再触发任何切页（onItemFocused 只同步事实）。
     LaunchedEffect(selectedTab) {
-        runCatching { tabFocusList[selectedTab].requestFocus() }
+        val ok = runCatching { tabFocusList[selectedTab].requestFocus() }.isSuccess
+        if (!ok) {
+            android.util.Log.w("KeyWire", "rail-focus requestFocus failed: tab=$selectedTab not attached")
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

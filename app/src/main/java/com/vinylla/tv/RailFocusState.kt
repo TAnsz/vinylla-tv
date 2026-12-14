@@ -90,3 +90,22 @@ object RailLayout {
         return labelWidth <= available
     }
 }
+
+/**
+ * 每页「首焦点 key」声明表（焦点契约：容器请求的 requester 必须挂在该页
+ * 首个可聚焦控件上）。6 页全量声明、非空断言在单测钉死；
+ * 挂载事实见 MainActivity 各页 entryFocus=contentFocus → 页内控件。
+ */
+object PageEntry {
+    /** 页号 → 首焦点说明（页号与 MainActivity TAB_* 一致）。 */
+    val ENTRY_KEYS: Map<Int, String> = mapOf(
+        0 to "home:chips:0",            // 首页：平台 chip 首颗
+        1 to "library:left:0",          // 播放列表：左栏首行
+        2 to "playlist:playall:0",      // 歌单详情：「播放全部」
+        3 to "toplist:cards:0",         // 榜单：首卡
+        4 to "search:input:0",          // 搜索：搜索框
+        5 to "settings:chips:0",        // 设置：音乐平台首 chip
+    )
+
+    fun keyFor(tab: Int): String? = ENTRY_KEYS[tab]
+}

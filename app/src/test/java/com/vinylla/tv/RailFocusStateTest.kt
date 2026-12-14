@@ -121,4 +121,15 @@ class RailFocusStateTest {
         assertEquals(4f / 3f, com.vinylla.tv.designsystem.tvDensityFactor(1.5f), 0.001f)
         assertEquals(1f, com.vinylla.tv.designsystem.tvDensityFactor(com.vinylla.tv.designsystem.DesignDensity))
     }
+
+    @Test
+    fun `every page declares a non-blank entry focus key`() {
+        // 6 页全量：首焦点 key 声明表（容器 contentFocus 必须挂到该页首控件）。
+        for (tab in 0..5) {
+            val key = PageEntry.keyFor(tab)
+            org.junit.Assert.assertNotNull("tab=$tab 缺首焦点 key", key)
+            org.junit.Assert.assertTrue("tab=$tab key 为空", key!!.isNotBlank())
+        }
+        org.junit.Assert.assertNull(PageEntry.keyFor(6))
+    }
 }

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>vinylla · 首页</title>
+<link rel="stylesheet" href="css/tokens.css"/>
+</head>
+<body>
+<div class="aurora"><i class="aurora-blob b1"></i><i class="aurora-blob b2"></i><i class="aurora-blob b3"></i><i class="aurora-blob b4"></i></div>
+<div class="page">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span><span class="name">vinylla</span></div>
+    <nav class="tabs glass-l1" data-nav>
+      <a href="#home" class="tab" data-page="home">首页</a>
+      <a href="#search" class="tab" data-page="search">搜索</a>
+      <a href="#toplist" class="tab" data-page="toplist">榜单</a>
+      <a href="#settings" class="tab" data-page="settings">设置</a>
+    </nav>
+    <div class="mini glass-l2" data-focusable>
+      <img class="cover" alt="" src=""/>
+      <div><div class="t-caption" style="font-weight:700">— · —</div><div class="t-caption t-2">00:00/00:00</div></div>
+    </div>
+  </header>
+
+  <main style="flex:1; display:flex; flex-direction:column; gap:16px; margin-top:4px;">
+    <!-- 主视觉大卡 896×210 -->
+    <section class="hero glass-l3" data-focusable data-hero tabindex="-1"
+      style="height:210px; border-radius:20px; display:flex; align-items:center; padding:0 32px; gap:24px;">
+      <div class="hero-cover" style="width:170px;height:170px;border-radius:20px;background:linear-gradient(135deg,#B9CBFF,#D3BDFF);flex:0 0 auto;"></div>
+      <div style="flex:1">
+        <div class="t-caption" style="color:var(--primary);font-weight:700;margin-bottom:6px">热歌榜 · 正在热映</div>
+        <div class="t-display" id="hero-title">晴 天</div>
+        <div class="t-body-l t-2" id="hero-artist" style="margin-top:4px">周杰伦</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <span class="pill t-caption glass-l1" style="padding:4px 12px">AI 推荐</span>
+          <span class="pill t-caption glass-l1" style="padding:4px 12px">128k</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:5px;align-self:flex-end;padding-bottom:24px">
+        <i style="width:8px;height:8px;border-radius:9px;background:var(--primary)"></i>
+        <i style="width:8px;height:8px;border-radius:9px;background:rgba(91,107,255,.25)"></i>
+        <i style="width:8px;height:8px;border-radius:9px;background:rgba(91,107,255,.25)"></i>
+      </div>
+    </section>
+
+    <!-- 三行横条 -->
+    <section class="glass-l2" style="border-radius:20px; padding:16px 20px; flex:1; display:flex; flex-direction:column; gap:8px;">
+      <div class="t-headline" style="font-size:20px;">热歌 TOP 6</div>
+      <div id="rows" style="display:flex; flex-direction:column; gap:6px; flex:1;"></div>
+    </section>
+  </main>
+
+  <div class="hint glass-l1">← → ↑ ↓ 移动 · 确定 选择 · 返回 上一级</div>
+</div>
+<script src="js/nav.js"></script>
+<script src="js/keys.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pages/home.js"></script>
+</body>
+</html>

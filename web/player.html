@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>vinylla · 播放</title>
+<link rel="stylesheet" href="css/tokens.css"/>
+<style>
+  .ctl { width:76px; height:64px; border-radius:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .ctl .g { font-size:22px; }
+  .progress { height:6px; border-radius:3px; background:rgba(91,107,255,.18); position:relative; flex:1; }
+  .progress .bar { position:absolute; left:0; top:0; bottom:0; border-radius:3px;
+    background:linear-gradient(90deg,var(--primary),var(--mint)); width:0%; }
+</style>
+</head>
+<body>
+<div class="aurora"><i class="aurora-blob b1"></i><i class="aurora-blob b2"></i><i class="aurora-blob b3"></i><i class="aurora-blob b4"></i></div>
+<div class="page">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span><span class="name">vinylla</span></div>
+    <div class="pill glass-l1 t-caption" id="quality-tag" style="padding:5px 14px">标准 128k</div>
+  </header>
+
+  <main style="flex:1; display:flex; gap:32px; align-items:center; margin-top:4px;">
+    <div class="hero-cover" id="cover"
+      style="width:300px;height:300px;border-radius:20px;background:linear-gradient(135deg,#B9CBFF,#D3BDFF);flex:0 0 auto;
+             box-shadow:0 20px 60px rgba(91,107,255,.18);"></div>
+    <div style="flex:1; display:flex; flex-direction:column; gap:14px;">
+      <div>
+        <div class="t-display" id="title" style="font-size:36px;">—</div>
+        <div class="t-body-l t-2" id="artist" style="margin-top:4px">—</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="t-caption t-2 num" id="t-cur">0:00</span>
+        <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
+        <span class="t-caption t-2 num" id="t-dur">0:00</span>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <button class="ctl glass-l2" data-focusable tabindex="-1" data-act="prev"><span class="g">⏮</span><span class="t-caption">上一首</span></button>
+        <button class="ctl glass-l2" data-focusable tabindex="-1" data-act="toggle" id="btn-toggle"><span class="g" id="g-toggle">▶</span><span class="t-caption" id="l-toggle">播放</span></button>
+        <button class="ctl glass-l2" data-focusable tabindex="-1" data-act="next"><span class="g">⏭</span><span class="t-caption">下一首</span></button>
+        <button class="ctl glass-l2" data-focusable tabindex="-1" data-act="back"><span class="g">↩</span><span class="t-caption">返回</span></button>
+      </div>
+    </div>
+  </main>
+
+  <div class="hint glass-l1">← → 切按钮 · 确定 执行 · 返回 回列表</div>
+</div>
+<script src="js/nav.js"></script>
+<script src="js/keys.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pages/player.js"></script>
+</body>
+</html>
