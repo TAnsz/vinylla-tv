@@ -76,14 +76,21 @@ fun HomeScreen(
     onPlatformChange: (String) -> Unit = {},
 ) {
     val firstPlaylistFocus = remember { FocusRequester() }
-    // 首页焦点入口 = 平台 chip 行第一颗；外层 entryFocus 仍接 chip 行（外部语义不变）。
-    val firstChipFocus = entryFocus ?: remember { FocusRequester() }
+    // 首项 requester 独立（EntryAnchor 持 entryFocus 常驻锚点，就绪后转交 chip 首颗）。
+    val firstChipFocus = remember { FocusRequester() }
     // hero「播放全部」：稿里 hero 有这个主按钮（用户 12-14 拍板加回、不要收藏）。
     val heroPlayAllFocus = remember { FocusRequester() }
     // perf: debug counter —— 首页根内容每次重组 +1（release 由 enabled 开关短路）
     SideEffect { com.vinylla.tv.designsystem.perf.PerfCounters.bump(com.vinylla.tv.designsystem.perf.PerfCounters.Counter.HOME) }
 
     DeviceScaleBox(modifier = modifier) {
+        // 进内容锚点（trampoline）：常驻可聚焦；容器 → 进来先落这里，
+        // 内容就绪后转交平台 chip 首颗，只转交一次。
+        com.vinylla.tv.designsystem.EntryAnchor(
+            entryFocus = entryFocus ?: remember { FocusRequester() },
+            firstItemFocus = firstChipFocus,
+            readyKey = state,
+        )
         when (state) {
             HomeUiState.Loading -> {
                 // 状态规范稿骨架：hero 一块 + 两行各 4 个卡片位（无缓存真空时才显示）。

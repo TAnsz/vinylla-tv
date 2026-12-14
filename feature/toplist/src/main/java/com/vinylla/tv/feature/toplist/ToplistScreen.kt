@@ -86,6 +86,14 @@ fun ToplistScreen(
     focusTrackKey: String? = null,
 ) {
     DeviceScaleBox(modifier = modifier) {
+        // 进内容锚点（trampoline）：常驻；两个子页共用（readyKey=当前态），
+        // 就绪后列表页转交首卡 / 曲目页转交「播放全部」。
+        val anchorEntry = entryFocus ?: remember { FocusRequester() }
+        com.vinylla.tv.designsystem.EntryAnchor(
+            entryFocus = anchorEntry,
+            firstItemFocus = null, // 子页内部自转交（各自有 readyKey 驱动），锚点只承接
+            readyKey = detailState ?: listState,
+        )
         if (detailState != null) {
             ToplistDetailPage(
                 state = detailState,
@@ -93,7 +101,7 @@ fun ToplistScreen(
                 onPlayAll = onPlayAll,
                 onTrackClick = onTrackClick,
                 onBack = onBack,
-                entryFocus = entryFocus,
+                entryFocus = anchorEntry,
                 focusTrackKey = focusTrackKey,
             )
         } else {
@@ -101,7 +109,7 @@ fun ToplistScreen(
                 state = listState,
                 platformId = platformId,
                 onToplistClick = onToplistClick,
-                entryFocus = entryFocus,
+                entryFocus = anchorEntry,
             )
         }
     }
@@ -115,10 +123,15 @@ private fun ToplistListPage(
     onToplistClick: (String) -> Unit,
     entryFocus: FocusRequester?,
 ) {
-    val firstCardFocus = entryFocus ?: remember { FocusRequester() }
-    // 外层没传 entryFocus 时页内自落第一张卡；传了则由外层（rail 切页）把焦点交给这里。
+    val firstCardFocus = remember { FocusRequester() }
+    // 锚点（常驻）→ 内容就绪转交首卡：EntryAnchor 在外层承接 entryFocus，
+    // 这里用 readyKey=state 驱动一次转交（与锚点语义一致：只转交一次）。
     LaunchedEffect(state) {
-        if (entryFocus == null) runCatching { firstCardFocus.requestFocus() }
+        val target = when (state) {
+            is ToplistUiState.Content -> if (state.toplists.isNotEmpty()) firstCardFocus else null
+            else -> null
+        }
+        if (target != null) runCatching { target.requestFocus() }
     }
 
     Column(

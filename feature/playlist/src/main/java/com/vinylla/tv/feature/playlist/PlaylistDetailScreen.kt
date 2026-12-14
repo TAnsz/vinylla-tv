@@ -66,10 +66,16 @@ fun PlaylistDetailScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
 ) {
-    val playAllFocus = entryFocus ?: remember { FocusRequester() }
+    val playAllFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
 
     DeviceScaleBox(modifier = modifier) {
+        // 进内容锚点（trampoline）：常驻；就绪后转交「播放全部」。
+        com.vinylla.tv.designsystem.EntryAnchor(
+            entryFocus = entryFocus ?: remember { FocusRequester() },
+            firstItemFocus = playAllFocus,
+            readyKey = state,
+        )
         when (state) {
             PlaylistUiState.Loading -> Box(
                 modifier = Modifier.fillMaxSize(),

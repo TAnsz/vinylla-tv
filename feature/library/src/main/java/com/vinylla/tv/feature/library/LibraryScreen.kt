@@ -94,12 +94,20 @@ fun LibraryScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
     var deleteTarget by remember { mutableStateOf<UserPlaylistUi?>(null) }
-    val firstRowFocus = entryFocus ?: remember { FocusRequester() }
+    // 首行 requester 独立（EntryAnchor 持 entryFocus 常驻锚点，首项就绪后转交）。
+    val firstRowFocus = remember { FocusRequester() }
     // 弹层关闭焦点归还目标：「＋新建」与右栏「重命名/删除」按钮。
     val createButtonFocus = remember { FocusRequester() }
     val rowActionFocus = remember { FocusRequester() }
 
     DeviceScaleBox(modifier = modifier) {
+        // 进内容锚点（trampoline）：常驻可聚焦，容器 → 进来先落这里；
+        // 内容就绪（state 变 Content）后转交左栏首行，只转交一次。
+        com.vinylla.tv.designsystem.EntryAnchor(
+            entryFocus = entryFocus ?: remember { FocusRequester() },
+            firstItemFocus = firstRowFocus,
+            readyKey = state,
+        )
         when (state) {
             LibraryUiState.Loading -> {
                 // 状态规范稿骨架：左栏 4 行占位。

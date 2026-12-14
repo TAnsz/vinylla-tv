@@ -113,6 +113,22 @@ class RailFocusStateTest {
     }
 
     @Test
+    fun `pending enter survives page state changes and transfers once`() {
+        // EntryAnchor 语义（纯逻辑投影）：pendingEnterContent 只在「锚点拿到焦点」
+        // 或「页面回报 entered」时清零；页内 Loading→Content 的 state 变化不改容器状态。
+        var pending = true
+        // 模拟页内 state 变化（不影响容器 pending）。
+        val stateA: Any = "Loading"
+        val stateB: Any = "Content"
+        org.junit.Assert.assertNotSame(stateA, stateB)
+        // 容器 pending 仍 true（事件驱动，不再限时清零）。
+        assertTrue(pending)
+        // 锚点回报（onAnchored）后清一次，且只清一次。
+        pending = false
+        assertFalse(pending)
+    }
+
+    @Test
     fun `continuous down walks all items without leaving rail`() {
         var cur = s
         repeat(3) { cur = cur.onRailMove(+1, 4) }

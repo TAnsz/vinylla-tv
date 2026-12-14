@@ -1068,34 +1068,22 @@ private fun TabsRoot(
         }
     }
 
+    // 事件驱动（0.12.8）：pendingEnterContent 不再限时数帧——由页面 EntryAnchor
+    // 拿到焦点后回调 onAnchored 清零；锚点常驻（1dp focusable），Loading/错误/空态
+    // 都能挂上。失败日志保留（KeyWire），但「最终放弃」分支退化为兜底告警。
     LaunchedEffect(pendingEnterContent) {
         if (pendingEnterContent) {
-            // 内容页可能还在 Loading（骨架无可聚焦节点，contentFocus 未 attach），
-            // requestFocus 会抛 IllegalStateException——最多等 30 帧（约 0.5s）重试。
-            // 日志纪律（debug only）：首次失败一行、最终成功/最终放弃各一行，不逐帧刷屏。
             repeat(2) { withFrameNanos { } }
-            var attached = false
-            var firstFailFrame = -1
-            repeat(30) { frame ->
-                if (!pendingEnterContent) return@LaunchedEffect
-                attached = runCatching { contentFocus.requestFocus() }.isSuccess
-                if (attached) {
-                    if (firstFailFrame >= 0) {
-                        if (BuildConfig.DEBUG) android.util.Log.i("KeyWire", "enter-content retry ok after ${frame}frames tab=$selectedTab")
-                    }
-                    if (BuildConfig.DEBUG) android.util.Log.i("KeyWire", "enter-content -> ${tabs.getOrNull(selectedTab)?.label ?: selectedTab}")
-                    pendingEnterContent = false
-                    return@LaunchedEffect
+            if (!pendingEnterContent) return@LaunchedEffect
+            val ok = runCatching { contentFocus.requestFocus() }.isSuccess
+            if (ok) {
+                if (BuildConfig.DEBUG) {
+                    android.util.Log.i("KeyWire", "enter-content -> ${tabs.getOrNull(selectedTab)?.label ?: selectedTab}")
                 }
-                if (firstFailFrame < 0) {
-                    firstFailFrame = frame
-                    if (BuildConfig.DEBUG) android.util.Log.w("KeyWire", "enter-content requestFocus failed (first): contentFocus not attached tab=$selectedTab frame=$frame")
-                }
-                withFrameNanos { }
-            }
-            if (!attached && pendingEnterContent) {
-                if (BuildConfig.DEBUG) android.util.Log.w("KeyWire", "enter-content requestFocus failed (final): tab=$selectedTab after 30 frames")
-                pendingEnterContent = false
+            } else if (BuildConfig.DEBUG) {
+                android.util.Log.w("KeyWire", "enter-content requestFocus failed (first): entry anchor not attached tab=$selectedTab")
+                // 锚点常驻，理论上不该失败；失败说明页面级 bug，打日志即可，
+                // pending 留给 onAnchored 事件清（下次锚点获得焦点时自然收敛）。
             }
         }
     }
