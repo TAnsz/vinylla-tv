@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -787,7 +789,7 @@ private fun SettingActionRow(
                     }
                 }
                 if (actionLabel != null) {
-                    StaticChip(label = actionLabel, focused = focused, enabled = enabled)
+                    StaticChip(label = actionLabel, enabled = enabled)
                 }
                 if (valueLabel != null) {
                     Row(
@@ -895,15 +897,14 @@ private fun SettingsChip(
                 .semantics { contentDescription = desc },
             shape = shape,
             colors = SurfaceDefaults.colors(
+                // 契约 v2：**焦点不改变填充色**（焦点只由外环表达），
+                // 主色实心只留给「选中态」——焦点时再升一档 PrimaryEnd 会被误读成另一个选中值。
                 containerColor = when {
                     !enabled -> GlassTokens.SurfaceL1
-                    selected && focused -> GlassTokens.PrimaryEnd
                     selected -> GlassTokens.PrimaryStart
-                    focused -> GlassTokens.SurfaceL3
                     else -> GlassTokens.SurfaceL2
                 },
-                // 反色配对：主色实底（含焦点 PrimaryEnd）→ on-primary 白字；
-                // 浅底 → 墨色；禁用态最浅底 → 次色，保证「不可点」看得出且仍可读。
+                // 反色配对：主色实底（选中）→ on-primary 白字；浅底 → 墨色；禁用 → 次色。
                 contentColor = when {
                     !enabled -> GlassTokens.InkMuted
                     selected -> GlassTokens.OnPrimary
@@ -924,32 +925,27 @@ private fun SettingsChip(
     }
 }
 
-/** 行内「动作」chip 的静态版本（视觉与可聚焦 chip 一致，但不抢焦点）。 */
+/**
+ * 行内「动作」chip 的静态版本（不抢焦点，整行是焦点目标）。
+ *
+ * 契约 v2：这类动作按钮一律**次级样式**——底 `#dfe8ff`、墨色字、1dp `#c5c5d8` 描边；
+ * **焦点不再把它染成主色实心**（旧实现 `focused -> PrimaryEnd` 正是用户说的
+ * 「按钮到处都是蓝色，跟选中分不清」）。焦点由整行的外环表达。
+ */
 @Composable
-private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
+private fun StaticChip(label: String, enabled: Boolean) {
     val shape = RoundedCornerShape(percent = 50)
     Box(
         modifier = Modifier
             .defaultMinSize(minHeight = SettingsChipMinHeight)
-            .background(
-                color = when {
-                    !enabled -> GlassTokens.SurfaceL1
-                    focused -> GlassTokens.PrimaryEnd
-                    else -> GlassTokens.SurfaceL2
-                },
-                shape = shape,
-            )
+            .background(if (enabled) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1, shape)
+            .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)
             .padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceXs),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            // 反色配对：焦点态升为 PrimaryEnd 实底 → 白字；禁用 → 次色；其余墨色。
-            color = when {
-                !enabled -> GlassTokens.InkMuted
-                focused -> GlassTokens.OnPrimary
-                else -> GlassTokens.Ink
-            },
+            color = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,
             style = GlassTokens.TypeBody,
             maxLines = 1,
         )
@@ -1094,7 +1090,8 @@ private fun SourceManagerPage(
         Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
             GlassButton(
                 label = "从本地导入脚本",
-                kind = GlassButtonKind.Primary,
+                // 契约 v2：primary 实心只留给「唯一主行动（播放/hero）、选中态、危险操作」；
+                // 音源页的导入按钮不在此列，改次级（底 #dfe8ff + 墨色字 + 描边），焦点靠外环。
                 onClick = onImportClick,
                 focusRequester = importButtonFocus,
             )
