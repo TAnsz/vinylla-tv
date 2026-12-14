@@ -1071,22 +1071,30 @@ private fun TabsRoot(
     LaunchedEffect(pendingEnterContent) {
         if (pendingEnterContent) {
             // 内容页可能还在 Loading（骨架无可聚焦节点，contentFocus 未 attach），
-            // requestFocus 会抛 IllegalStateException——最多等 30 帧（约 0.5s）重试，
-            // 成功/失败都打 KeyWire（静默失败不可接受，P0 教训）。
+            // requestFocus 会抛 IllegalStateException——最多等 30 帧（约 0.5s）重试。
+            // 日志纪律（debug only）：首次失败一行、最终成功/最终放弃各一行，不逐帧刷屏。
             repeat(2) { withFrameNanos { } }
             var attached = false
-            repeat(30) {
+            var firstFailFrame = -1
+            repeat(30) { frame ->
                 if (!pendingEnterContent) return@LaunchedEffect
                 attached = runCatching { contentFocus.requestFocus() }.isSuccess
                 if (attached) {
-                    android.util.Log.i("KeyWire", "enter-content -> ${tabs.getOrNull(selectedTab)?.label ?: selectedTab}")
+                    if (firstFailFrame >= 0) {
+                        if (BuildConfig.DEBUG) android.util.Log.i("KeyWire", "enter-content retry ok after ${frame}frames tab=$selectedTab")
+                    }
+                    if (BuildConfig.DEBUG) android.util.Log.i("KeyWire", "enter-content -> ${tabs.getOrNull(selectedTab)?.label ?: selectedTab}")
                     pendingEnterContent = false
                     return@LaunchedEffect
+                }
+                if (firstFailFrame < 0) {
+                    firstFailFrame = frame
+                    if (BuildConfig.DEBUG) android.util.Log.w("KeyWire", "enter-content requestFocus failed (first): contentFocus not attached tab=$selectedTab frame=$frame")
                 }
                 withFrameNanos { }
             }
             if (!attached && pendingEnterContent) {
-                android.util.Log.w("KeyWire", "enter-content requestFocus failed: contentFocus not attached on tab=$selectedTab")
+                if (BuildConfig.DEBUG) android.util.Log.w("KeyWire", "enter-content requestFocus failed (final): tab=$selectedTab after 30 frames")
                 pendingEnterContent = false
             }
         }
@@ -1096,7 +1104,7 @@ private fun TabsRoot(
     // 焦点回落也不再触发任何切页（onItemFocused 只同步事实）。
     LaunchedEffect(selectedTab) {
         val ok = runCatching { tabFocusList[selectedTab].requestFocus() }.isSuccess
-        if (!ok) {
+        if (!ok && BuildConfig.DEBUG) {
             android.util.Log.w("KeyWire", "rail-focus requestFocus failed: tab=$selectedTab not attached")
         }
     }
@@ -1200,13 +1208,19 @@ private fun TabsRoot(
                     // P0：原「焦点即切换」让进详情页后焦点回落 rail 把页弹回首页。
                     // → 或确定 = 进内容区（显式 pendingEnterContent）；← 回 rail 走页面侧回调。
                     onSelected = { index ->
-                        // 仅确定键（clickable onClick）路径：显式用户操作，允许切页。
-                        onTabSelected(index)
-                        railFocus = railFocus.copy(
-                            selectedIndex = index,
-                            lastRailIndex = index,
-                            focusOnRail = true,
-                        )
+                        // 确定键语义（总管 12-14 细分）：非当前项 = 只切页（用户还在选页，
+                        // 不进内容）；当前项 = 进内容（与 → 等价）。判定只看 index==selectedTab。
+                        if (index == selectedTab) {
+                            railFocus = railFocus.onEnterContent()
+                            pendingEnterContent = true
+                        } else {
+                            onTabSelected(index)
+                            railFocus = railFocus.copy(
+                                selectedIndex = index,
+                                lastRailIndex = index,
+                                focusOnRail = true,
+                            )
+                        }
                     },
                     onRailMove = { delta ->
                         val next = (railFocus.selectedIndex + delta).coerceIn(0, tabs.size - 1)

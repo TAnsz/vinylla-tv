@@ -91,6 +91,28 @@ class RailFocusStateTest {
     }
 
     @Test
+    fun `OK on non-current rail item only switches page and stays on rail`() {
+        // 总管 12-14 细分：焦点在 rail 非当前项按确定 = 切页，不进内容。
+        val atHome = RailFocusState.initial(0)
+        val switched = atHome.copy(
+            selectedIndex = 2,
+            lastRailIndex = 2,
+            focusOnRail = true,
+        )
+        assertTrue(switched.focusOnRail)
+        assertEquals(2, switched.selectedIndex)
+    }
+
+    @Test
+    fun `OK on current rail item enters content`() {
+        // 当前项按确定 = 进内容（与 → 等价）。
+        val atCurrent = RailFocusState.initial(2)
+        val entered = atCurrent.onEnterContent()
+        assertFalse(entered.focusOnRail)
+        assertEquals(2, entered.lastRailIndex)
+    }
+
+    @Test
     fun `continuous down walks all items without leaving rail`() {
         var cur = s
         repeat(3) { cur = cur.onRailMove(+1, 4) }
