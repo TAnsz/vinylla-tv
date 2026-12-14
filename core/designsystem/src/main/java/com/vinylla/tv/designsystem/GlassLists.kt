@@ -108,7 +108,7 @@ fun GlassListRow(
     GlassSurface(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -247,7 +247,7 @@ fun GlassMediaCard(
             // 按稿预留：封面 84dp + 两行标题(19sp×2) + 一行副标题(16sp) + 间距/内边距，最小高 176dp。
             .defaultMinSize(minHeight = 176.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()

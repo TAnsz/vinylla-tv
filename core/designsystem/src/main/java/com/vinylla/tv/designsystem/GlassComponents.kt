@@ -148,13 +148,13 @@ fun GlassTabPill(
             // 设计稿 56px / 最小宽 120px（px ÷ 2 见 GlassTokens 尺寸口径）
             .height(28.dp)
             .defaultMinSize(minWidth = 60.dp)
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .onFocusChanged { focused = it.isFocused }
             // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target，
             // 导致方向键导航异常（对齐 JetStream 的 Button(focusable(enabled = false))）。
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
-            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.BORDER)
+            .focusRingOuter(focused = focused, shape = shape)
             .clip(shape)
             .background(
                 if (selected || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1,
@@ -195,7 +195,7 @@ fun GlassButton(
 
     val base = modifier
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .focusScale(focused)
+        .vinyllaFocusScale(focused)
         .onFocusChanged { focused = it.isFocused }
         // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
         .clickable(enabled = enabled, onClick = onClick)
@@ -207,7 +207,7 @@ fun GlassButton(
                 // 设计稿 56px / 最小宽 96px
                 .height(28.dp)
                 .defaultMinSize(minWidth = 48.dp)
-                .focusIndicator(focused = focused, shape = shape, style = FocusStyle.INSET),
+                .focusRingOuter(focused = focused, shape = shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -226,7 +226,7 @@ fun GlassButton(
             // 设计稿 72px / 最小宽 180px
             .height(36.dp)
             .defaultMinSize(minWidth = 90.dp)
-            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
+            .focusRingOuter(focused = focused, shape = shape)
             .clip(shape)
             .then(
                 if (primary) {
@@ -394,14 +394,14 @@ fun GlassMiniPlayer(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // 设计稿 72px
             .height(36.dp)
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .onFocusChanged { focused = it.isFocused }
             // 不加 focusable()：clickable 已让节点可聚焦，再加会出现两个 focus target。
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
             }
-            .focusIndicator(focused = focused, shape = shape, style = FocusStyle.GLOW)
+            .focusRingOuter(focused = focused, shape = shape)
             .clip(shape)
             .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)
             .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)

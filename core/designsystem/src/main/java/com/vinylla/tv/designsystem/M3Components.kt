@@ -144,6 +144,10 @@ fun M3WideCard(
  * 12-13 真机像素审计发现 drawWithContent 画环不落地（环与填充同色、间隙没留出来）：
  * 改为「Modifier.border 画在容器边界 + 内层 padding(2.dp) 留出环内半+间隙」的实布局画法，
  * border 由 compose 保证可见，不依赖 draw 顺序。未选中项无任何环。
+ * **口径说明（不是两套）**：本 border 画法与 `focusRingOuter` 的三段口径完全等价
+ * （边界→1dp 间隙→2dp primary 环），单独实现的原因：rail 项是实布局边框 +
+ * 真机像素审计过的稳定画法，且 border 外半天然落在 rail padding 内不被裁；
+ * 视觉参数取自同一 `VinyllaFocusSpec`（2dp/1dp/primary），改动只允许发生在那里。
  */
 @Composable
 fun M3NavItem(
@@ -179,7 +183,7 @@ fun M3NavItem(
                     Modifier
                 },
             )
-            .focusScale(focused),
+            .vinyllaFocusScale(focused),
     ) {
         // 内层药丸：ringed 时先让出 2dp 再画实心。
         Row(
