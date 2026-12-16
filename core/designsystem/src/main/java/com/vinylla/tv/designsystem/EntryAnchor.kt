@@ -62,9 +62,12 @@ fun EntryAnchor(
 
     LaunchedEffect(entryFocus, firstItemFocus) { transferred = false }
 
-    // 内容就绪（或 readyKey 变化）时：若还没转交过且锚点正持有焦点，再试一次。
+    // 内容就绪（或 readyKey 变化）时：若还没转交过且锚点仍持有焦点，再试一次。
+    // 注意：进入时 pendingEnterContent 已被 onAnchored 清掉，这里不能再依赖 canTransfer()
+    // ——锚点仍持焦本身就说明容器把焦点送了进来（被拒绝的路径 onRejectTransfer 已把焦点还回 rail，
+    // anchored 会变 false）。否则 Loading 期间按 → 会永远停在 1dp 锚点上。
     LaunchedEffect(readyKey) {
-        if (anchored && !transferred && firstItemFocus != null && canTransfer()) {
+        if (anchored && !transferred && firstItemFocus != null) {
             val ok = runCatching { firstItemFocus.requestFocus() }.isSuccess
             if (ok) transferred = true
         }

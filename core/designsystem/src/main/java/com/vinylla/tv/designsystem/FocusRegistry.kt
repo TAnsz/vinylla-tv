@@ -135,3 +135,18 @@ object FocusNav {
     /** LazyList 滚动目标条目（§5：offset 由 key 算出，scrollToItem 弹簧跟）。 */
     fun scrollTarget(current: String, state: LazyListState): Int = targetIndex(current)
 }
+
+/**
+ * 二级页（详情）→ 列表 BACK 的「是否刚从详情返回」状态机（纯逻辑，可单测）。
+ *
+ * 12-16 回归：rail ↑/↓ 切页进入列表页时焦点必须留在 rail；只有从详情页 BACK
+ * 回列表的那一下，列表页才自动把焦点落到首项（保住「详情→列表→rail」三级退）。
+ */
+data class DetailReturnState(val wasInDetail: Boolean = false) {
+    /** 收到详情态变化：detailOpen=true 时记下「打开过详情」。 */
+    fun onDetail(detailOpen: Boolean): DetailReturnState =
+        if (detailOpen) copy(wasInDetail = true) else this
+
+    /** 当前是否刚回到列表：未在详情且此前打开过详情（详情→列表 BACK）。 */
+    fun returningToList(detailOpen: Boolean): Boolean = !detailOpen && wasInDetail
+}

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import com.vinylla.tv.designsystem.DetailReturnState
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassCover
@@ -104,12 +105,22 @@ fun ToplistScreen(
         onContentBackChange?.invoke(detailState != null)
     }
     DeviceScaleBox(modifier = modifier) {
-        // 进内容锚点（trampoline）：常驻；两个子页共用（readyKey=当前态），
-        // 就绪后列表页转交首卡 / 曲目页转交「播放全部」。
+        // 进内容锚点（trampoline）：常驻；两个子页共用（readyKey=当前态）。
+        // 12-16 回归修正：首卡 requester 上提到这里，由 EntryAnchor 在「显式进内容」
+        // （→/确定，canTransfer=true）时转交——此前 ToplistListPage 内有一条无条件的
+        // LaunchedEffect(state) 会直接 requestFocus 首卡，rail ↓ 切页/数据到达 Content
+        // 时把焦点从 rail 抢进网格。
         val anchorEntry = entryFocus ?: remember { FocusRequester() }
+        val firstCardFocus = remember { FocusRequester() }
+        // 「是否刚从详情返回列表」：详情→列表 BACK 回来的那一下自动落首卡；
+        // rail 切页进入（从未打开详情）不自动聚焦。
+        var detailReturn by remember { mutableStateOf(DetailReturnState()) }
+        LaunchedEffect(detailState) {
+            detailReturn = detailReturn.onDetail(detailState != null)
+        }
         com.vinylla.tv.designsystem.EntryAnchor(
             entryFocus = anchorEntry,
-            firstItemFocus = null, // 子页内部自转交（各自有 readyKey 驱动），锚点只承接
+            firstItemFocus = if (detailState == null) firstCardFocus else null,
             readyKey = detailState ?: listState,
             onAnchored = onAnchored,
             canTransfer = canEnterContent,
@@ -131,6 +142,8 @@ fun ToplistScreen(
             platformId = platformId,
             onToplistClick = onToplistClick,
             entryFocus = anchorEntry,
+            firstCardFocus = firstCardFocus,
+            autoFocusFirstCard = detailReturn.returningToList(detailState != null),
             onReturnToRail = onReturnToRail,
             // 列表页 BACK：直接回 rail（幂等，容器层 focusOnRail=false 分支同语义）。
             onBackRail = onReturnToRail,
@@ -146,20 +159,24 @@ fun ToplistScreen(
         platformId: String,
         onToplistClick: (String) -> Unit,
         entryFocus: FocusRequester?,
+        /** 首卡 requester（由 ToplistScreen 上提，EntryAnchor 显式进内容时转交）。 */
+        firstCardFocus: FocusRequester,
+        /** 是否刚从详情返回（BACK 三级退）：只有这时才自动把焦点落到首卡。 */
+        autoFocusFirstCard: Boolean = false,
         /** 网格首行 ↑ / 首列 ← 回 rail（出口契约）。 */
         onReturnToRail: () -> Unit = {},
         /** 列表页 BACK：回 rail（容器层也有兜底，这里显式保证任意位置生效）。 */
         onBackRail: () -> Unit = {},
         ) {
-    val firstCardFocus = remember { FocusRequester() }
-    // 锚点（常驻）→ 内容就绪转交首卡：EntryAnchor 在外层承接 entryFocus，
-    // 这里用 readyKey=state 驱动一次转交（与锚点语义一致：只转交一次）。
-    LaunchedEffect(state) {
-        val target = when (state) {
-            is ToplistUiState.Content -> if (state.toplists.isNotEmpty()) firstCardFocus else null
-            else -> null
-        }
-        if (target != null) runCatching { target.requestFocus() }
+    // 12-16 回归修正：只在「详情→列表 BACK」回来时把焦点落首卡（一次）。
+    // rail ↑/↓ 切页进入本页（从未打开详情）绝不抢焦点——此前这里是无条件
+    // LaunchedEffect(state) 直接 requestFocus，数据到 Content 时把焦点从 rail 拉进网格。
+    var autoFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(state, autoFocusFirstCard) {
+        if (!autoFocusFirstCard || autoFocused) return@LaunchedEffect
+        val content = state as? ToplistUiState.Content ?: return@LaunchedEffect
+        if (content.toplists.isEmpty()) return@LaunchedEffect
+        if (runCatching { firstCardFocus.requestFocus() }.isSuccess) autoFocused = true
     }
 
     Column(

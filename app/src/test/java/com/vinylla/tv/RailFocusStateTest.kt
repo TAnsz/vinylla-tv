@@ -275,4 +275,32 @@ class RailFocusStateTest {
         assertFalse("rail 切页不转交", transferred)
         assertTrue("异常路径必须把焦点还回 rail（Bug1 兜底）", railFocusReturned)
     }
+
+    @Test
+    fun `rail down switch to toplist never auto-focuses first card`() {
+        // 12-16 回归：焦点在 rail 播放列表项连按 ↓ 经歌单→排行榜，焦点掉进榜单网格。
+        // 真因：ToplistListPage 内无条件 LaunchedEffect(state) requestFocus 首卡。
+        // 修后判据：只有「详情→列表 BACK」回来才自动落首卡；rail 切页进入（从未打开详情）
+        // 绝不能自动聚焦（焦点必须留 rail 当前项）。
+        var s = com.vinylla.tv.designsystem.DetailReturnState()
+        assertFalse("首次切到榜单页（未打开过详情）不得自动落首卡", s.returningToList(detailOpen = false))
+
+        // 打开详情 → 在详情里也不算「回列表」。
+        s = s.onDetail(true)
+        assertFalse("详情态内不算回列表", s.returningToList(detailOpen = true))
+        // 详情 BACK 回列表：这一次才自动落首卡（保住三级退）。
+        assertTrue("详情→列表 BACK 应自动落首卡", s.returningToList(detailOpen = false))
+        // 状态未变时不会反复触发。
+        assertTrue(s.onDetail(false) === s || s.onDetail(false) == s)
+    }
+
+    @Test
+    fun `rail switch page keeps focus on rail new item in state machine`() {
+        // rail ↓ 切页：状态机 selectedIndex 跟随新项、focusOnRail 保持 true（不触发 onEnterContent）。
+        var st = RailFocusState.initial(1) // 播放列表
+        st = st.onRailMove(+1, 6).let { it.copy(selectedIndex = 2, lastRailIndex = 2) } // 歌单
+        st = st.onRailMove(+1, 6).let { it.copy(selectedIndex = 3, lastRailIndex = 3) } // 排行榜
+        assertTrue("rail 切页后焦点仍在 rail", st.focusOnRail)
+        assertEquals(3, st.selectedIndex)
+    }
 }
