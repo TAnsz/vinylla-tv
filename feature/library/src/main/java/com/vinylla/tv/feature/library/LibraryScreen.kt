@@ -89,6 +89,8 @@ fun LibraryScreen(
     entryFocus: FocusRequester? = null,
     /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
     onAnchored: () -> Unit = {},
+    /** 左栏顶行按 ↑ 回 rail（竖列表出口契约）。 */
+    onReturnToRail: () -> Unit = {},
     /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
     focusTrackKey: String? = null,
 ) {
@@ -178,6 +180,7 @@ fun LibraryScreen(
                             onMoveRight = { runCatching { playAllAnchor.requestFocus() } },
                             playAllAnchor = playAllAnchor,
                             createButtonFocus = createButtonFocus,
+                            onReturnToRail = onReturnToRail,
                             modifier = Modifier.width(280.dp),
                         )
                         // 右栏：详情。首行 ← 回左栏；播放全部挂锚点。
@@ -263,6 +266,8 @@ private fun PlaylistListColumn(
     playAllAnchor: FocusRequester,
     /** 「＋新建」按钮：弹层关闭后焦点归还目标。 */
     createButtonFocus: FocusRequester,
+    /** 顶行按 ↑ 回 rail（出口契约）。 */
+    onReturnToRail: () -> Unit = {},
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
         LazyColumn(
@@ -272,7 +277,18 @@ private fun PlaylistListColumn(
             itemsIndexed(playlists, key = { _, p -> p.id }) { index, playlist ->
                 val selected = playlist.id == selectedId
                 // 左栏行按 → 进右栏「播放全部」（显式焦点链，不靠默认空间导航）。
-                Box(modifier = Modifier.focusProperties { right = playAllAnchor }) {
+                // 出口契约：顶行（index==0）按 ↑ 回 rail。
+                Box(modifier = Modifier.focusProperties { right = playAllAnchor }
+                    .then(
+                        if (index == 0) {
+                            Modifier.onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                    onReturnToRail()
+                                    true
+                                } else false
+                            }
+                        } else Modifier
+                    )) {
                 GlassListRow(
                     title = playlist.name,
                     subtitle = "${playlist.trackCount} 首 · ${formatUpdatedAt(playlist.updatedAt)}",
@@ -672,5 +688,3 @@ internal fun formatUpdatedAt(epochMs: Long): String {
 /** 行内小按钮的点击（♥/✕）。注意：clickable 节点本身仍是可聚焦目标，这里靠
  *  行内图标尺寸小 + 外层行整行可点，方向键语义仍以整行为准；此写法不改变焦点能力。 */
 private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
-
-

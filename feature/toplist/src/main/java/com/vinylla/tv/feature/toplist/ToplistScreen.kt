@@ -79,6 +79,8 @@ fun ToplistScreen(
     onPlayAll: (listId: String, tracks: List<com.vinylla.tv.metadata.model.MusicMetadata>) -> Unit,
     onTrackClick: (com.vinylla.tv.metadata.model.MusicMetadata) -> Unit,
     onBack: () -> Unit,
+    /** 网格首行按 ↑ / 首列按 ← 回 rail（契约：列表必须有显式回 rail 出口）。 */
+    onReturnToRail: () -> Unit = {},
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
     /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
@@ -107,11 +109,12 @@ fun ToplistScreen(
                 focusTrackKey = focusTrackKey,
             )
         } else {
-            ToplistListPage(
-                state = listState,
-                platformId = platformId,
-                onToplistClick = onToplistClick,
-                entryFocus = anchorEntry,
+        ToplistListPage(
+            state = listState,
+            platformId = platformId,
+            onToplistClick = onToplistClick,
+            entryFocus = anchorEntry,
+            onReturnToRail = onReturnToRail,
             )
         }
     }
@@ -119,12 +122,14 @@ fun ToplistScreen(
 
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
-private fun ToplistListPage(
-    state: ToplistUiState,
-    platformId: String,
-    onToplistClick: (String) -> Unit,
-    entryFocus: FocusRequester?,
-) {
+    private fun ToplistListPage(
+        state: ToplistUiState,
+        platformId: String,
+        onToplistClick: (String) -> Unit,
+        entryFocus: FocusRequester?,
+        /** 网格首行 ↑ / 首列 ← 回 rail（出口契约）。 */
+        onReturnToRail: () -> Unit = {},
+        ) {
     val firstCardFocus = remember { FocusRequester() }
     // 锚点（常驻）→ 内容就绪转交首卡：EntryAnchor 在外层承接 entryFocus，
     // 这里用 readyKey=state 驱动一次转交（与锚点语义一致：只转交一次）。
@@ -192,6 +197,8 @@ private fun ToplistListPage(
                                 toplist = toplist,
                                 rank = index + 1,
                                 focusRequester = if (index == 0) firstCardFocus else null,
+                                // 出口契约：首行（index<4）按 ↑ 回 rail；首列（index%4==0）按 ← 回 rail。
+                                onReturnToRail = if (index < 4 || index % 4 == 0) onReturnToRail else null,
                                 onClick = { onToplistClick(toplist.id) },
                             )
                         }
@@ -214,6 +221,8 @@ private fun ToplistGridCard(
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 非 null 时：本卡按 ↑（首行）或 ←（首列）回 rail。 */
+    onReturnToRail: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
     var focused by remember { mutableStateOf(false) }
@@ -224,6 +233,20 @@ private fun ToplistGridCard(
         modifier = modifier
             .height(TOPLIST_CARD_HEIGHT_DP.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            // 出口契约：首行 ↑ / 首列 ← 显式回 rail（不靠几何导航落空）。
+            .then(
+                if (onReturnToRail != null) {
+                    Modifier.onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && onReturnToRail != null) {
+                            when (event.key) {
+                                Key.DirectionUp -> { onReturnToRail.invoke(); true }
+                                Key.DirectionLeft -> { onReturnToRail.invoke(); true }
+                                else -> false
+                            }
+                        } else false
+                    }
+                } else Modifier
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             .vinyllaFocusBorder(focused = focused, shape = shape)
@@ -435,5 +458,3 @@ private fun Modifier.onBackPress(onBack: () -> Unit): Modifier = this.then(
         }
     },
 )
-
-

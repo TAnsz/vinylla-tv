@@ -1249,6 +1249,11 @@ private fun TabsRoot(
                             state = homeState,
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            // 出口契约：chip 行按 ← 回 rail 当前项（不触发切页）。
+                            onReturnToRail = {
+                                railFocus = railFocus.onBackToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             onPlayTrack = onPlayTrack,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenSearch = { onTabSelected(TAB_SEARCH); pendingEnterContent = true },
@@ -1258,6 +1263,11 @@ private fun TabsRoot(
 
                         TAB_LIBRARY -> LibraryScreen(
                             state = libraryState,
+                            // 出口契约：左栏顶行按 ↑ 回 rail 当前项（不触发切页）。
+                            onReturnToRail = {
+                                railFocus = railFocus.onBackToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             onSelectPlaylist = onLibrarySelect,
                             onCreatePlaylist = onLibraryCreate,
                             onRenamePlaylist = onLibraryRename,
@@ -1288,6 +1298,11 @@ private fun TabsRoot(
                             onPlayAll = onPlayAllRank,
                             onTrackClick = onPlayTrack,
                             onBack = onBackFromRankDetail,
+                            // 网格出口契约：首行 ↑ / 首列 ← 回 rail 当前项（不触发切页）。
+                            onReturnToRail = {
+                                railFocus = railFocus.onBackToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             

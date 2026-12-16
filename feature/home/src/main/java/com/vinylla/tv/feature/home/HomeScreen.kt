@@ -74,6 +74,8 @@ fun HomeScreen(
     entryFocus: FocusRequester? = null,
     /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
     onAnchored: () -> Unit = {},
+    /** 内容区按 ← 回 rail（列表出口契约）。 */
+    onReturnToRail: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
 ) {
@@ -152,9 +154,10 @@ fun HomeScreen(
                                 platformId = platformId,
                                 onPlatformChange = onPlatformChange,
                                 firstChipFocus = firstChipFocus,
-                                onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
-                                onMoveUp = { runCatching { heroPlayAllFocus.requestFocus() } },
-                            )
+                onMoveDown = { runCatching { firstPlaylistFocus.requestFocus() } },
+                onMoveUp = { runCatching { heroPlayAllFocus.requestFocus() } },
+                onReturnToRail = onReturnToRail,
+            )
                         }
 
                     item(key = "playlists") {
@@ -348,6 +351,8 @@ private fun PlatformChipRow(
     onMoveDown: () -> Unit,
     /** 首颗 chip 按 ↑ 的落点回调：hero「播放全部」。 */
     onMoveUp: () -> Unit,
+    /** 首颗 chip 按 ← 回 rail（出口契约）。 */
+    onReturnToRail: () -> Unit = {},
 ) {
     // 与音源契约一致的平台清单；全部可选。
     data class PlatformOption(val id: String, val label: String)
@@ -373,6 +378,12 @@ private fun PlatformChipRow(
 
                     Key.DirectionUp -> {
                         onMoveUp()
+                        true
+                    }
+
+                    // 出口契约：chip 行按 ← 回 rail（不靠几何导航落空）。
+                    Key.DirectionLeft -> {
+                        onReturnToRail()
                         true
                     }
 

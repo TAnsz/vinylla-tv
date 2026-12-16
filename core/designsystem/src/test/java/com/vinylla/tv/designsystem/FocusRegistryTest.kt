@@ -9,6 +9,46 @@ import org.junit.Test
 /** 焦点契约 v1 §1/§2/§4/§5 的纯逻辑单测（FocusKey / FocusNav）。 */
 class FocusRegistryTest {
 
+    // ── 出口契约（12-16）：内容列表/网格必须有显式「回 rail」出口 ──
+    private val rankGrid = DeclaredList(
+        id = "rank", axis = Axis.Vertical, itemCount = 8, columnsPerRow = 4,
+        exitKeys = mapOf(Direction.Up to "home:rail:3", Direction.Left to "home:rail:3"),
+    )
+    private val tracksList = DeclaredList(
+        id = "tracks", axis = Axis.Vertical, itemCount = 10,
+        exitKeys = mapOf(Direction.Up to "home:rail:0"),
+    )
+    private val playlistsRow = DeclaredList(
+        id = "playlists", axis = Axis.Horizontal, itemCount = 6,
+        exitKeys = mapOf(Direction.Left to "home:rail:0"),
+    )
+
+    @Test
+    fun `grid first row up exits to rail`() {
+        assertEquals("home:rail:3", FocusNav.move("home:rank:2", Direction.Up, rankGrid))
+    }
+
+    @Test
+    fun `grid first column left exits to rail`() {
+        assertEquals("home:rail:3", FocusNav.move("home:rank:4", Direction.Left, rankGrid))
+    }
+
+    @Test
+    fun `grid non-first-column left stays in row`() {
+        assertEquals("home:rank:5", FocusNav.move("home:rank:6", Direction.Left, rankGrid))
+    }
+
+    @Test
+    fun `vertical list top row up exits to rail`() {
+        assertEquals("home:rail:0", FocusNav.move("home:tracks:0", Direction.Up, tracksList))
+    }
+
+    @Test
+    fun `horizontal row first card left exits to rail`() {
+        assertEquals("home:rail:0", FocusNav.move("home:playlists:0", Direction.Left, playlistsRow))
+    }
+
+
     private val results = DeclaredList(
         id = "results",
         axis = Axis.Vertical,
