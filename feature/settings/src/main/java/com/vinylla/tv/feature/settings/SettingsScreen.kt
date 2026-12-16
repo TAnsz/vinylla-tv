@@ -76,7 +76,7 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -739,10 +739,9 @@ private fun SettingActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .vinyllaFocusBorder(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(
@@ -878,11 +877,9 @@ private fun SettingsChip(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .vinyllaFocusBorder(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
-                enabled = enabled,
             ),
     ) {
         Surface(
@@ -977,10 +974,9 @@ private fun MessageBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .vinyllaFocusBorder(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(
@@ -1169,10 +1165,9 @@ private fun SourceRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(
+            .vinyllaFocusBorder(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             ),
     ) {
         Surface(

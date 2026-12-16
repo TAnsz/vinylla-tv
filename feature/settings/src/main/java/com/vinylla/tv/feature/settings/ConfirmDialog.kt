@@ -41,8 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.focusIndicatorOuter
-import com.vinylla.tv.designsystem.focusScale
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 
 /**
  * 确认按钮的语气：
@@ -223,7 +223,7 @@ private fun ConfirmDialogButton(
 
     Box(
         modifier = Modifier
-            .focusScale(focused)
+            .vinyllaFocusScale(focused)
             .focusRequester(focusRequester)
             .focusProperties {
                 left = horizontalNeighbor
@@ -232,10 +232,9 @@ private fun ConfirmDialogButton(
                 down = selfFocus
             }
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .focusIndicatorOuter(
+            .vinyllaFocusBorder(
                 focused = focused,
                 shape = shape,
-                outerOffset = PageFocusRingOffset,
             )
             .clip(shape)
             .background(containerColor)

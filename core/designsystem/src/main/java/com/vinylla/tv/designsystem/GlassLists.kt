@@ -43,7 +43,6 @@ import androidx.tv.material3.Text
  *
  * 约定：
  * - 组件自己持有焦点状态并把 `focused` 交给 [GlassSurface]，调用方不写焦点分支。
- * - 焦点反馈统一走 [FocusStyle]，默认行用 [FocusStyle.INSET]（不压相邻行），卡片用 [FocusStyle.BORDER]。
  * - 不接受任何业务模型，只吃字符串和插槽，feature 侧自己把 mock 或真实字段映射进来。
  * - 尺寸、间距、圆角、字阶全部取自 [GlassTokens]，调用方只在 [modifier] 里加布局约束。
  */
@@ -97,7 +96,6 @@ fun GlassListRow(
     subtitle: String? = null,
     leading: (@Composable BoxScope.() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
-    focusStyle: FocusStyle = FocusStyle.INSET,
     tier: GlassTier = GlassTier.L2,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
@@ -118,7 +116,6 @@ fun GlassListRow(
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
         tier = tier,
         focused = focused,
-        focusStyle = focusStyle,
         contentPadding = GlassTokens.SpaceM,
     ) {
         Row(
@@ -233,7 +230,6 @@ fun GlassMediaCard(
     subtitle: String? = null,
     coverUrl: String? = null,
     accent: Pair<Color, Color> = GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
-    focusStyle: FocusStyle = FocusStyle.BORDER,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
@@ -256,7 +252,6 @@ fun GlassMediaCard(
             .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
         shape = RoundedCornerShape(6.dp),
         focused = focused,
-        focusStyle = focusStyle,
         contentPadding = 6.dp,
     ) {
         Column(

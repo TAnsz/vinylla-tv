@@ -36,7 +36,6 @@ enum class GlassTier(val backgroundColor: androidx.compose.ui.graphics.Color) {
  * [level] 与 [backdrop] 参数保留以兼容旧调用点，本轮实现不再使用：
  * 没有模糊、没有半透明叠加、没有高光扫光。
  *
- * 获得焦点时底色升到 L3，焦点框交给 [focusStyle]。
  */
 @Composable
 fun GlassSurface(
@@ -45,7 +44,6 @@ fun GlassSurface(
     level: GlassLevel = LocalGlassQualityPolicy.current.level,
     tier: GlassTier = GlassTier.L2,
     focused: Boolean = false,
-    focusStyle: FocusStyle = FocusStyle.BORDER,
     contentPadding: Dp = GlassTokens.SpaceM,
     backdrop: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -54,10 +52,10 @@ fun GlassSurface(
 
     Box(
         modifier = modifier
-            // 契约 v2：焦点环统一 focusRingOuter（边界→1dp 间隙→2dp 外环），
+            // 焦点视觉统一 vinyllaFocusBorder（内描边，12-16 用户口径），
             // 环画在 clip 外不被裁；style 参数保留兼容旧调用点（INSET 视觉由
             // 外环口径替代，历史差异在像素验收时统一）。
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .background(targetColor),
     ) {

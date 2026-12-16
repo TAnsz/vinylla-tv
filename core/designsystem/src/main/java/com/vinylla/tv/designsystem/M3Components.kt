@@ -57,7 +57,6 @@ fun M3MediaCard(
     subtitle: String? = null,
     accent: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> =
         GlassTokens.PrimaryStart to GlassTokens.PrimaryEnd,
-    focusStyle: FocusStyle = FocusStyle.BORDER,
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     onFocused: () -> Unit = {},
 ) {
@@ -66,7 +65,6 @@ fun M3MediaCard(
         subtitle = subtitle,
         coverUrl = coverUrl,
         accent = accent,
-        focusStyle = focusStyle,
         focusRequester = focusRequester,
         onFocused = onFocused,
         onClick = onClick,
@@ -100,7 +98,7 @@ fun M3WideCard(
                 if (it.isFocused) onFocused()
             }
             .clickable(onClick = onClick)
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .vinyllaFocusScale(focused),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
@@ -144,7 +142,7 @@ fun M3WideCard(
  * 12-13 真机像素审计发现 drawWithContent 画环不落地（环与填充同色、间隙没留出来）：
  * 改为「Modifier.border 画在容器边界 + 内层 padding(2.dp) 留出环内半+间隙」的实布局画法，
  * border 由 compose 保证可见，不依赖 draw 顺序。未选中项无任何环。
- * **口径说明（不是两套）**：本 border 画法与 `focusRingOuter` 的三段口径完全等价
+ * **口径说明（不是两套）**：本 border 画法与 `vinyllaFocusBorder` 的内描边口径等价
  * （边界→1dp 间隙→2dp primary 环），单独实现的原因：rail 项是实布局边框 +
  * 真机像素审计过的稳定画法，且 border 外半天然落在 rail padding 内不被裁；
  * 视觉参数取自同一 `VinyllaFocusSpec`（2dp/1dp/primary），改动只允许发生在那里。
@@ -276,14 +274,14 @@ fun M3IconButton(
     var focused by remember { mutableStateOf(false) }
 
     // 可点 tv-material3 Surface 退场（真机 tap 失效根因类别，契约 B-2）：
-    // 非可点 Surface 画底 + foundation clickable + focusRingOuter 统一焦点视觉。
+    // 非可点 Surface 画底 + foundation clickable + vinyllaFocusBorder 统一焦点视觉。
     androidx.tv.material3.Surface(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .size(buttonSize)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick)
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .vinyllaFocusScale(focused),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(

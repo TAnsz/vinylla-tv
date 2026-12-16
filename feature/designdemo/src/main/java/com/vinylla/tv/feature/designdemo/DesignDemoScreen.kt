@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -33,9 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.AuroraBackground
 import com.vinylla.tv.designsystem.DefaultGlassQualityPolicy
-import com.vinylla.tv.designsystem.FocusRingPreviewBox
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.designsystem.DeviceScaleBox
-import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.FrameBudgetProbe
 import com.vinylla.tv.designsystem.GlassCapabilities
 import com.vinylla.tv.designsystem.GlassDowngradeReason
@@ -102,10 +102,10 @@ fun DesignDemoScreen(modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FocusRingPreviewBox(focused = true, style = FocusStyle.BORDER)
-                        FocusRingPreviewBox(focused = true, style = FocusStyle.INSET)
-                        FocusRingPreviewBox(focused = true, style = FocusStyle.GLOW)
-                        FocusRingPreviewBox(focused = false, style = FocusStyle.BORDER)
+Box(modifier = Modifier.size(110.dp, 60.dp).vinyllaFocusBorder(focused = true))
+Box(modifier = Modifier.size(110.dp, 60.dp).vinyllaFocusBorder(focused = true, focusedWidth = 1.dp))
+Box(modifier = Modifier.size(110.dp, 60.dp).vinyllaFocusBorder(focused = true, focusedColor = GlassTokens.PrimaryEnd))
+Box(modifier = Modifier.size(110.dp, 60.dp).vinyllaFocusBorder(focused = false))
                         DowngradeButton(
                             policy = policy,
                             onClicked = { probeOn = !probeOn },

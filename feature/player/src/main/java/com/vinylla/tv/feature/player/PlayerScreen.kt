@@ -50,7 +50,6 @@ import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
 import android.util.Log
 import com.vinylla.tv.designsystem.GlassButtonKind
-import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassChip
 import com.vinylla.tv.designsystem.GlassCover

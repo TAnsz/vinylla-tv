@@ -42,7 +42,7 @@ import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassOverlay
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 /**
  * 更新弹层：居中面板，状态机随 [state] 变。
  *
@@ -207,7 +207,7 @@ private fun NotesPanel(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .vinyllaFocusBorder(focused = focused, shape = shape),
     ) {
         Box(
             modifier = Modifier

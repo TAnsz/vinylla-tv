@@ -32,7 +32,7 @@ dependencies {
     api("androidx.compose.foundation:foundation")
     api("androidx.compose.runtime:runtime")
     api("androidx.core:core-ktx:1.13.1")
-    api("androidx.tv:tv-material:1.0.0")
+    api("androidx.tv:tv-material:1.1.0")
     // 官方 Material Icons（扩展集，Apache 2.0）。只经 VinyllaIcons 封装层引用。
     api("androidx.compose.material:material-icons-extended")
     // Icon 组件本体（compose-material3，BOM 管理）。

@@ -77,7 +77,7 @@ import com.vinylla.tv.designsystem.SkeletonListRow
 import com.vinylla.tv.designsystem.VinyllaIcons
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.VinyllaFilterChip
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -462,7 +462,7 @@ private fun TrackResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .vinyllaFocusBorder(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier
@@ -641,7 +641,7 @@ private fun TonalIconChip(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .vinyllaFocusBorder(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier
@@ -683,7 +683,7 @@ private fun ClearTextButton(
     Box(
         modifier = Modifier
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .vinyllaFocusBorder(focused = focused, shape = shape),
     ) {
         Surface(
             modifier = Modifier

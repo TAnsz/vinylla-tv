@@ -74,7 +74,7 @@ class FocusRegistryTest {
 
     @Test
     fun `focus and selected are distinct states`() {
-        // 契约 v2：Focus = ring 参数，Selected = 填充；参数互相独立，FocusScale 只一套。
+// 内描边方案（12-16）：Focus = 描边参数，Selected = 填充；参数互相独立，FocusScale 只一套。
         assertEquals(1.04f, VinyllaFocusSpec.FocusScale)
         assertEquals(2f, VinyllaFocusSpec.RingWidth.value)
         assertEquals(1f, VinyllaFocusSpec.RingGap.value)

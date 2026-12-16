@@ -56,7 +56,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.focusIndicatorOuter
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 
 /**
  * 电视键盘的输入状态：只读光标 + 字符插入 / 退格 / 清空。
@@ -140,7 +140,7 @@ internal fun TvSearchField(
         modifier = modifier
             .fillMaxWidth()
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset),
+            .vinyllaFocusBorder(focused = focused, shape = shape),
     ) {
         BasicTextField(
             value = state.value,
@@ -430,7 +430,7 @@ private fun KeyCell(
             .width(width)
             .height(SearchKeyHeight + GlassTokens.SpaceXs * 2)
             .padding(GlassTokens.SpaceXs)
-            .focusIndicatorOuter(focused = focused, shape = shape, outerOffset = PageFocusRingOffset)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .focusProperties { applyKeyboardBoundary(row, column, columnCount, fieldFocus, resultsFocus) },
     ) {
         Surface(

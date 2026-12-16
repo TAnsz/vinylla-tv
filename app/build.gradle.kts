@@ -126,7 +126,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.tv:tv-material:1.0.0")
+    implementation("androidx.tv:tv-material:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // 帧诊断（PerfWire）：JankStats 只在 debug 生效，release 不挂（见 MainActivity）
     debugImplementation("androidx.metrics:metrics-performance:1.0.0-beta01")

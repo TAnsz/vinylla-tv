@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.DeviceScaleBox
-import com.vinylla.tv.designsystem.FocusStyle
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
@@ -54,7 +53,7 @@ import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassWaveform
 import com.vinylla.tv.feature.search.TvKeyboard
-import com.vinylla.tv.designsystem.focusScale
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -274,7 +273,6 @@ private fun PlaylistListColumn(
                 GlassListRow(
                     title = playlist.name,
                     subtitle = "${playlist.trackCount} 首 · ${formatUpdatedAt(playlist.updatedAt)}",
-                    focusStyle = FocusStyle.INSET,
                     focusRequester = if (index == 0) entryFocus else null,
                     onClick = { onSelect(playlist.id) },
                     leading = {
@@ -439,7 +437,6 @@ private fun PlaylistDetailColumn(
                             subtitle = listOfNotNull(track.singer, track.albumName)
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · "),
-                            focusStyle = FocusStyle.INSET,
                             focusRequester = when (index) {
                                 focusRowIndex -> matchedRowFocus
                                 0 -> firstTrackFocus
@@ -632,7 +629,7 @@ private fun ConfirmDialog(
                     Box(
                         modifier = Modifier
                             .then(if (restoreFocus != null) Modifier else Modifier)
-                            .focusScale(dangerFocused)
+                            .vinyllaFocusScale(dangerFocused)
                             .onFocusChanged { dangerFocused = it.isFocused }
                             .clip(RoundedCornerShape(GlassTokens.RadiusPill))
                             .background(GlassTokens.Danger)

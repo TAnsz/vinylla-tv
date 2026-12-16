@@ -35,7 +35,7 @@ import androidx.compose.ui.semantics.semantics
  *   长按打开弹层后，结束那次按压的 KeyUp 不会误触本控件。
  * - 手势接管后任意方向键复位按压态（byKey/pressed 清零）。
  * - 触摸/鼠标 tap：先聚焦本控件，抬起即触发（与键盘同语义）。
- * - 视觉：本组件**不画任何东西**——焦点环走 `focusRingOuter`，缩放走
+ * - 视觉：本组件**不画任何东西**——焦点环走 `vinyllaFocusBorder`，缩放走
  *   `vinyllaFocusScale`，二者由调用方按需叠加；本组件只管触发语义与焦点。
  *
  * 替代 `Modifier.clickable`：clickable 语义是「按下即触发 + 默认焦点涟漪」，

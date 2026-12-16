@@ -59,7 +59,7 @@ import coil.compose.AsyncImage
 /**
  * 通用控件：顶栏 Tab 胶囊、按钮、开关、标签、封面、波形、迷你播放器、遥控器提示条、状态卡。
  *
- * 约定与 [GlassLists] 一致：组件自己持有焦点状态并把 `focused` 交给 [focusIndicator] /
+ * 约定与 [GlassLists] 一致：组件自己持有焦点状态并把 `focused` 交给
  * [GlassSurface]，调用方不写焦点分支；所有尺寸、颜色、字阶取自 [GlassTokens]。
  */
 
@@ -154,7 +154,7 @@ fun GlassTabPill(
             // 导致方向键导航异常（对齐 JetStream 的 Button(focusable(enabled = false))）。
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .background(
                 if (selected || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1,
@@ -207,7 +207,7 @@ fun GlassButton(
                 // 设计稿 56px / 最小宽 96px
                 .height(28.dp)
                 .defaultMinSize(minWidth = 48.dp)
-                .focusRingOuter(focused = focused, shape = shape),
+                .vinyllaFocusBorder(focused = focused, shape = shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -226,7 +226,7 @@ fun GlassButton(
             // 设计稿 72px / 最小宽 180px
             .height(36.dp)
             .defaultMinSize(minWidth = 90.dp)
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .then(
                 if (primary) {
@@ -401,7 +401,7 @@ fun GlassMiniPlayer(
             .semantics {
                 contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
             }
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)
             .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)

@@ -51,8 +51,7 @@ import com.vinylla.tv.designsystem.GlassListRow
 import com.vinylla.tv.designsystem.GlassMediaCard
 import com.vinylla.tv.designsystem.GlassStateCard
 import com.vinylla.tv.designsystem.GlassTokens
-import com.vinylla.tv.designsystem.FocusStyle
-import com.vinylla.tv.designsystem.focusRingOuter
+import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.designsystem.glassAccentOf
 import com.vinylla.tv.designsystem.vinyllaFocusScale
 
@@ -217,14 +216,14 @@ private fun ToplistGridCard(
     var focused by remember { mutableStateOf(false) }
 
     // 可点 tv-material3 Surface 退场（契约 B-2，真机 tap 失效根因）：
-    // 非可点 Surface + foundation clickable + 统一 focusRingOuter。
+    // 非可点 Surface + foundation clickable + 统一 vinyllaFocusBorder。
     androidx.tv.material3.Surface(
         modifier = modifier
             .height(TOPLIST_CARD_HEIGHT_DP.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
-            .focusRingOuter(focused = focused, shape = shape)
+            .vinyllaFocusBorder(focused = focused, shape = shape)
             .vinyllaFocusScale(focused),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
@@ -391,7 +390,6 @@ private fun ToplistDetailPage(
                                         subtitle = listOf(meta.singer, meta.albumName)
                                             .filter { it.isNotBlank() }
                                             .joinToString(" · "),
-                                        focusStyle = FocusStyle.INSET,
                                         focusRequester = when (index) {
                                             focusRowIndex -> matchedRowFocus
                                             0 -> firstTrackFocus
