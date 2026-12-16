@@ -69,6 +69,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.ErrorCard
 import com.vinylla.tv.designsystem.GlassCover
@@ -478,7 +479,7 @@ private fun TrackResultRow(
                 )
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
                 .onPreviewKeyEvent { event ->
@@ -648,7 +649,7 @@ private fun TonalIconChip(
                 .height(44.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.02f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -689,7 +690,7 @@ private fun ClearTextButton(
             modifier = Modifier
                 .height(44.dp)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.02f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = "清空搜索词" },
             shape = shape,
@@ -716,18 +717,6 @@ private fun ClearTextButton(
  * = `handleDPadEnter + focusable + semantics`，相关三个类里 `pointerInput` /
  * `ClickableKt.clickable` 引用数为 0），真机上 tap 不响应，所以焦点缩放也要自己给。
  */
-@Composable
-internal fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
-    val value by animateFloatAsState(
-        targetValue = if (focused) scale else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "focusScaleAt",
-    )
-    return this.graphicsLayer {
-        scaleX = value
-        scaleY = value
-    }
-}
 
 /** 平台选择弹层：标题 20sp + 平台 chips（选中态由参数驱动，不硬编码平台）。 */
 @Composable

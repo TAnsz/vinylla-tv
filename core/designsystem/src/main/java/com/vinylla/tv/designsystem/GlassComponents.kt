@@ -226,6 +226,7 @@ fun GlassButton(
             // 设计稿 72px / 最小宽 180px
             .height(36.dp)
             .defaultMinSize(minWidth = 90.dp)
+            .vinyllaFocusScale(focused)
             .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .then(
@@ -401,6 +402,7 @@ fun GlassMiniPlayer(
             .semantics {
                 contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
             }
+            .vinyllaFocusScale(focused)
             .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)

@@ -56,6 +56,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
 
 /**
@@ -439,7 +440,7 @@ private fun KeyCell(
                 .height(SearchKeyHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.02f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = key.contentDescription },
             shape = shape,

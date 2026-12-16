@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -34,6 +39,7 @@ fun VinyllaFilterChip(
     badge: String? = null,
     focusRequester: FocusRequester? = null,
 ) {
+    var focused by remember { mutableStateOf(false) }
     val colors = ClickableSurfaceDefaults.colors(
         containerColor = if (selected && enabled) GlassTokens.PrimaryStart else GlassTokens.SurfaceL2,
         contentColor = if (selected && enabled) GlassTokens.OnPrimary else GlassTokens.Ink,
@@ -59,11 +65,14 @@ fun VinyllaFilterChip(
         enabled = enabled,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            // 全站唯一焦点缩放路径（12-16 统一）：不用 tv-material 自带 scale，
+            // 与列表行/卡片/按钮同一套 vinyllaFocusScale（1.04 + 弹簧）。
+            .vinyllaFocusScale(focused)
             .height(36.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShapeFull),
         colors = colors,
         border = border,
-        scale = ClickableSurfaceDefaults.scale(focusedScale = GlassTokens.FocusScale),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -91,4 +100,3 @@ private val RoundedCornerShapeFull = androidx.compose.foundation.shape.RoundedCo
 
 /** 零宽描边：选中态用，视觉上无边框。 */
 private val None = 0.dp
-

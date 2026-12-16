@@ -71,6 +71,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
@@ -684,18 +685,6 @@ private fun SettingDivider() {
  * 因为本页的可点控件已改成「非可点 Surface + [Modifier.clickable]」——
  * 库里的可点 Surface 只实现遥控器键路径（见 [clickable] 调用点注释），焦点缩放要自己给。
  */
-@Composable
-private fun Modifier.focusScaleAt(focused: Boolean, scale: Float): Modifier {
-    val value by animateFloatAsState(
-        targetValue = if (focused) scale else 1f,
-        animationSpec = tween(GlassTokens.MotionMillis),
-        label = "focusScaleAt",
-    )
-    return this.graphicsLayer {
-        scaleX = value
-        scaleY = value
-    }
-}
 
 /**
  * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
@@ -751,7 +740,7 @@ private fun SettingActionRow(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -887,7 +876,7 @@ private fun SettingsChip(
                 .defaultMinSize(minHeight = SettingsChipMinHeight)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
-                .focusScaleAt(focused = focused, scale = 1.04f)
+                .vinyllaFocusScale(focused)
                 .clickable(enabled = enabled, onClick = onClick)
                 .semantics { contentDescription = desc },
             shape = shape,
@@ -984,7 +973,7 @@ private fun MessageBanner(
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = onDismiss)
                 .onPreviewKeyEvent { event ->
                     // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
@@ -1175,7 +1164,7 @@ private fun SourceRow(
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
                 .bringIntoViewRequester(bringIntoView)
-                .focusScaleAt(focused = focused, scale = 1.01f)
+                .vinyllaFocusScale(focused)
                 .clickable(onClick = { onToggle(!info.enabled) })
                 .semantics {
                     contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +
