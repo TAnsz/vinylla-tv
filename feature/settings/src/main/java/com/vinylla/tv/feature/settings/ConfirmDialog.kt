@@ -3,14 +3,12 @@ package com.vinylla.tv.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,18 +27,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.designsystem.vinyllaFocusScale
 
@@ -97,12 +90,6 @@ internal fun ConfirmDialog(
     var cancelFocused by remember { mutableStateOf(false) }
     var confirmFocused by remember { mutableStateOf(false) }
 
-    // 关闭（Back / 点遮罩 / 取消）：焦点回触发控件，再收起弹层。
-    val dismissAndRestore = {
-        restoreFocus?.let { runCatching { it.requestFocus() } }
-        onDismiss()
-    }
-
     // 确认：先执行回调，再把焦点从即将消失的按钮上搬走（默认回触发控件，删除类给固定锚点）。
     val confirmAndRestore = {
         onConfirm()
@@ -115,27 +102,17 @@ internal fun ConfirmDialog(
 
     val panelShape = RoundedCornerShape(GlassTokens.RadiusCard)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            // 稿 rgba(18,28,45,0.32)：Ink 实色 32%，无磨砂、无 blur。
-            .background(GlassTokens.Ink.copy(alpha = ConfirmOverlayAlpha))
-            // 用 pointerInput 而不是 clickable：clickable 会把整层变成焦点节点抢焦点。
-            .pointerInput(Unit) { detectTapGestures { dismissAndRestore() } }
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                    dismissAndRestore()
-                    true
-                } else {
-                    false
-                }
-            },
-        contentAlignment = Alignment.Center,
+    // 契约 v1 §6：弹层关闭**统一走 [GlassOverlay]**——Back 与点遮罩两条关闭路径都由它
+    // restoreFocus 归还触发控件，这里不再自持遮罩/自写 Back（§6「禁止自写 close」）。
+    // 稿的遮罩浓度 rgba(18,28,45,0.32) 用 `scrimAlpha` 传（默认 0.25 是其余弹层）。
+    GlassOverlay(
+        visible = true,
+        onDismiss = onDismiss,
+        restoreFocus = restoreFocus,
+        scrimAlpha = ConfirmOverlayAlpha,
     ) {
         Box(
             modifier = Modifier
-                // 内容区吞点击，避免点弹层本身也关掉。
-                .pointerInput(Unit) { detectTapGestures { } }
                 .width(ConfirmDialogWidth)
                 .clip(panelShape)
                 .background(GlassTokens.SurfaceLowest)
@@ -177,7 +154,7 @@ internal fun ConfirmDialog(
                         tone = ConfirmButtonTone.Secondary,
                         focused = cancelFocused,
                         onFocusChanged = { cancelFocused = it },
-                        onClick = dismissAndRestore,
+                        onClick = onDismiss,
                         focusRequester = cancelFocus,
                         selfFocus = cancelFocus,
                         horizontalNeighbor = confirmFocus,
@@ -221,34 +198,38 @@ private fun ConfirmDialogButton(
     }
     val contentColor = if (tone == ConfirmButtonTone.Secondary) GlassTokens.Ink else GlassTokens.OnPrimary
 
-    Box(
+    // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点）；四方向 focusProperties 原样搬；
+    // 契约 v2：视觉只有 vinyllaFocusBorder（内描边）+ vinyllaFocusScale（1.04 一套）。
+    PressableSurface(
+        onClick = onClick,
+        shape = shape,
+        focused = focused,
+        onFocusedChange = onFocusChanged,
         modifier = Modifier
-            .vinyllaFocusScale(focused)
-            .focusRequester(focusRequester)
+            .height(ConfirmButtonHeight)
             .focusProperties {
                 left = horizontalNeighbor
                 right = horizontalNeighbor
                 up = selfFocus
                 down = selfFocus
-            }
-            .onFocusChanged { onFocusChanged(it.isFocused) }
-            .vinyllaFocusBorder(
-                focused = focused,
-                shape = shape,
-            )
-            .clip(shape)
-            .background(containerColor)
-            .clickable(onClick = onClick)
-            .height(ConfirmButtonHeight)
-            .padding(horizontal = ConfirmButtonHPadding)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+            },
+        focusRequester = focusRequester,
+        label = label,
+        colors = androidx.tv.material3.SurfaceDefaults.colors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
     ) {
-        Text(
-            text = label,
-            color = contentColor,
-            style = GlassTokens.TypeRow,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = ConfirmButtonHPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = contentColor,
+                style = GlassTokens.TypeRow,
+                maxLines = 1,
+            )
+        }
     }
 }

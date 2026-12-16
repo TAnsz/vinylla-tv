@@ -43,6 +43,7 @@ import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 /**
  * 更新弹层：居中面板，状态机随 [state] 变。
  *
@@ -106,7 +107,8 @@ fun UpdateDialog(
                         DialogButtonRow {
                             GlassButton(
                                 label = "重试",
-                                kind = GlassButtonKind.Primary,
+                                // 契约 v2：重试是补救动作，不是唯一主行动，次级样式即可
+                                // （总管点名的违规项之一）。
                                 focusRequester = primaryFocus,
                                 onClick = onRetry,
                             )

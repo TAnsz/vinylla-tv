@@ -86,27 +86,124 @@ internal enum class FocusTarget {
     PlayerBar,
 }
 
+// ---- 键盘显式焦点链（不依赖几何导航）----
+
 /**
- * 键盘方向键边界：↑ 在首行回搜索框，↓ 在末行交给结果列表，
- * 行首 ← 与行末 → 吞掉（末格按本行实际键数算，行内居中后两端都到头）。
- *
- * @param column 本行内的键序号（0 起）
- * @param columnCount 本行实际键数（QWERTY 10 / ASDF 9 / ZXCV+退格 8 / 空格+搜索 2）
+ * 真机缺陷（用户报「键盘没法往上」）：四行键宽不同又整行居中，上下两行的列在水平上
+ * 并不重叠，Compose 按几何找最近可聚焦节点时上方找不到目标 → ↑ 无反应。
+ * 所以把「键位表 → 四方向目标」算成纯函数，UI 逐键显式绑定，完全不靠空间导航。
  */
-internal fun keyboardFocusTarget(
-    row: Int,
-    column: Int,
-    columnCount: Int,
-    down: Boolean?,
-    right: Boolean?,
-): FocusTarget = when {
-    down == true && row == KEY_ROWS - 1 -> FocusTarget.Results
-    down == false && row == 0 -> FocusTarget.Input
-    down != null -> FocusTarget.Move
-    right == true && column >= columnCount - 1 -> FocusTarget.Stay
-    right == false && column == 0 -> FocusTarget.Stay
-    else -> FocusTarget.Move
+
+/** 键位坐标：行号 + 行内键序号（0 起）。 */
+internal data class KeyPos(val row: Int, val column: Int)
+
+/** 一个键的四方向目标；null 表示该方向没有同类目标（交给区块边界处理）。 */
+internal data class KeyNav(
+    val up: KeyPos?,
+    val down: KeyPos?,
+    val left: KeyPos?,
+    val right: KeyPos?,
+)
+
+/** 各行每个键的宽度（单位）：字符 1 / 退格 3 / 空格 7 / 搜索 3。 */
+internal fun keyWidthUnits(rows: List<List<TvKey>>): List<List<Int>> =
+    rows.map { row -> row.map { keyUnits(it) } }
+
+/**
+ * 一行内每个键的水平区间（用 [unit]/[gap] 换算到同一抽象尺度，只用于比较）。
+ * 键宽 = `unit*span + gap*(span-1)`，下一个键再接一个 gap。
+ */
+internal fun keySpans(unit: Float, gap: Float, spans: List<Int>): List<ClosedFloatingPointRange<Float>> {
+    var cursor = 0f
+    return spans.map { span ->
+        val start = cursor
+        val end = start + unit * span + gap * (span - 1)
+        cursor = end + gap
+        start..end
+    }
 }
+
+/**
+ * 在 [spans] 这一行里挑水平中心 [center] 的落点：**区间覆盖优先**，否则取中心距最近。
+ * 「A→Q / S→W / Z→A / 退格→K / 空格→V」这类错位列映射全靠这一步。
+ */
+internal fun nearestColumn(unit: Float, gap: Float, spans: List<Int>, center: Float): Int {
+    val ranges = keySpans(unit, gap, spans)
+    val covering = ranges.indexOfFirst { center >= it.start && center <= it.endInclusive }
+    if (covering >= 0) return covering
+    return ranges.indices.minByOrNull { index ->
+        kotlin.math.abs((ranges[index].start + ranges[index].endInclusive) / 2f - center)
+    } ?: 0
+}
+
+/**
+ * 键盘导航表：上下按「水平中心最近/覆盖」算，左右取同一行的相邻键。
+ * - `up == null` 只出现在首行 → UI 绑搜索框；
+ * - `down == null` 只出现在末行 → UI 绑结果面板（无结果时停住）；
+ * - `left == null`（行首）/`right == null`（行尾）→ 停住：焦点不丢、事件不吞。
+ */
+internal fun keyboardNavTable(
+    rows: List<List<Int>>,
+    unit: Float,
+    gap: Float,
+): List<List<KeyNav>> {
+    val rangesByRow = rows.map { keySpans(unit, gap, it) }
+    return rows.mapIndexed { row, spans ->
+        rangesByRow[row].mapIndexed { column, range ->
+            val center = (range.start + range.endInclusive) / 2f
+            KeyNav(
+                up = if (row == 0) null else KeyPos(row - 1, nearestColumn(unit, gap, rows[row - 1], center)),
+                down = if (row == rows.lastIndex) null else KeyPos(row + 1, nearestColumn(unit, gap, rows[row + 1], center)),
+                left = if (column == 0) null else KeyPos(row, column - 1),
+                right = if (column == spans.lastIndex) null else KeyPos(row, column + 1),
+            )
+        }
+    }
+}
+
+/** 搜索页焦点所在区块（BACK 分发依据）。 */
+internal enum class SearchFocusZone {
+    /** 弹层（手机扫码 / 平台选择）。 */
+    Overlay,
+
+    /** 结果列表。 */
+    Results,
+
+    /** 键盘。 */
+    Keyboard,
+
+    /** 搜索药丸（输入框）。 */
+    Input,
+}
+
+/** 搜索页 BACK 的处置结果：每个区块都必须有明确动作，不许「吞掉却什么都不做」。 */
+internal enum class SearchBackAction {
+    /** 弹层自己关（并还焦点给触发按钮）。 */
+    DismissOverlay,
+
+    /** 结果列表自己处理（收回搜索框）。 */
+    HandledByChild,
+
+    /** 键盘 → 收起键盘、回搜索框。 */
+    ToInput,
+
+    /** 搜索框 → 离开本页回 rail。 */
+    LeavePage,
+}
+
+/** 搜索页 BACK 消费矩阵（纯函数，UI 按它分发）。 */
+internal fun searchBackAction(zone: SearchFocusZone): SearchBackAction = when (zone) {
+    SearchFocusZone.Overlay -> SearchBackAction.DismissOverlay
+    SearchFocusZone.Results -> SearchBackAction.HandledByChild
+    SearchFocusZone.Keyboard -> SearchBackAction.ToInput
+    SearchFocusZone.Input -> SearchBackAction.LeavePage
+}
+
+/**
+ * 旧的「按行宽猜边界」规则已删除：真机上 ↑ 失效的根因是**几何导航找不到目标**
+ * （四行键宽不同又居中，上下列不重叠），所以由 [keyboardNavTable] 的显式目标表取代，
+ * 首行/末行的跨区块语义在 [com.vinylla.tv.feature.search.applyKeyNav] 里绑定。
+ */
 
 /**
  * 结果列表方向键边界：

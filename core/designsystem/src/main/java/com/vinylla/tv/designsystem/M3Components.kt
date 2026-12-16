@@ -274,6 +274,14 @@ fun M3IconButton(
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
     var focused by remember { mutableStateOf(false) }
 
+    // 图标色唯一来源：Surface colors 与 Icon tint 共用，杜绝两处不同步。
+    val iconContentColor = when {
+        !enabled -> GlassTokens.InkMuted
+        primary -> GlassTokens.OnPrimary
+        active -> GlassTokens.PrimaryStart
+        else -> GlassTokens.Ink
+    }
+
     // 可点 tv-material3 Surface 退场（真机 tap 失效根因类别，契约 B-2）：
     // 非可点 Surface 画底 + foundation clickable + vinyllaFocusBorder 统一焦点视觉。
     androidx.tv.material3.Surface(
@@ -292,12 +300,7 @@ fun M3IconButton(
                 focused -> GlassTokens.SurfaceL3
                 else -> androidx.compose.ui.graphics.Color.Transparent
             },
-            contentColor = when {
-                !enabled -> GlassTokens.InkMuted
-                primary -> GlassTokens.OnPrimary
-                active -> GlassTokens.PrimaryStart
-                else -> GlassTokens.Ink
-            },
+            contentColor = iconContentColor,
         ),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -305,6 +308,9 @@ fun M3IconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
+                // 12-16 修（用户截图实锤）：显式传 tint，不依赖 LocalContentColor
+                // （tv-material3 Surface 没把它传下来，主色圆上图标渲染成黑色）。
+                tint = iconContentColor,
             )
         }
     }

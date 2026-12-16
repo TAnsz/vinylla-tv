@@ -82,17 +82,88 @@ class SearchContractTest {
         assertEquals(3, keyUnits(TvKey.Submit))
     }
 
+    /**
+     * 真机缺陷回归：键盘上 ↓ 下去以后 ↑ 回不来（用户原话「键盘没法往上」）。
+     * 根因是四行键宽不同又整行居中，上下两行的列在水平上不重叠 → 几何导航找不到目标。
+     * 现在四方向目标由 [keyboardNavTable] 按「水平中心覆盖优先、否则最近」算出来。
+     */
     @Test
-    fun `键盘方向键不越界`() {
-        assertEquals(FocusTarget.Input, keyboardFocusTarget(0, 4, 10, down = false, right = null))
-        assertEquals(FocusTarget.Results, keyboardFocusTarget(3, 0, 2, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 4, 9, down = true, right = null))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(2, 4, 8, down = false, right = null))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 0, 9, down = null, right = false))
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(1, 8, 9, down = null, right = true))
-        assertEquals(FocusTarget.Move, keyboardFocusTarget(1, 3, 9, down = null, right = false))
-        // 退格键（ZXCV 行末，列 7）按 → 也不越界
-        assertEquals(FocusTarget.Stay, keyboardFocusTarget(2, 7, 8, down = null, right = true))
+    fun `键盘导航表 错位列按水平中心对齐`() {
+        val unit = 76f
+        val gap = 8f
+        val nav = keyboardNavTable(keyWidthUnits(keyRows()), unit, gap)
+
+        // QWERTY / ASDF / ZXCV 三行错位：A→Q、S→W、D→E、Z→A、M→J。
+        assertEquals(KeyPos(0, 0), nav[1][0].up, "A 上应到 Q")
+        assertEquals(KeyPos(0, 1), nav[1][1].up, "S 上应到 W")
+        assertEquals(KeyPos(0, 2), nav[1][2].up, "D 上应到 E")
+        assertEquals(KeyPos(1, 0), nav[2][0].up, "Z 上应到 A")
+        assertEquals(KeyPos(1, 6), nav[2][6].up, "M 上应到 J")
+        // 反向：Q→A，P→L。
+        assertEquals(KeyPos(1, 0), nav[0][0].down)
+        assertEquals(KeyPos(1, 8), nav[0][9].down)
+    }
+
+    @Test
+    fun `键盘导航表 每个键上下都有目标 宽键也不例外`() {
+        val nav = keyboardNavTable(keyWidthUnits(keyRows()), unit = 76f, gap = 8f)
+        val rows = keyRows()
+
+        // 首行 up 全空（UI 绑搜索框），其余行 up 必须有目标。
+        assertTrue(nav[0].all { it.up == null }, "首行 up 必须交给搜索框")
+        for (row in 1..rows.lastIndex) {
+            assertTrue(nav[row].all { it.up != null }, "第 $row 行存在 up 为空的键")
+        }
+        // 末行 down 全空（UI 绑结果面板），其余行 down 必须有目标。
+        assertTrue(nav[rows.lastIndex].all { it.down == null }, "末行 down 必须交给结果面板")
+        for (row in 0 until rows.lastIndex) {
+            assertTrue(nav[row].all { it.down != null }, "第 $row 行存在 down 为空的键")
+        }
+        // 宽键：退格（第 3 行末，3 单位）、空格（7）、搜索（3）上下都要有目标。
+        val backspaceCol = rows[2].lastIndex
+        assertTrue(nav[2][backspaceCol].up != null, "退格 up 为空")
+        assertTrue(nav[3][0].up != null, "空格 up 为空")
+        assertTrue(nav[3][1].up != null, "搜索 up 为空")
+        // 空格/搜索的 up 落在 ZXCV 行上（宽键覆盖多个键中心）。
+        assertEquals(2, nav[3][0].up!!.row)
+        assertEquals(2, nav[3][1].up!!.row)
+    }
+
+    @Test
+    fun `键盘导航表 行首行尾停住而不是丢失`() {
+        val nav = keyboardNavTable(keyWidthUnits(keyRows()), unit = 76f, gap = 8f)
+        val rows = keyRows()
+        for (row in rows.indices) {
+            assertEquals(null, nav[row][0].left, "第 $row 行行首 left 应停住")
+            assertEquals(null, nav[row][rows[row].lastIndex].right, "第 $row 行行尾 right 应停住")
+            // 行内相邻键必须真的连得上。
+            for (column in 1 until rows[row].size) {
+                assertEquals(KeyPos(row, column - 1), nav[row][column].left)
+                assertEquals(KeyPos(row, column), nav[row][column - 1].right)
+            }
+        }
+    }
+
+    /** BACK 消费矩阵：四个区块都必须有明确动作，绝不允许「吞掉却什么都不做」。 */
+    @Test
+    fun `BACK 每个区块都有明确动作`() {
+        assertEquals(SearchBackAction.DismissOverlay, searchBackAction(SearchFocusZone.Overlay))
+        assertEquals(SearchBackAction.HandledByChild, searchBackAction(SearchFocusZone.Results))
+        assertEquals(SearchBackAction.ToInput, searchBackAction(SearchFocusZone.Keyboard))
+        assertEquals(SearchBackAction.LeavePage, searchBackAction(SearchFocusZone.Input))
+        // 每个 zone 都落在四个具体动作之一（枚举穷尽即证明没有「静默」分支）。
+        SearchFocusZone.entries.forEach { zone ->
+            val action = searchBackAction(zone)
+            assertTrue(
+                action in setOf(
+                    SearchBackAction.DismissOverlay,
+                    SearchBackAction.HandledByChild,
+                    SearchBackAction.ToInput,
+                    SearchBackAction.LeavePage,
+                ),
+                "$zone 没有明确动作",
+            )
+        }
     }
 
     @Test

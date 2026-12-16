@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QrCode2
@@ -69,7 +66,6 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
-import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.ErrorCard
 import com.vinylla.tv.designsystem.GlassCover
@@ -79,6 +75,9 @@ import com.vinylla.tv.designsystem.VinyllaIcons
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.VinyllaFilterChip
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
+import com.vinylla.tv.designsystem.FocusKey
+import com.vinylla.tv.designsystem.rememberFocusRegistry
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.player.model.Track
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
@@ -119,7 +118,7 @@ val DEFAULT_PLATFORMS: List<PlatformOption> = listOf(
  * 纯 UI：搜索状态与点歌编排由调用方（MainActivity）做，本页只回显。
  * 四态：空态（未搜索）/ 加载中 / 无结果 / 失败（errorMessage 原文原样显示）。
  *
- * 焦点链（边界规则见 [keyboardFocusTarget] / [resultRowFocusTarget]）：
+ * 焦点链（键盘键位见 [keyboardNavTable]，结果行边界见 [resultRowFocusTarget]）：
  * 播放条 ↕ 搜索药丸 ↕ 键盘（四行，行内左右到头即停，不外逃）↕ 结果列表，结果列表 ← 回搜索框。
  * Back：结果列表 → 搜索框，搜索框 → 页面返回（[onBack]）。
  */
@@ -145,12 +144,17 @@ fun SearchScreen(
             .fillMaxSize()
             .background(GlassTokens.Canvas),
     ) {
-        // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时页面自建。
-        val fieldFocus = remember(entryFocus) { entryFocus ?: FocusRequester() }
-        val keyboardFirstFocus = remember { FocusRequester() }
-        val firstResultFocus = remember { FocusRequester() }
-        val platformChipFocus = remember { FocusRequester() }
-        val phoneImportFocus = remember { FocusRequester() }
+        // 契约 v1 §2：本页唯一一张焦点注册表；页面控件一律经它取 requester，不再各自 remember。
+        val focusRegistry = rememberFocusRegistry("search")
+        // 搜索框的 requester：外层注入（Tab 行 ↓）就沿用，未注入时从注册表取。
+        val fieldFocus = remember(entryFocus) {
+            entryFocus ?: focusRegistry.newRequester(FocusKey.of("search", "input", 0))
+        }
+        // 键盘键位也进本页注册表（`search:key:r*10+c`），键位表的目标解析同一套 key。
+        val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "key", 0)) }
+        val firstResultFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "results", 0)) }
+        val platformChipFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "platforms", 0)) }
+        val phoneImportFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "tools", 0)) }
 
         val keyboardState = rememberTvKeyboardState(query, onQueryChange)
 
@@ -198,6 +202,12 @@ fun SearchScreen(
                             Unit
                         },
                         onUp = onFocusPlayerBar,
+                        // BACK 矩阵：搜索框 → 离开本页回 rail（[searchBackAction] 的 Input 档）。
+                        onBack = if (searchBackAction(SearchFocusZone.Input) == SearchBackAction.LeavePage) {
+                            onBack
+                        } else {
+                            null
+                        },
                     )
                 }
                 TonalIconChip(
@@ -232,7 +242,21 @@ fun SearchScreen(
             ) {
                 // 键盘在左栏垂直居中（稿里键盘上下都有留白，不贴着搜索栏）。
                 Box(
-                    modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                        // BACK 矩阵：键盘 → 收起键盘、回搜索框（Keyboard → ToInput）。
+                        // 只处理这一个键，其余方向键一律放行，不吞事件。
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.Back &&
+                                searchBackAction(SearchFocusZone.Keyboard) == SearchBackAction.ToInput
+                            ) {
+                                runCatching { fieldFocus.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     TvKeyboardGrid(
@@ -241,6 +265,8 @@ fun SearchScreen(
                         resultsFocus = if (hasResultList) firstResultFocus else null,
                         firstKeyFocus = keyboardFirstFocus,
                         onSubmit = onSubmit,
+                        registry = focusRegistry,
+                        page = "search",
                     )
                 }
 
@@ -452,53 +478,45 @@ private fun TrackResultRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
-    val bringIntoView = remember { BringIntoViewRequester() }
     val subtitle = searchResultSubtitle(track.singer, track.albumName)
-
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable；末行 ↓ 的跨区落点用它的 onKey 前置钩子。
+        PressableSurface(
+            onClick = onClick,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = SearchRowMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(
                     if (focusProps != null) {
                         Modifier.focusProperties { focusProps.invoke(this) }
                     } else {
                         Modifier
                     },
-                )
-                .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
-                        onDownAtEnd()
-                        true
-                    } else {
-                        false
-                    }
+                ),
+            focusRequester = focusRequester,
+            label = buildString {
+                append("第 ${index + 1} 首，")
+                append(track.name)
+                if (subtitle.isNotEmpty()) append("，$subtitle")
+                if (!track.interval.isNullOrBlank()) append("，${track.interval}")
+            },
+            // 末行 ↓：有播放条就把焦点送过去，没有就吞掉——「到头不跳键盘」。
+            onKey = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && isLast) {
+                    onDownAtEnd()
+                    true
+                } else {
+                    false
                 }
-                .semantics {
-                    contentDescription = buildString {
-                        append("第 ${index + 1} 首，")
-                        append(track.name)
-                        if (subtitle.isNotEmpty()) append("，$subtitle")
-                        if (!track.interval.isNullOrBlank()) append("，${track.interval}")
-                    }
-                },
-            shape = shape,
+            },
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
@@ -641,18 +659,17 @@ private fun TonalIconChip(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .height(44.dp)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = desc },
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier.height(44.dp),
+            focusRequester = focusRequester,
+            label = desc,
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
@@ -683,17 +700,15 @@ private fun ClearTextButton(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(focused = focused, shape = shape),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .height(44.dp)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = "清空搜索词" },
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier.height(44.dp),
+            label = "清空搜索词",
             colors = androidx.tv.material3.SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = GlassTokens.Ink,
@@ -710,12 +725,8 @@ private fun ClearTextButton(
 }
 
 /**
- * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`。
- *
- * 本模块的可点控件一律「非可点 `Surface` + `Modifier.clickable`」：
- * tv-material3 1.0.0 的可点 Surface 只实现遥控器路径（库字节码 `SurfaceKt.tvClickable`
- * = `handleDPadEnter + focusable + semantics`，相关三个类里 `pointerInput` /
- * `ClickableKt.clickable` 引用数为 0），真机上 tap 不响应，所以焦点缩放也要自己给。
+ * 焦点缩放已统一到 designsystem 的 [com.vinylla.tv.designsystem.vinyllaFocusScale]
+ * （契约 §7 唯一一套：1.04 + spring(1f,520f)），本页不再保留私有 1.01/1.02 分档。
  */
 
 /** 平台选择弹层：标题 20sp + 平台 chips（选中态由参数驱动，不硬编码平台）。 */

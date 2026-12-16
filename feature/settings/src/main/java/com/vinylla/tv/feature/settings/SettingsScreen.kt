@@ -11,8 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,8 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -71,19 +73,21 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
-import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
 import com.vinylla.tv.designsystem.GlassListPlaceholder
 import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
+import com.vinylla.tv.designsystem.FocusKey
+import com.vinylla.tv.designsystem.FocusRegistry
+import com.vinylla.tv.designsystem.rememberFocusRegistry
+import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.source.SourceManager
 import com.vinylla.tv.source.import.ImportServerInfo
 import com.vinylla.tv.source.import.ImportServerState
 import com.vinylla.tv.source.import.LocalImportServer
 import com.vinylla.tv.source.model.SourceInfo
-import kotlinx.coroutines.launch
 
 /**
  * 设置页（按 Stitch `VINYLLA TV - 设置` 稿的结构还原，screen `6492f809afba4ba289e5e75f19a866ae`）：
@@ -211,18 +215,20 @@ fun SettingsScreen(
         onDispose { importServer.stop() }
     }
 
+    // 契约 v1 §2：本页唯一一张焦点注册表；页面控件一律经它取 requester，不再各自 remember。
+    val focusRegistry = rememberFocusRegistry("settings")
     // 二级页返回时的焦点落点：「音源管理」那一行。
-    val manageRowFocus = remember { FocusRequester() }
+    val manageRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 0)) }
     // 本页首焦点：「音乐平台」第一颗 chip（rail → 内容区 的落点）。
     // 以前首焦点挂在「音源管理」行上，进场时 bringIntoView 把首屏滚到中间，
     // 真机上第一张卡「音乐平台」被裁掉一半——这就是那处裁切的根因。
-    val firstChipFocus = remember { FocusRequester() }
+    val firstChipFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "chips", 0)) }
     // 二级页「手机导入」按钮：弹层关闭后焦点回到它。
-    val phoneImportButtonFocus = remember { FocusRequester() }
+    val phoneImportButtonFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "tools", 0)) }
     // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
-    val sourcePageAnchorFocus = remember { FocusRequester() }
+    val sourcePageAnchorFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "anchor", 0)) }
     val entry = entryFocus ?: firstChipFocus
-    val bannerFocus = remember { FocusRequester() }
+    val bannerFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "banner", 0)) }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
     // 待确认删除的音源：非空 = 危险操作确认弹层打开。触发按钮的 requester 一起存下，取消后归还给它。
@@ -278,6 +284,7 @@ fun SettingsScreen(
                 onInstallUpdate = onInstallUpdate,
                 onManageSources = { showSourceManager = true },
                 manageRowFocus = manageRowFocus,
+                focusRegistry = focusRegistry,
                 firstChipFocus = firstChipFocus,
                 bannerText = bannerText,
                 bannerIsError = bannerIsError,
@@ -371,6 +378,8 @@ private fun SettingsGroupsPage(
     onInstallUpdate: () -> Unit,
     onManageSources: () -> Unit,
     manageRowFocus: FocusRequester,
+    /** 本页焦点注册表（契约 §2）：组内行 / 横幅的 requester 全部从它派生。 */
+    focusRegistry: FocusRegistry,
     /** 本页首焦点：第一颗平台 chip。 */
     firstChipFocus: FocusRequester,
     bannerText: String?,
@@ -394,11 +403,11 @@ private fun SettingsGroupsPage(
     )
     val cacheLimitLabel = cacheLimitOptions.firstOrNull { it.bytes == cacheLimitBytes }?.label ?: "1 GB"
     // 弹层关闭后焦点归还「缓存上限」行；更新弹层关闭后归还「检查更新」行。
-    val cacheLimitRowFocus = remember { FocusRequester() }
-    val checkUpdateFocus = remember { FocusRequester() }
+    val cacheLimitRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 1)) }
+    val checkUpdateFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 2)) }
     // 清理 / 清空两行：确认弹层的焦点落点（取消与确认都回这一行）。
-    val audioCacheRowFocus = remember { FocusRequester() }
-    val addressCacheRowFocus = remember { FocusRequester() }
+    val audioCacheRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 3)) }
+    val addressCacheRowFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "rows", 4)) }
 
     Column(
         modifier = Modifier
@@ -425,133 +434,172 @@ private fun SettingsGroupsPage(
         )
         Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
 
-        Column(
+        // 契约 §5：滚动目标由行号算（[settingsScrollTarget]），用 LazyColumn + scrollToItem，
+        // 不再用 BringIntoViewRequester（Aerial 实测 Android 9 上会抖/无效）。
+        val listState = rememberLazyListState()
+        val scrollScope = rememberCoroutineScope()
+        val onRowFocused: (Int) -> Unit = { row ->
+            scrollScope.launch {
+                runCatching {
+                    listState.animateScrollToItem(
+                        settingsScrollTarget(row, bannerVisible = bannerText != null),
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
             modifier = Modifier
                 // 限宽必须写在 fill 之前：`fillMaxSize()` 会先把宽度钉成父约束的上限，
-                // 之后内层的 `widthIn(max = …)` 再也缩不回来。真机实测卡片铺到 1550px(775dp)，
-                // 而稿是 max-w 1120px = 560dp —— 就是这一处顺序导致的。
+                // 之后内层的 `widthIn(max = …)` 再也缩不回来（真机实测卡片铺到 1550px=775dp，
+                // 稿是 max-w 1120px = 560dp）。
                 .widthIn(max = SettingsContentMaxWidth)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                // 上留焦点环槽位；下留 24dp 安全边，最后一行不被常驻播放条压住。
-                .padding(top = GlassTokens.SpaceXs, bottom = GlassTokens.SafeMargin),
-            // 组间距：稿 gap-space-md 20px ÷ 2 = 10dp（GlassTokens 无 10dp 档，取最近的 SpaceM 6dp）。
+                .fillMaxHeight(),
+            state = listState,
+            // 上留焦点环槽位；下留安全边 + 常驻播放条高度，最后一行不被底条压住。
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = GlassTokens.SpaceXs,
+                bottom = GlassTokens.SafeMargin + SettingsListBottomInset,
+            ),
+            // 组间距：稿 gap-space-md 20px ÷ 2 = 10dp（无 10dp 档，取最近的 SpaceM 6dp）。
             verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
         ) {
             if (bannerText != null) {
-                MessageBanner(
-                    text = bannerText,
-                    isError = bannerIsError,
-                    focusRequester = bannerFocus,
-                    focused = bannerFocused,
-                    onFocusChanged = onBannerFocusChange,
-                    onDismiss = onDismissBanner,
-                )
+                item(key = "banner") {
+                    MessageBanner(
+                        text = bannerText,
+                        isError = bannerIsError,
+                        focusRequester = bannerFocus,
+                        focused = bannerFocused,
+                        onFocusChanged = onBannerFocusChange,
+                        onDismiss = onDismissBanner,
+                    )
+                }
             }
 
             // ---- 音乐平台：5 颗药丸 chip + 说明 ----
-            SettingsCard(title = "音乐平台") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
-                ) {
-                    platformOptions.forEachIndexed { index, chip ->
-                        SettingsChip(
-                            label = chip.second,
-                            selected = chip.first == platformId,
-                            onClick = { onPlatformChange(chip.first) },
-                            // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
-                            // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
-                            focusRequester = if (index == 0) firstChipFocus else null,
-                        )
+            item(key = "card-music") {
+                SettingsCard(title = "音乐平台") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
+                    ) {
+                        platformOptions.forEachIndexed { index, chip ->
+                            SettingsChip(
+                                label = chip.second,
+                                selected = chip.first == platformId,
+                                onClick = { onPlatformChange(chip.first) },
+                                // 进场焦点落在本页首焦点「音乐平台首行」的第一颗 chip 上
+                                // （rail → 内容区 的落点；也避免进场时把首屏滚到中间）。
+                                focusRequester = if (index == 0) firstChipFocus else null,
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
+                    Text(
+                        text = "切换后首页、歌单、排行榜按所选平台取数",
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeCaption,
+                    )
                 }
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceM))
-                Text(
-                    text = "切换后首页、歌单、排行榜按所选平台取数",
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeCaption,
-                )
             }
 
             // ---- 音源管理：总览行 + 管理 chip（整行可聚焦，确定键进二级页）----
-            SettingsCard(title = "音源管理") {
-                SettingActionRow(
-                    title = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
-                    actionLabel = "管理",
-                    focusRequester = manageRowFocus,
-                    onClick = onManageSources,
-                )
+            item(key = "card-sources") {
+                SettingsCard(title = "音源管理") {
+                    SettingActionRow(
+                        title = "已导入 $sourceCount 个音源 · 启用 $enabledSourceCount 个",
+                        rowIndex = 0,
+                        onRowFocused = onRowFocused,
+                        actionLabel = "管理",
+                        focusRequester = manageRowFocus,
+                        onClick = onManageSources,
+                    )
+                }
             }
 
             // ---- 音质与缓存：4 行，行间 1px 分隔线 ----
-            SettingsCard(title = "音质与缓存") {
-                SettingChipRow(
-                    title = "音质",
-                    options = QUALITY_OPTIONS,
-                    selectedId = quality,
-                    onSelect = onQualityChange,
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "音频缓存",
-                    meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
-                    actionLabel = "清理",
-                    focusRequester = audioCacheRowFocus,
-                    onClick = { audioCacheConfirmOpen = true },
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "缓存上限",
-                    valueLabel = cacheLimitLabel,
-                    focusRequester = cacheLimitRowFocus,
-                    onClick = { cacheLimitPickerOpen = true },
-                )
-                SettingDivider()
-                SettingActionRow(
-                    title = "取址缓存",
-                    meta = addressCacheSummary,
-                    actionLabel = "清空",
-                    focusRequester = addressCacheRowFocus,
-                    onClick = { addressCacheConfirmOpen = true },
-                )
+            item(key = "card-quality") {
+                SettingsCard(title = "音质与缓存") {
+                    SettingChipRow(
+                        title = "音质",
+                        options = QUALITY_OPTIONS,
+                        selectedId = quality,
+                        onSelect = onQualityChange,
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "音频缓存",
+                        rowIndex = 3,
+                        onRowFocused = onRowFocused,
+                        meta = "已用 $audioCacheSizeText · 上限 $cacheLimitLabel",
+                        actionLabel = "清理",
+                        focusRequester = audioCacheRowFocus,
+                        onClick = { audioCacheConfirmOpen = true },
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "缓存上限",
+                        rowIndex = 1,
+                        onRowFocused = onRowFocused,
+                        valueLabel = cacheLimitLabel,
+                        focusRequester = cacheLimitRowFocus,
+                        onClick = { cacheLimitPickerOpen = true },
+                    )
+                    SettingDivider()
+                    SettingActionRow(
+                        title = "取址缓存",
+                        rowIndex = 4,
+                        onRowFocused = onRowFocused,
+                        meta = addressCacheSummary,
+                        actionLabel = "清空",
+                        focusRequester = addressCacheRowFocus,
+                        onClick = { addressCacheConfirmOpen = true },
+                    )
+                }
             }
 
             // ---- 播放列表与收藏 ----
-            SettingsCard(title = "播放列表与收藏") {
-                SettingActionRow(
-                    title = "我的收藏、临时播放列表与自建列表",
-                    actionLabel = "打开",
-                    onClick = onOpenLibrary,
-                )
+            item(key = "card-library") {
+                SettingsCard(title = "播放列表与收藏") {
+                    SettingActionRow(
+                        title = "我的收藏、临时播放列表与自建列表",
+                        actionLabel = "打开",
+                        onClick = onOpenLibrary,
+                    )
+                }
             }
 
             // ---- 关于：4 行（版本 / 音源与平台 / 检查更新 / 上次检查）----
-            SettingsCard(title = "关于") {
-                SettingStaticRow(title = "版本 $appVersionName（$appVersionCode）")
-                SettingDivider()
-                SettingStaticRow(title = "已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
-                SettingDivider()
-                SettingActionRow(
-                    title = "检查更新",
-                    actionLabel = if (updateState.checking) "检查中…" else "检查",
-                    focusRequester = checkUpdateFocus,
-                    enabled = !updateState.checking,
-                    onClick = onCheckUpdate,
-                )
-                if (updateState.availableVersion != null) {
+            item(key = "card-about") {
+                SettingsCard(title = "关于") {
+                    SettingStaticRow(title = "版本 $appVersionName（$appVersionCode）")
+                    SettingDivider()
+                    SettingStaticRow(title = "已导入音源 $sourceCount 个 · 可用平台 $availablePlatformCount 个")
                     SettingDivider()
                     SettingActionRow(
-                        title = "发现新版本 ${updateState.availableVersion}",
-                        actionLabel = "查看",
-                        onClick = onShowUpdate,
+                        title = "检查更新",
+                        rowIndex = 2,
+                        onRowFocused = onRowFocused,
+                        actionLabel = if (updateState.checking) "检查中…" else "检查",
+                        focusRequester = checkUpdateFocus,
+                        enabled = !updateState.checking,
+                        onClick = onCheckUpdate,
+                    )
+                    if (updateState.availableVersion != null) {
+                        SettingDivider()
+                        SettingActionRow(
+                            title = "发现新版本 ${updateState.availableVersion}",
+                            actionLabel = "查看",
+                            onClick = onShowUpdate,
+                        )
+                    }
+                    SettingDivider()
+                    SettingStaticRow(
+                        title = "上次检查：${lastCheckText ?: "从未检查"}",
+                        metaStyle = true,
                     )
                 }
-                SettingDivider()
-                SettingStaticRow(
-                    title = "上次检查：${lastCheckText ?: "从未检查"}",
-                    metaStyle = true,
-                )
             }
         }
     }
@@ -681,14 +729,14 @@ private fun SettingDivider() {
 }
 
 /**
- * 焦点缩放（150ms）：替代 tv-material3 `ClickableSurfaceDefaults.scale`，
- * 因为本页的可点控件已改成「非可点 Surface + [Modifier.clickable]」——
- * 库里的可点 Surface 只实现遥控器键路径（见 [clickable] 调用点注释），焦点缩放要自己给。
+ * 焦点缩放已统一到 designsystem 的 [com.vinylla.tv.designsystem.vinyllaFocusScale]
+ * （契约 §7 唯一一套：1.04 + spring(1f,520f)），本页不再保留私有 1.01/1.04 分档。
  */
 
 /**
- * 可点控件的统一写法（真机缺陷兜底，本页全部遵循）：
- * **非可点 `Surface`（只画底）+ `Modifier.clickable`**，不要用 `Surface(onClick = …)`。
+ * 可点控件的统一写法（契约 v1 §3 + 真机缺陷兜底，本页全部遵循）：
+ * **非可点 `Surface`（只画底）+ `VinyllaPressable`**（壳：[PressableSurface]），
+ * 不要用 `Surface(onClick = …)`，也不再用 `Modifier.clickable`（按下即触发、无按压起点校验）。
  *
  * 原因（库字节码级证据）：tv-material3 1.0.0 的可点 Surface 只实现遥控器路径——
  * `SurfaceKt.tvClickable` = `handleDPadEnter(…).focusable(interactionSource).semantics{…}`，
@@ -708,11 +756,14 @@ private fun SettingActionRow(
     valueLabel: String? = null,
     focusRequester: FocusRequester? = null,
     enabled: Boolean = true,
+    /** 本行在设置页的稳定行号（见 [settingsRowCardIndex]）；-1 = 不参与滚动定位。 */
+    rowIndex: Int = -1,
+    /** 行获得焦点时上报行号：由页面按 [settingsScrollTarget] 滚到对应卡。 */
+    onRowFocused: ((Int) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(GlassTokens.RadiusChip)
-    val bringIntoView = remember { BringIntoViewRequester() }
     val desc = buildString {
         append(title)
         if (!meta.isNullOrBlank()) append("，$meta")
@@ -720,30 +771,27 @@ private fun SettingActionRow(
         if (valueLabel != null) append("，$valueLabel")
     }
 
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = {
+                focused = it
+                // 契约 §5：焦点行上报 → 页面按 settingsScrollTarget 滚到对应卡。
+                if (it && rowIndex >= 0) onRowFocused?.invoke(rowIndex)
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = SettingsRowMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .vinyllaFocusScale(focused)
-                .clickable(enabled = enabled, onClick = onClick)
-                .semantics { contentDescription = desc },
-            shape = shape,
+                .defaultMinSize(minHeight = SettingsRowMinHeight),
+            enabled = enabled,
+            focusRequester = focusRequester,
+            label = desc,
             colors = SurfaceDefaults.colors(
                 containerColor = if (enabled && focused) GlassTokens.SurfaceL3 else Color.Transparent,
                 contentColor = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,
@@ -775,7 +823,7 @@ private fun SettingActionRow(
                     }
                 }
                 if (actionLabel != null) {
-                    StaticChip(label = actionLabel, focused = focused, enabled = enabled)
+                    StaticChip(label = actionLabel, enabled = enabled)
                 }
                 if (valueLabel != null) {
                     Row(
@@ -865,31 +913,28 @@ private fun SettingsChip(
 
     Box(
         modifier = Modifier
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .defaultMinSize(minHeight = SettingsChipMinHeight)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .vinyllaFocusScale(focused)
-                .clickable(enabled = enabled, onClick = onClick)
-                .semantics { contentDescription = desc },
+        // 契约 §3：确定键走 VinyllaPressable（KeyUp + 按压起点），环/缩放由壳统一叠。
+        PressableSurface(
+            onClick = onClick,
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier
+                .defaultMinSize(minHeight = SettingsChipMinHeight),
+            enabled = enabled,
+            focusRequester = focusRequester,
+            label = desc,
             colors = SurfaceDefaults.colors(
+                // 契约 v2：**焦点不改变填充色**（焦点只由外环表达），
+                // 主色实心只留给「选中态」——焦点时再升一档 PrimaryEnd 会被误读成另一个选中值。
                 containerColor = when {
                     !enabled -> GlassTokens.SurfaceL1
-                    selected && focused -> GlassTokens.PrimaryEnd
                     selected -> GlassTokens.PrimaryStart
-                    focused -> GlassTokens.SurfaceL3
                     else -> GlassTokens.SurfaceL2
                 },
-                // 反色配对：主色实底（含焦点 PrimaryEnd）→ on-primary 白字；
-                // 浅底 → 墨色；禁用态最浅底 → 次色，保证「不可点」看得出且仍可读。
+                // 反色配对：主色实底（选中）→ on-primary 白字；浅底 → 墨色；禁用 → 次色。
                 contentColor = when {
                     !enabled -> GlassTokens.InkMuted
                     selected -> GlassTokens.OnPrimary
@@ -910,32 +955,27 @@ private fun SettingsChip(
     }
 }
 
-/** 行内「动作」chip 的静态版本（视觉与可聚焦 chip 一致，但不抢焦点）。 */
+/**
+ * 行内「动作」chip 的静态版本（不抢焦点，整行是焦点目标）。
+ *
+ * 契约 v2：这类动作按钮一律**次级样式**——底 `#dfe8ff`、墨色字、1dp `#c5c5d8` 描边；
+ * **焦点不再把它染成主色实心**（旧实现 `focused -> PrimaryEnd` 正是用户说的
+ * 「按钮到处都是蓝色，跟选中分不清」）。焦点由整行的外环表达。
+ */
 @Composable
-private fun StaticChip(label: String, focused: Boolean, enabled: Boolean) {
+private fun StaticChip(label: String, enabled: Boolean) {
     val shape = RoundedCornerShape(percent = 50)
     Box(
         modifier = Modifier
             .defaultMinSize(minHeight = SettingsChipMinHeight)
-            .background(
-                color = when {
-                    !enabled -> GlassTokens.SurfaceL1
-                    focused -> GlassTokens.PrimaryEnd
-                    else -> GlassTokens.SurfaceL2
-                },
-                shape = shape,
-            )
+            .background(if (enabled) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL1, shape)
+            .border(BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor), shape)
             .padding(horizontal = GlassTokens.SpaceM, vertical = GlassTokens.SpaceXs),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            // 反色配对：焦点态升为 PrimaryEnd 实底 → 白字；禁用 → 次色；其余墨色。
-            color = when {
-                !enabled -> GlassTokens.InkMuted
-                focused -> GlassTokens.OnPrimary
-                else -> GlassTokens.Ink
-            },
+            color = if (enabled) GlassTokens.Ink else GlassTokens.InkMuted,
             style = GlassTokens.TypeBody,
             maxLines = 1,
         )
@@ -962,41 +1002,47 @@ private fun MessageBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
+        // 契约 §3：确定键走 VinyllaPressable；↑↓ 的「先滚长文本、滚不动再放焦点」原语义
+        // 用它的 onKey 前置钩子整体搬过来（返回 true 消费、false 放行，行为与原来一致）。
+        PressableSurface(
+            onClick = onDismiss,
+            shape = shape,
+            focused = focused,
+            onFocusedChange = onFocusChanged,
             modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .onFocusChanged { onFocusChanged(it.isFocused) }
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = onDismiss)
-                .onPreviewKeyEvent { event ->
-                    // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        if (scroll.value < scroll.maxValue) {
+                .fillMaxWidth(),
+            focusRequester = focusRequester,
+            label = (if (isError) "导入失败，" else "提示，") + text,
+            onKey = { event ->
+                // ↓/↑ 先把长文本滚到底，滚不动了再让焦点走——否则长报错根本看不到最后一行。
+                // 规则走纯函数 [bannerKeyAction]（单测覆盖），语义与原来的 onPreviewKeyEvent 一致。
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (
+                        bannerKeyAction(
+                            down = event.key == Key.DirectionDown,
+                            up = event.key == Key.DirectionUp,
+                            atBottom = scroll.value >= scroll.maxValue,
+                            atTop = scroll.value <= 0,
+                        )
+                    ) {
+                        BannerKeyAction.ScrollDown -> {
                             scroll.dispatchRawDelta(60f * 3)
                             true
-                        } else {
-                            false
                         }
-                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                        if (scroll.value > 0) {
+
+                        BannerKeyAction.ScrollUp -> {
                             scroll.dispatchRawDelta(-60f * 3)
                             true
-                        } else {
-                            false
                         }
-                    } else {
-                        false
+
+                        BannerKeyAction.Pass -> false
                     }
                 }
-                .semantics { contentDescription = (if (isError) "导入失败，" else "提示，") + text },
-            shape = shape,
+            },
             colors = SurfaceDefaults.colors(
                 containerColor = if (isError || focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
@@ -1079,7 +1125,8 @@ private fun SourceManagerPage(
         Row(horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM)) {
             GlassButton(
                 label = "从本地导入脚本",
-                kind = GlassButtonKind.Primary,
+                // 契约 v2：primary 实心只留给「唯一主行动（播放/hero）、选中态、危险操作」；
+                // 音源页的导入按钮不在此列，改次级（底 #dfe8ff + 墨色字 + 描边），焦点靠外环。
                 onClick = onImportClick,
                 focusRequester = importButtonFocus,
             )
@@ -1144,33 +1191,22 @@ private fun SourceRow(
     var focused by remember { mutableStateOf(false) }
     val removeButtonFocus = remember { FocusRequester() }
     val shape = RoundedCornerShape(GlassTokens.RadiusCard)
-    val bringIntoView = remember { BringIntoViewRequester() }
-
-    LaunchedEffect(focused) {
-        if (focused) runCatching { bringIntoView.bringIntoView() }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(GlassTokens.SpaceXs)
-            .vinyllaFocusBorder(
-                focused = focused,
-                shape = shape,
-            ),
+            .padding(GlassTokens.SpaceXs),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focused = it.isFocused }
-                .bringIntoViewRequester(bringIntoView)
-                .vinyllaFocusScale(focused)
-                .clickable(onClick = { onToggle(!info.enabled) })
-                .semantics {
-                    contentDescription = "${info.name}，v${info.version}，作者 ${info.author}，" +
-                        (if (info.enabled) "已启用" else "已停用")
-                },
+        // 契约 §3：整卡是焦点目标，确定键走 VinyllaPressable（松键才切启停）。
+        PressableSurface(
+            onClick = { onToggle(!info.enabled) },
             shape = shape,
+            focused = focused,
+            onFocusedChange = { focused = it },
+            modifier = Modifier
+                .fillMaxWidth(),
+            label = "${info.name}，v${info.version}，作者 ${info.author}，" +
+                (if (info.enabled) "已启用" else "已停用"),
             colors = SurfaceDefaults.colors(
                 containerColor = if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2,
                 contentColor = GlassTokens.Ink,
