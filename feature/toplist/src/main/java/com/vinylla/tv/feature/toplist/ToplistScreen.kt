@@ -81,6 +81,8 @@ fun ToplistScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
+    onAnchored: () -> Unit = {},
     /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
     focusTrackKey: String? = null,
 ) {
@@ -92,6 +94,7 @@ fun ToplistScreen(
             entryFocus = anchorEntry,
             firstItemFocus = null, // 子页内部自转交（各自有 readyKey 驱动），锚点只承接
             readyKey = detailState ?: listState,
+            onAnchored = onAnchored,
         )
         if (detailState != null) {
             ToplistDetailPage(

@@ -137,6 +137,8 @@ fun SearchScreen(
     onPlatformChange: (String) -> Unit = {},
     platforms: List<PlatformOption> = DEFAULT_PLATFORMS,
     entryFocus: FocusRequester? = null,
+    /** 锚点获得焦点时回调（容器清 pendingEnterContent；本页无 EntryAnchor 时忽略）。 */
+    onAnchored: () -> Unit = {},
     onFocusPlayerBar: (() -> Unit)? = null,
 ) {
     DeviceScaleBox(

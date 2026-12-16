@@ -1248,6 +1248,7 @@ private fun TabsRoot(
                         TAB_HOME -> HomeScreen(
                             state = homeState,
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             onPlayTrack = onPlayTrack,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenSearch = { onTabSelected(TAB_SEARCH); pendingEnterContent = true },
@@ -1267,12 +1268,14 @@ private fun TabsRoot(
                             onRemoveTrack = onLibraryRemoveTrack,
                             onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             
                         )
 
                         TAB_PLAYLIST -> PlaylistDetailScreen(
                             state = playlistState,
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             onPlayAllClick = onPlayAll,
                             onTrackClick = onPlayTrack,
                         )
@@ -1286,6 +1289,7 @@ private fun TabsRoot(
                             onTrackClick = onPlayTrack,
                             onBack = onBackFromRankDetail,
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             
                         )
 
@@ -1309,11 +1313,13 @@ private fun TabsRoot(
                                 )
                             },
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             onFocusPlayerBar = { runCatching { miniPlayerFocus.requestFocus() } },
                         )
 
                         TAB_SETTINGS -> SettingsScreen(
                             entryFocus = contentFocus,
+                            onAnchored = { pendingEnterContent = false },
                             onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,

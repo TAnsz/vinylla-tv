@@ -65,6 +65,8 @@ fun PlaylistDetailScreen(
     onTrackClick: (MusicMetadata) -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
+    onAnchored: () -> Unit = {},
 ) {
     val playAllFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
@@ -75,6 +77,7 @@ fun PlaylistDetailScreen(
             entryFocus = entryFocus ?: remember { FocusRequester() },
             firstItemFocus = playAllFocus,
             readyKey = state,
+            onAnchored = onAnchored,
         )
         when (state) {
             PlaylistUiState.Loading -> Box(

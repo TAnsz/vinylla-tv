@@ -116,6 +116,8 @@ import com.vinylla.tv.source.model.SourceInfo
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 锚点获得焦点时回调（容器清 pendingEnterContent；本页无 EntryAnchor 时忽略）。 */
+    onAnchored: () -> Unit = {},
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},

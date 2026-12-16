@@ -72,6 +72,8 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier,
     entryFocus: FocusRequester? = null,
+    /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
+    onAnchored: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
 ) {
@@ -90,6 +92,7 @@ fun HomeScreen(
             entryFocus = entryFocus ?: remember { FocusRequester() },
             firstItemFocus = firstChipFocus,
             readyKey = state,
+            onAnchored = onAnchored,
         )
         when (state) {
             HomeUiState.Loading -> {
