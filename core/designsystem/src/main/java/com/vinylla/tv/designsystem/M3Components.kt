@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Text
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -136,16 +139,10 @@ fun M3WideCard(
 }
 
 /**
- * 左侧导航 rail 项（12-13 修正稿口径）：rail 164dp、项高 48dp、
- * 图标 24dp + 标签 Row 14sp 单行不换行不省略。
- * 选中态 = bg primary + 反白字 + **2dp primary 环外偏 1dp**（稿 ring-2 ring-offset-2）。
- * 12-13 真机像素审计发现 drawWithContent 画环不落地（环与填充同色、间隙没留出来）：
- * 改为「Modifier.border 画在容器边界 + 内层 padding(2.dp) 留出环内半+间隙」的实布局画法，
- * border 由 compose 保证可见，不依赖 draw 顺序。未选中项无任何环。
- * **口径说明（不是两套）**：本 border 画法与 `vinyllaFocusBorder` 的内描边口径等价
- * （边界→1dp 间隙→2dp primary 环），单独实现的原因：rail 项是实布局边框 +
- * 真机像素审计过的稳定画法，且 border 外半天然落在 rail padding 内不被裁；
- * 视觉参数取自同一 `VinyllaFocusSpec`（2dp/1dp/primary），改动只允许发生在那里。
+ * 左侧导航 rail 项：rail 164dp、项高 48dp、图标 24dp + 标签 Row 14sp 单行不换行不省略。
+ * 选中态 = bg primary + 反白字（选中不加环）；焦点态走全站统一的
+ * [vinyllaFocusBorder]（按 [LocalFocusRingStyle] 在 OUTER 外环 / INNER 内描边间切换），
+ * 焦点缩放走 [vinyllaFocusScale]。焦点即切换页。
  */
 @Composable
 fun M3NavItem(
@@ -159,37 +156,21 @@ fun M3NavItem(
 ) {
     var focused by remember { mutableStateOf(false) }
     val pillShape = RoundedCornerShape(GlassTokens.RadiusPill)
-    // 选中/焦点（TV 上两者同步）：容器边界画 2dp primary 环（border 中心线在边界，
-    // 外半在布局外不被裁），内层 padding 2dp 给「环内半 1dp + 间隙 1dp」留白。
-    val ringed = selected || focused
 
     Box(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-            .then(
-                if (ringed) {
-                    Modifier.border(
-                        border = androidx.compose.foundation.BorderStroke(
-                            GlassTokens.FocusRingWidth,
-                            GlassTokens.PrimaryStart,
-                        ),
-                        shape = pillShape,
-                    )
-                } else {
-                    Modifier
-                },
-            )
+            .vinyllaFocusBorder(focused = focused, shape = pillShape)
             .vinyllaFocusScale(focused),
     ) {
-        // 内层药丸：ringed 时先让出 2dp 再画实心。
+        // 内层药丸：min-h 48dp、px 10dp，选中 bg primary。
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (ringed) Modifier.padding(2.dp) else Modifier)
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(pillShape)
                 .background(
@@ -269,6 +250,8 @@ fun M3IconButton(
     /** 禁用态：不可触发、SurfaceL3 底 + InkMuted 图标（加载中防连按；
      *  12-16 修：原 40% 主色底会让 primary/次级禁用后语义混乱且白字压浅蓝低对比）。 */
     enabled: Boolean = true,
+    /** 圆按钮阴影高度（稿播放键 shadow-md）：0 = 无阴影；仅实色圆按钮用。 */
+    shadowElevation: Dp = 0.dp,
     focusRequester: FocusRequester? = null,
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.RadiusPill)
@@ -287,6 +270,13 @@ fun M3IconButton(
     androidx.tv.material3.Surface(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .then(
+                if (shadowElevation > 0.dp) {
+                    Modifier.shadow(elevation = shadowElevation, shape = shape, clip = false)
+                } else {
+                    Modifier
+                },
+            )
             .size(buttonSize)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick)
@@ -317,29 +307,58 @@ fun M3IconButton(
 }
 
 /**
- * 底部常驻 now-playing 条：左小封面+曲名+艺人、中进度条+时间、右三个图标键。
- * 全页常驻；未播放时显示「未在播放」灰态但条仍在。点封面/曲名区进播放页。
+ * 底部播放栏（12-16 新版：居中浮动圆角胶囊，稿 settings-v4.html footer）：
+ * - 形态：圆角 8dp 胶囊（rounded-2xl 16px→8dp）、底 surface-container-low #F0F3FF、
+ *   1dp outline-variant/20 描边、柔和阴影（shadow-lg；非玻璃/非模糊）；
+ *   整条高 48dp（h-24=96px→48dp），水平内边距 20dp（px-10），区段间距 16dp（gap-8）。
+ * - 左区（宽 160dp，w-[320px]）：封面 32dp 圆角 6dp（w-16 rounded-xl）+ 8dp 间距 +
+ *   曲名 TypeRow / 艺人 TypeBody 两行单行省略。
+ * - 中区：时间 TypeCaption + 进度条 3dp 高（h-1.5=6px→3dp，轨道 SurfaceHighest #d9e3fa，
+ *   已播 PrimaryStart）+ 时间，间距 8dp；进度区最大宽 336dp（max-w-2xl）。
+ * - 右区：上一首/下一首/播放模式 24dp 圆按钮（w-12→24dp）+ 播放/暂停 28dp 主色实心圆
+ *   （w-14→28dp），间距 8dp（gap-4）；图标 16dp（稿 24px→12dp 抬到图标最小档 IconSm，可读性）。
+ * 焦点：四键各自可聚焦，←/→ 在四键间循环（focusProperties 显式声明）。
+ * 显示范围：仅浏览页（TabsRoot 内）显示，播放页（Route.Player）不渲染本组件。
  */
-/**
- * 底部常驻 now-playing 条（12-13 按稿重做，稿值见 design-spec-from-html.md:39）：
- * 条体全宽、底 #e8eeff、左右 24dp / 上下 6dp（内容高 28dp、整条约 40dp）、
- * 顶部 1dp 分隔线；左区 28dp 缩略图（无封面时 MusicNote + #dfe8ff 底）+
- * 10dp 间距 + 标题 14sp 墨色 / 副标题 12sp 次色（单行省略）；中区进度条 4dp 高、
- * 轨道 #dfe8ff、已播 #3848de，时间 11sp 贴进度条两端（各留 6dp）；右区三个
- * 40dp 圆按钮（间距 10dp、图标 20dp）：上一首/下一首 #dfe8ff 底 + 墨色图标，
- * 播放/暂停 primary 实心 + 白图标（缓冲时禁用态 40% 主色、不可触发）。
- * 焦点口径：2dp primary 环外偏 1dp + 底升 #dfe8ff；←/→ 在三键间循环。
- */
-/** 播放条数值契约（单测钉住，全部来自稿 px÷2）。 */
 object NowPlayingBarSpec {
-    val THUMBNAIL = 28.dp
-    val PROGRESS = 4.dp
-    val BUTTON = 40.dp
-    val BUTTON_ICON = 20.dp
-    val BAR_VERTICAL_PADDING = 6.dp
-    val THUMB_TEXT_GAP = 10.dp
-    val BUTTON_GAP = 10.dp
+    /** 整条胶囊高度：稿 h-24 = 96px → 48dp。 */
+    val BAR_HEIGHT = 48.dp
+    /** 胶囊圆角：稿 rounded-2xl = 16px → 8dp。 */
+    val CORNER = 8.dp
+    /** 胶囊左右内边距：稿 px-10 = 40px → 20dp。 */
+    val HORIZONTAL_PADDING = 20.dp
+    /** 三个区段之间的间距：稿 gap-8 = 32px → 16dp。 */
+    val SECTION_GAP = 16.dp
+    /** 左区宽度：稿 w-[320px] → 160dp。 */
+    val LEFT_WIDTH = 160.dp
+    /** 封面：稿 w-16 = 64px → 32dp。 */
+    val THUMBNAIL = 32.dp
+    /** 封面圆角：稿 rounded-xl = 12px → 6dp。 */
+    val THUMBNAIL_CORNER = 6.dp
+    /** 封面与文字间距：稿 gap-4 = 16px → 8dp。 */
+    val THUMB_TEXT_GAP = 8.dp
+    /** 进度条高：稿 h-1.5 = 6px → 3dp。 */
+    val PROGRESS = 3.dp
+    /** 中区最大宽：稿 max-w-2xl = 672px → 336dp。 */
+    val PROGRESS_MAX_WIDTH = 336.dp
+    /** 时间与进度条间距：稿 gap-4 = 16px → 8dp。 */
+    val TIME_GAP = 8.dp
+    /** 上一首/下一首/模式按钮：稿 w-12 = 48px → 24dp。 */
+    val BUTTON = 24.dp
+    /** 播放/暂停按钮：稿 w-14 = 56px → 28dp。 */
+    val PLAY_BUTTON = 28.dp
+    /** 图标：稿 24px/26px → 12/13dp，按图标最小档 IconSm 16dp 落地（可读性）。 */
+    val BUTTON_ICON = 16.dp
+    /** 右区按钮间距：稿 gap-4 = 16px → 8dp。 */
+    val BUTTON_GAP = 8.dp
+    /** 胶囊距屏幕底：稿 bottom-6 = 24px → 12dp。 */
+    val BOTTOM_INSET = 12.dp
+    /** 胶囊距 rail 右缘 / 屏幕右缘的留空：稿 right-6 = 24px → 12dp（left 304 = rail 280 + 24px）。 */
+    val SIDE_INSET = 12.dp
 }
+
+/** 胶囊柔和阴影高度（稿 shadow-lg；仅 drop shadow，非玻璃/非模糊）。 */
+private val BAR_SHADOW_ELEVATION = 12.dp
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -356,87 +375,92 @@ fun M3NowPlayingBar(
     onTogglePlay: () -> Unit,
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 取址/缓冲中：播放键禁用态（主色 40% 不可触发），与播放页口径一致。 */
+    /** 取址/缓冲中：播放键禁用态（不可触发），与播放页口径一致。 */
     isLoading: Boolean = false,
     playPauseFocus: FocusRequester? = null,
     prevFocus: FocusRequester? = null,
     nextFocus: FocusRequester? = null,
+    /** 播放模式键（稿 footer 第 4 键 repeat）：图标/朗读文本由调用方按当前模式传入。 */
+    modeIcon: androidx.compose.ui.graphics.vector.ImageVector = VinyllaIcons.Repeat,
+    modeContentDescription: String = "播放模式",
+    onCycleMode: () -> Unit = {},
+    modeFocus: FocusRequester? = null,
     barFocus: FocusRequester? = null,
 ) {
-    // 稿值常量（来源 design-spec-from-html.md:39，px÷2）。
-    val ThumbSize = NowPlayingBarSpec.THUMBNAIL
-    val ProgressH = NowPlayingBarSpec.PROGRESS
-    val ButtonSize = NowPlayingBarSpec.BUTTON
-    val ButtonIcon = NowPlayingBarSpec.BUTTON_ICON
     val idle = title.isBlank() || title == "未在播放"
+    val capsule = RoundedCornerShape(NowPlayingBarSpec.CORNER)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(GlassTokens.SurfaceL2)
-            // 顶部 1dp 分隔线（稿 outline-variant）。
+            .height(NowPlayingBarSpec.BAR_HEIGHT)
+            .shadow(elevation = BAR_SHADOW_ELEVATION, shape = capsule, clip = false)
+            .clip(capsule)
+            .background(GlassTokens.SurfaceL1)
             .border(
-                border = androidx.compose.foundation.BorderStroke(
-                    GlassTokens.StrokeWidth,
-                    GlassTokens.StrokeColor,
-                ),
-                shape = RectangleShape,
-            ),
+                BorderStroke(GlassTokens.StrokeWidth, GlassTokens.StrokeColor.copy(alpha = 0.2f)),
+                capsule,
+            )
+            .padding(horizontal = NowPlayingBarSpec.HORIZONTAL_PADDING),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = GlassTokens.SafeMargin, vertical = NowPlayingBarSpec.BAR_VERTICAL_PADDING),
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
+            horizontalArrangement = Arrangement.spacedBy(NowPlayingBarSpec.SECTION_GAP),
         ) {
-            // 左区：28dp 缩略图 + 10dp + 两行文字（全部中心线同一水平线）。
-            Box(
-                modifier = Modifier
-                    .size(ThumbSize)
-                    .clip(RoundedCornerShape(GlassTokens.RadiusChip))
-                    .background(GlassTokens.SurfaceL3),
-                contentAlignment = Alignment.Center,
+            // 左区：32dp 封面 + 8dp + 曲名/艺人两行（宽 160dp）。
+            Row(
+                modifier = Modifier.width(NowPlayingBarSpec.LEFT_WIDTH),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (coverUrl.isNullOrBlank()) {
-                    // 无封面/未播放：MusicNote 图标 + 浅底，不留纯色方块。
-                    androidx.compose.material3.Icon(
-                        imageVector = VinyllaIcons.MusicNote,
-                        contentDescription = null,
-                        tint = GlassTokens.InkMuted,
-                        modifier = Modifier.size(GlassTokens.IconSm),
+                Box(
+                    modifier = Modifier
+                        .size(NowPlayingBarSpec.THUMBNAIL)
+                        .clip(RoundedCornerShape(NowPlayingBarSpec.THUMBNAIL_CORNER))
+                        .background(GlassTokens.SurfaceL3),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (coverUrl.isNullOrBlank()) {
+                        androidx.compose.material3.Icon(
+                            imageVector = VinyllaIcons.MusicNote,
+                            contentDescription = null,
+                            tint = GlassTokens.InkMuted,
+                            modifier = Modifier.size(GlassTokens.IconSm),
+                        )
+                    } else {
+                        GlassCover(
+                            url = coverUrl,
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(NowPlayingBarSpec.THUMBNAIL_CORNER),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(NowPlayingBarSpec.THUMB_TEXT_GAP))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (idle) "未在播放" else title,
+                        color = if (idle) GlassTokens.InkMuted else GlassTokens.Ink,
+                        style = GlassTokens.TypeRow,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                } else {
-                    GlassCover(
-                        url = coverUrl,
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(GlassTokens.RadiusChip),
+                    Text(
+                        text = if (idle) "点播放键开始" else artist,
+                        color = GlassTokens.InkMuted,
+                        style = GlassTokens.TypeBody,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(NowPlayingBarSpec.THUMB_TEXT_GAP))
-            Column(modifier = Modifier.width(160.dp)) {
-                Text(
-                    text = if (idle) "未在播放" else title,
-                    color = if (idle) GlassTokens.InkMuted else GlassTokens.Ink,
-                    style = GlassTokens.TypeRow,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(GlassTokens.SpaceXs))
-                Text(
-                    text = if (idle) "点播放键开始" else artist,
-                    color = GlassTokens.InkMuted,
-                    style = GlassTokens.TypeBody,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-            // 中区：时间贴进度条两端（各留 6dp），进度条弹性。
+            // 中区：时间 + 进度条 + 时间（间距 8dp，最大宽 336dp）。
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = NowPlayingBarSpec.PROGRESS_MAX_WIDTH)
+                    .fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(NowPlayingBarSpec.TIME_GAP),
             ) {
                 Text(
                     text = positionText,
@@ -446,14 +470,14 @@ fun M3NowPlayingBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(ProgressH)
+                        .height(NowPlayingBarSpec.PROGRESS)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(GlassTokens.SurfaceL3),
+                        .background(GlassTokens.SurfaceHighest),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(ProgressH)
+                            .height(NowPlayingBarSpec.PROGRESS)
                             .clip(RoundedCornerShape(2.dp))
                             .background(GlassTokens.PrimaryStart),
                     )
@@ -464,7 +488,7 @@ fun M3NowPlayingBar(
                     style = GlassTokens.TypeCaption,
                 )
             }
-            // 右区：三个 40dp 圆按钮，←/→ 在键间循环（显式 focusProperties）。
+            // 右区：上一首 / 播放暂停（主色实心）/ 下一首 / 播放模式，间距 8dp。
             Row(
                 horizontalArrangement = Arrangement.spacedBy(NowPlayingBarSpec.BUTTON_GAP),
                 verticalAlignment = Alignment.CenterVertically,
@@ -478,6 +502,7 @@ fun M3NowPlayingBar(
                         contentDescription = "上一首",
                         primary = false,
                         enabled = true,
+                        buttonSize = NowPlayingBarSpec.BUTTON,
                         focusRequester = prevFocus,
                         onClick = onSkipPrevious,
                     )
@@ -491,21 +516,38 @@ fun M3NowPlayingBar(
                         contentDescription = if (isPlaying) "暂停" else "播放",
                         primary = true,
                         enabled = !isLoading,
+                        buttonSize = NowPlayingBarSpec.PLAY_BUTTON,
+                        shadowElevation = 4.dp,
                         focusRequester = playPauseFocus,
                         onClick = onTogglePlay,
                     )
                 }
                 Box(modifier = Modifier.focusProperties {
                     left = playPauseFocus ?: FocusRequester.Default
-                    right = FocusRequester.Cancel
+                    right = modeFocus ?: FocusRequester.Default
                 }) {
                     BarButton(
                         icon = VinyllaIcons.SkipNext,
                         contentDescription = "下一首",
                         primary = false,
                         enabled = true,
+                        buttonSize = NowPlayingBarSpec.BUTTON,
                         focusRequester = nextFocus,
                         onClick = onSkipNext,
+                    )
+                }
+                Box(modifier = Modifier.focusProperties {
+                    left = nextFocus ?: FocusRequester.Default
+                    right = FocusRequester.Cancel
+                }) {
+                    BarButton(
+                        icon = modeIcon,
+                        contentDescription = modeContentDescription,
+                        primary = false,
+                        enabled = true,
+                        buttonSize = NowPlayingBarSpec.BUTTON,
+                        focusRequester = modeFocus,
+                        onClick = onCycleMode,
                     )
                 }
             }
@@ -513,15 +555,17 @@ fun M3NowPlayingBar(
     }
 }
 
-/** 播放条圆按钮：40dp 圆、20dp 图标；次级 #dfe8ff 底墨图标 / primary 实心白图标。 */
+/** 播放条圆按钮：24dp（播放键 28dp）、图标 16dp；次级透明底墨图标 / primary 实心白图标。 */
 @Composable
 private fun BarButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     primary: Boolean,
     enabled: Boolean,
+    buttonSize: Dp,
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
+    shadowElevation: Dp = 0.dp,
 ) {
     M3IconButton(
         icon = icon,
@@ -529,8 +573,9 @@ private fun BarButton(
         onClick = onClick,
         primary = primary,
         enabled = enabled,
-        buttonSize = 40.dp,
-        iconSize = 20.dp,
+        buttonSize = buttonSize,
+        iconSize = NowPlayingBarSpec.BUTTON_ICON,
+        shadowElevation = shadowElevation,
         focusRequester = focusRequester,
     )
 }
@@ -570,11 +615,16 @@ fun VinyllaBrandHeader(modifier: Modifier = Modifier) {
     }
 }
 
+/** rail 宽度常量（稿 17.2% ≈165dp 取 4 倍数 164dp）；容器定位底部浮动播放栏用同一值。 */
+object VinyllaRailSpec {
+    val Width: Dp = 164.dp
+}
+
 /**
  * 左侧 M3 Navigation Rail（TV 版，12-13 修正）：
  * 宽 164dp、整列到底、surface-container-low 底；导航项高 48dp、药丸、label 14sp；
- * 选中 bg primary + 2dp 环外偏 1dp。品牌区槽 [header] 在顶端。
- * 焦点即切换：焦点移到某项立即回调 [onSelected]。
+ * 选中 bg primary（不加环）；焦点环走全站 vinyllaFocusBorder，跟随 LocalFocusRingStyle。
+ * 品牌区槽 [header] 在顶端。
  */
 @Composable
 fun M3NavigationRail(
@@ -600,7 +650,7 @@ fun M3NavigationRail(
     Column(
         modifier = modifier
             // 稿 17.2% 画布 ≈165dp，取 4 的倍数 164dp（用户反馈太窄、标签换行）。
-            .width(164.dp)
+            .width(VinyllaRailSpec.Width)
             .fillMaxHeight()
             .background(GlassTokens.SurfaceL1)
             .padding(horizontal = 10.dp)

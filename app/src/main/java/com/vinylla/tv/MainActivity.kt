@@ -1037,6 +1037,8 @@ private fun TabsRoot(
 ) {
     val context = LocalContext.current
     val playerState by controller.state.collectAsState()
+    // 播放模式（底部浮动播放栏第 4 键）：与播放页共用同一个 controller.mode。
+    val playbackMode by controller.mode.collectAsState()
 
     // 每个 Tab 各自一个 requester，切 Tab 后聚焦的是「刚选中的」Tab。
     val tabFocusList = remember { List(tabs.size) { FocusRequester() } }
@@ -1477,14 +1479,18 @@ private fun TabsRoot(
                     }
                 }
                 }
-                // 底部常驻 now-playing 条：安全区内（左右 24dp、底部 24dp），不贴屏幕边缘。
-                // 打开播放页语义保留在条整体（onOpenPlayer 走点击封面/文字区外的兜底入口时用）。
+                // 浏览页底部播放栏（12-16 新版）：居中浮动圆角胶囊，距 rail 右缘 12dp、
+                // 屏幕右缘 12dp、底 12dp（稿 settings-v4.html footer: left-[304px] right-6 bottom-6）。
+                // 播放页（Route.Player）渲染 PlayerScreen，不渲染本组件 → 播放页不显示。
                 // perf: debug counter
                 SideEffect { PerfCounters.bump(PerfCounters.Counter.BAR) }
                 M3NowPlayingBar(
                     modifier = Modifier.padding(
-                        horizontal = GlassTokens.SafeMargin,
-                    ).padding(bottom = GlassTokens.SpaceS),
+                        start = com.vinylla.tv.designsystem.VinyllaRailSpec.Width +
+                            com.vinylla.tv.designsystem.NowPlayingBarSpec.SIDE_INSET,
+                        end = com.vinylla.tv.designsystem.NowPlayingBarSpec.SIDE_INSET,
+                        bottom = com.vinylla.tv.designsystem.NowPlayingBarSpec.BOTTOM_INSET,
+                    ),
                     title = playerState.track?.name.orEmpty(),
                     artist = playerState.track?.singer.orEmpty(),
                     positionText = formatDuration(playerState.positionMs / 1000),
@@ -1501,6 +1507,24 @@ private fun TabsRoot(
                     onTogglePlay = { controller.togglePlay() },
                     onSkipNext = { controller.skipNext() },
                     playPauseFocus = miniPlayerFocus,
+                    // 稿 footer 第 4 键（repeat）：按当前模式换图标，确定键轮换模式（与播放页同源）。
+                    modeIcon = when (playbackMode) {
+                        com.vinylla.tv.player.PlaybackMode.LIST_LOOP -> com.vinylla.tv.designsystem.VinyllaIcons.Repeat
+                        com.vinylla.tv.player.PlaybackMode.SINGLE_LOOP -> com.vinylla.tv.designsystem.VinyllaIcons.RepeatOne
+                        com.vinylla.tv.player.PlaybackMode.SEQUENTIAL -> com.vinylla.tv.designsystem.VinyllaIcons.Sequential
+                        com.vinylla.tv.player.PlaybackMode.SHUFFLE -> com.vinylla.tv.designsystem.VinyllaIcons.Shuffle
+                    },
+                    modeContentDescription = "播放模式：" + when (playbackMode) {
+                        com.vinylla.tv.player.PlaybackMode.LIST_LOOP -> "列表循环"
+                        com.vinylla.tv.player.PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                        com.vinylla.tv.player.PlaybackMode.SEQUENTIAL -> "顺序播放"
+                        com.vinylla.tv.player.PlaybackMode.SHUFFLE -> "随机播放"
+                    },
+                    onCycleMode = {
+                        val modes = com.vinylla.tv.player.PlaybackMode.entries
+                        val next = modes[(modes.indexOf(controller.mode.value) + 1) % modes.size]
+                        controller.setMode(next)
+                    },
                 )
                 // 双击返回退出提示：底部播放条上方居中，2 秒自动消失（LaunchedEffect）。
                 // 独立最小实现（Caption + 实色底 + 圆角），不复用已删调用点的 GlassRemoteHint。

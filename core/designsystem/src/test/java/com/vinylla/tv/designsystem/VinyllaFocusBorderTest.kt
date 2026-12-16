@@ -102,6 +102,17 @@ class VinyllaFocusBorderTest {
         assertTrue(outline is Outline.Rounded)
         assertEquals(12f, (outline as Outline.Rounded).roundRect.topLeftCornerRadius.x)
     }
+
+    @Test
+    fun `焦点环两版_默认OUTER_外环规格为1dp间隙2dp环3dp预留`() {
+        // 用户 12-16：焦点环做成设置项两版，默认 OUTER（按新设计稿 ring-2 ring-offset-2）。
+        // 默认值 IN OUTER：LocalFocusRingStyle 的默认在 KDoc 与容器接线处钉死（OUTER）。
+        assertEquals(listOf(FocusRingStyle.OUTER, FocusRingStyle.INNER), FocusRingStyle.entries.toList())
+        assertEquals(1f, VinyllaOuterRingSpec.Gap.value)
+        assertEquals(2f, VinyllaOuterRingSpec.Width.value)
+        assertEquals(3f, VinyllaOuterRingSpec.Reserve.value)
+        assertEquals(VinyllaOuterRingSpec.Gap.value + VinyllaOuterRingSpec.Width.value, VinyllaOuterRingSpec.Reserve.value)
+    }
 }
 
 /** 测试桥：insetBy 已是 internal，同包测试直接调用。 */

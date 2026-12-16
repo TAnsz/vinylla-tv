@@ -39,8 +39,9 @@ internal fun Shape.toPath(size: androidx.compose.ui.geometry.Size, layoutDirecti
  * - **primary 实心白名单**：唯一主行动（播放页播放键、hero「播放全部」）、
  *   选中态、危险操作（Danger）。其余按钮一律次级样式。
  *
- * 全站焦点视觉**只此一套**：[vinyllaFocusBorder] 家族 + [vinyllaFocusScale] +
- * [VinyllaMotion] 参数。禁止各页自画环、自定缩放值。
+ * 全站焦点视觉**只此一套**：[vinyllaFocusBorder] 家族（12-16 起支持两版视觉，由
+ * [LocalFocusRingStyle] 运行时切换：OUTER 外环+间隙[默认，按新设计稿] / INNER 内描边）
+ * + [vinyllaFocusScale] + [VinyllaMotion] 参数。禁止各页自画环、自定缩放值。
  */
 object VinyllaFocusSpec {
     /** 焦点描边宽度（内描边方案）：2dp。 */
