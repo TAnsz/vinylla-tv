@@ -47,8 +47,30 @@ data class RailFocusState(
         focusOnRail = true,
     )
 
-    /** rail 根层按 Back：吃掉（不退出），状态不变。 */
-    fun onBackAtRail(): RailFocusState = this
+    /**
+     * 「回 rail」的幂等动作（总管 12-16 BACK 回归修法）：
+     * 已在 rail（focusOnRail=true）→ 原样返回（只把焦点落到当前项，不改页）；
+     * 在内容区 → 回 lastRailIndex 并置 focusOnRail=true。
+     * 容器 BACK / 各页出口都走它，任意位置按 BACK 一次就回 rail 当前项。
+     */
+    fun backToRail(): RailFocusState =
+        if (focusOnRail) this else copy(selectedIndex = lastRailIndex, focusOnRail = true)
+
+/** rail 根层按 Back：吃掉（不退出），状态不变。 */
+fun onBackAtRail(): RailFocusState = this
+}
+
+/**
+ * rail 焦点容器回调的「焦点事实」语义（总管 12-16 BACK 回归修法）：
+ * - 某项获得焦点（index ≥ 0）→ focusOnRail = true；
+ * - rail 容器整体失焦（index = -1）→ focusOnRail = false（不写 selected/lastRailIndex，
+ *   避免状态机漂移：进内容后 rail 失焦必须反映为 focusOnRail=false，否则 BACK 回不了 rail）。
+ * 纯函数，单测钉死（RailFocusStateTest）。
+ */
+fun RailFocusState.onRailFocusFact(index: Int): RailFocusState = if (index >= 0) {
+    copy(selectedIndex = index, lastRailIndex = index, focusOnRail = true)
+} else {
+    copy(focusOnRail = false)
 }
 
 /**

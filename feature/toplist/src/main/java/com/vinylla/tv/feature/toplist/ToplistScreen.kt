@@ -115,6 +115,8 @@ fun ToplistScreen(
             onToplistClick = onToplistClick,
             entryFocus = anchorEntry,
             onReturnToRail = onReturnToRail,
+            // 列表页 BACK：直接回 rail（幂等，容器层 focusOnRail=false 分支同语义）。
+            onBackRail = onReturnToRail,
             )
         }
     }
@@ -129,6 +131,8 @@ fun ToplistScreen(
         entryFocus: FocusRequester?,
         /** 网格首行 ↑ / 首列 ← 回 rail（出口契约）。 */
         onReturnToRail: () -> Unit = {},
+        /** 列表页 BACK：回 rail（容器层也有兜底，这里显式保证任意位置生效）。 */
+        onBackRail: () -> Unit = {},
         ) {
     val firstCardFocus = remember { FocusRequester() }
     // 锚点（常驻）→ 内容就绪转交首卡：EntryAnchor 在外层承接 entryFocus，
@@ -142,7 +146,18 @@ fun ToplistScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = GlassTokens.SafeMargin),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = GlassTokens.SafeMargin)
+            // 出口契约：列表页任意位置按 BACK 回 rail（不靠几何导航落空）。
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onBackRail()
+                    true
+                } else {
+                    false
+                }
+            },
         verticalArrangement = Arrangement.spacedBy(GlassTokens.SpaceL),
     ) {
         Spacer(modifier = Modifier.height(GlassTokens.SpaceS))

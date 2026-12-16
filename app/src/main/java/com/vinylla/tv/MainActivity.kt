@@ -1068,9 +1068,9 @@ private fun TabsRoot(
         }
     }
 
-    // 事件驱动（0.12.8）：pendingEnterContent 不再限时数帧——由页面 EntryAnchor
-    // 拿到焦点后回调 onAnchored 清零；锚点常驻（1dp focusable），Loading/错误/空态
-    // 都能挂上。失败日志保留（KeyWire），但「最终放弃」分支退化为兜底告警。
+                // 事件驱动（0.12.8）：pendingEnterContent 不再限时数帧——由页面 EntryAnchor
+                // 拿到焦点后回调 onAnchored 清零；锚点常驻（1dp focusable），Loading/错误/空态
+                // 都能挂上。失败日志保留（KeyWire），但「最终放弃」分支退化为兜底告警。
     LaunchedEffect(pendingEnterContent) {
         if (pendingEnterContent) {
             repeat(2) { withFrameNanos { } }
@@ -1223,14 +1223,10 @@ private fun TabsRoot(
                     },
                     itemFocusRequesters = tabFocusList,
                     onItemFocused = { index ->
-                        if (index >= 0) {
-                            // 只同步事实，绝不写 selectedTab（内容区焦点回流不改页）。
-                            railFocus = railFocus.copy(
-                                selectedIndex = index,
-                                lastRailIndex = index,
-                                focusOnRail = true,
-                            )
-                        }
+                        // 只同步焦点事实，绝不写 selectedTab（内容区焦点回流不改页）；
+                        // index=-1（rail 容器整体失焦）→ focusOnRail=false，
+                        // 否则进内容后 BACK 的「focusOnRail 为 false 才回 rail」判断永远不成立。
+                        railFocus = railFocus.onRailFocusFact(index)
                     },
                     header = { com.vinylla.tv.designsystem.VinyllaBrandHeader() },
                 )
@@ -1276,7 +1272,11 @@ private fun TabsRoot(
                             onTrackClick = { trackUi -> onLibraryTrackClick(librarySelectedId.orEmpty(), trackUi) },
                             onToggleFavorite = onLibraryToggleFavorite,
                             onRemoveTrack = onLibraryRemoveTrack,
-                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            // BACK 语义（总管 12-16）：内容区任意位置 BACK 回 rail 当前项。
+                            onBack = {
+                                railFocus = railFocus.backToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             
@@ -1297,7 +1297,14 @@ private fun TabsRoot(
                             onToplistClick = onToplistClick,
                             onPlayAll = onPlayAllRank,
                             onTrackClick = onPlayTrack,
-                            onBack = onBackFromRankDetail,
+                            // 榜单页 BACK：详情态先回列表（原 onBackFromRankDetail）；
+                            // 列表态由页面放行给容器回 rail（focusOnRail=false 分支）。
+                            onBack = {
+                                if (rankDetailId != null) {
+                                    onBackFromRankDetail()
+                                }
+                                // 列表态不在这里回 rail：事件放行给容器统一处理。
+                            },
                             // 网格出口契约：首行 ↑ / 首列 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
                                 railFocus = railFocus.onBackToRail()
@@ -1316,7 +1323,11 @@ private fun TabsRoot(
                             onQueryChange = onQueryChange,
                             onSubmit = onSubmitSearch,
                             onPlay = onPlaySearchTrack,
-                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            // BACK 语义（总管 12-16）：搜索框 BACK = 离开本页回 rail。
+                            onBack = {
+                                railFocus = railFocus.backToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
                             platforms = MusicProviders.items().map {
@@ -1335,7 +1346,11 @@ private fun TabsRoot(
                         TAB_SETTINGS -> SettingsScreen(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
-                            onBack = { runCatching { tabFocusList[selectedTab].requestFocus() } },
+                            // BACK 语义（总管 12-16）：设置页 BACK 回 rail 当前项。
+                            onBack = {
+                                railFocus = railFocus.backToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                             platformId = platformId,
                             onPlatformChange = onPlatformChange,
                             onOpenLibrary = { onTabSelected(TAB_LIBRARY); pendingEnterContent = true },

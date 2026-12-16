@@ -170,4 +170,30 @@ class RailFocusStateTest {
         }
         org.junit.Assert.assertNull(PageEntry.keyFor(6))
     }
+
+    @Test
+    fun `rail focus fact -1 marks content focus so BACK can return`() {
+        // 12-16 BACK 回归真因钉死：rail 容器整体失焦（index=-1）必须把
+        // focusOnRail 置 false，否则容器 BACK 的「!focusOnRail 才回 rail」永远不成立。
+        val entered = RailFocusState.initial(3).onEnterContent()
+        assertFalse(entered.focusOnRail)
+        val fact = entered.onRailFocusFact(-1)
+        assertFalse(fact.focusOnRail)
+        // 失焦事实不污染 selected/lastRailIndex。
+        assertEquals(3, fact.selectedIndex)
+        assertEquals(3, fact.lastRailIndex)
+    }
+
+    @Test
+    fun `backToRail is idempotent - already on rail is a no-op`() {
+        // 总管 12-16：任意位置按 BACK 一次回 rail；已在 rail 时幂等（只落焦点不改页）。
+        val onRail = RailFocusState.initial(2)
+        assertEquals(onRail, onRail.backToRail())
+        val inContent = onRail.onEnterContent()
+        val back = inContent.backToRail()
+        assertTrue(back.focusOnRail)
+        assertEquals(2, back.selectedIndex)
+        // 再按一次仍是原样（幂等）。
+        assertEquals(back, back.backToRail())
+    }
 }
