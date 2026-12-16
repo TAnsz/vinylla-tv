@@ -22,6 +22,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -67,11 +72,22 @@ fun PlaylistDetailScreen(
     entryFocus: FocusRequester? = null,
     /** 锚点获得焦点时回调（容器清 pendingEnterContent）。 */
     onAnchored: () -> Unit = {},
+    /** 内容区按 BACK 回 rail（出口契约：容器放行内容区 BACK，本页自行兜底）。 */
+    onReturnToRail: () -> Unit = {},
 ) {
     val playAllFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
 
-    DeviceScaleBox(modifier = modifier) {
+    DeviceScaleBox(
+        modifier = modifier.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                onReturnToRail()
+                true
+            } else {
+                false
+            }
+        },
+    ) {
         // 进内容锚点（trampoline）：常驻；就绪后转交「播放全部」。
         com.vinylla.tv.designsystem.EntryAnchor(
             entryFocus = entryFocus ?: remember { FocusRequester() },
@@ -240,4 +256,3 @@ private fun PlaylistInfoPanel(
         }
     }
 }
-

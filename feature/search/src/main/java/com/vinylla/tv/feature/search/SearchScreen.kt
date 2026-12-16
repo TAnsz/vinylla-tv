@@ -152,6 +152,16 @@ fun SearchScreen(
         val fieldFocus = remember(entryFocus) {
             entryFocus ?: focusRegistry.newRequester(FocusKey.of("search", "input", 0))
         }
+        // 进内容锚点（trampoline）：常驻 1dp 透明，承接容器 contentFocus 请求；
+        // 拿到焦点后转交搜索框并回调 onAnchored 清容器 pendingEnterContent。
+        // （与首页/榜单同机制；此前本页无锚点，→ 进内容被 rail 焦点竞争吞掉。）
+        val anchorEntry = entryFocus ?: fieldFocus
+        com.vinylla.tv.designsystem.EntryAnchor(
+            entryFocus = anchorEntry,
+            firstItemFocus = fieldFocus,
+            readyKey = results.size,
+            onAnchored = onAnchored,
+        )
         // 键盘键位也进本页注册表（`search:key:r*10+c`），键位表的目标解析同一套 key。
         val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "key", 0)) }
         val firstResultFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "results", 0)) }
@@ -177,10 +187,6 @@ fun SearchScreen(
         var platformPickerOpen by remember { mutableStateOf(false) }
         val hasResultList = results.isNotEmpty() && !isLoading && errorMessage == null
 
-        // 进入页面：焦点落在搜索药丸。
-        LaunchedEffect(fieldFocus) {
-            runCatching { fieldFocus.requestFocus() }
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

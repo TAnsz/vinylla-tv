@@ -1102,15 +1102,12 @@ private fun TabsRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    // 返回键逐级退出：内容区 → rail（同页同项）→ rail 根层双击才退出。
+                    // 返回键分工（总管 12-16）：内容区 BACK 交给当前页逐级退
+                    // （详情→列表→…，列表顶再回 rail），容器只在 rail 上处理回退/退出。
+                    // onPreviewKeyEvent 父先于子：内容区必须 return false 放行，
+                    // 否则容器先吞掉，页面的 onBackPress（详情→列表）永远收不到。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                        if (!railFocus.focusOnRail) {
-                            // 内容区：回 rail 的「上次那一项」，不触发退出、不弹提示。
-                            railFocus = railFocus.onBackToRail()
-                            // 双保险：无论状态机是否漂移，都按选中项实际请求回 rail。
-                            runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
-                            true
-                        } else {
+                        if (railFocus.focusOnRail) {
                             // rail 根层：双击窗口内才退出；否则只提示，事件吃掉。
                             val now = android.os.SystemClock.elapsedRealtime()
                             when (ExitBackPress.maybeExit(now, lastBackAt)) {
@@ -1121,6 +1118,9 @@ private fun TabsRoot(
                                 }
                             }
                             true
+                        } else {
+                            // 内容区：放行给页面（页面 onBack 逐级退；列表顶页自行回 rail）。
+                            false
                         }
                     } else {
                         false
@@ -1251,7 +1251,7 @@ private fun TabsRoot(
                             onAnchored = { pendingEnterContent = false },
                             // 出口契约：chip 行按 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
-                                railFocus = railFocus.onBackToRail()
+                                railFocus = railFocus.backToRail()
                                 runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
                             },
                             onPlayTrack = onPlayTrack,
@@ -1265,7 +1265,7 @@ private fun TabsRoot(
                             state = libraryState,
                             // 出口契约：左栏顶行按 ↑ 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
-                                railFocus = railFocus.onBackToRail()
+                                railFocus = railFocus.backToRail()
                                 runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
                             },
                             onSelectPlaylist = onLibrarySelect,
@@ -1292,6 +1292,11 @@ private fun TabsRoot(
                             onAnchored = { pendingEnterContent = false },
                             onPlayAllClick = onPlayAll,
                             onTrackClick = onPlayTrack,
+                            // 出口契约：歌单内容区按 BACK 回 rail 当前项（不触发切页）。
+                            onReturnToRail = {
+                                railFocus = railFocus.backToRail()
+                                runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            },
                         )
 
                         TAB_RANK -> ToplistScreen(

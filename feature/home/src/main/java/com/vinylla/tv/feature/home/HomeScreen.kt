@@ -87,7 +87,18 @@ fun HomeScreen(
     // perf: debug counter —— 首页根内容每次重组 +1（release 由 enabled 开关短路）
     SideEffect { com.vinylla.tv.designsystem.perf.PerfCounters.bump(com.vinylla.tv.designsystem.perf.PerfCounters.Counter.HOME) }
 
-    DeviceScaleBox(modifier = modifier) {
+    DeviceScaleBox(
+        modifier = modifier.onPreviewKeyEvent { event ->
+            // 出口契约：首页内容区按 BACK 回 rail（容器已放行内容区 BACK，
+            // 本页自行兜底，避免冒泡到 Activity 默认退出）。
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                onReturnToRail()
+                true
+            } else {
+                false
+            }
+        },
+    ) {
         // 进内容锚点（trampoline）：常驻可聚焦；容器 → 进来先落这里，
         // 内容就绪后转交平台 chip 首颗，只转交一次。
         com.vinylla.tv.designsystem.EntryAnchor(

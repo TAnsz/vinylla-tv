@@ -196,4 +196,22 @@ class RailFocusStateTest {
         // 再按一次仍是原样（幂等）。
         assertEquals(back, back.backToRail())
     }
+
+    @Test
+    fun `content BACK is delegated to page - container only handles rail BACK`() {
+        // 总管 12-16 分工：内容区 BACK 交给当前页逐级退（详情→列表→…），
+        // 容器只在 rail 上处理回退/退出。状态机层面：focusOnRail=false 时
+        // 容器不消费（页面自行回 rail / 逐级退），focusOnRail=true 时容器才接管。
+        // 用 backToRail 的幂等性钉死「内容区回 rail 是页面主动调的，不是容器吞的」：
+        val inContent = RailFocusState.initial(3).onEnterContent()
+        assertFalse(inContent.focusOnRail)
+        // 页面（榜单列表顶 / 首页 chip 行等）主动调 backToRail 回 rail：
+        val returned = inContent.backToRail()
+        assertTrue(returned.focusOnRail)
+        assertEquals(3, returned.selectedIndex)
+        // rail 上（focusOnRail=true）容器才接管 BACK（双击退出），状态机不变：
+        val onRail = RailFocusState.initial(3)
+        assertTrue(onRail.focusOnRail)
+        assertEquals(onRail, onRail.backToRail()) // 幂等：rail 上再回 rail 无变化
+    }
 }

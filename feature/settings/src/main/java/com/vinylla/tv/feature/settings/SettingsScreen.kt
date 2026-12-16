@@ -73,6 +73,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.vinylla.tv.designsystem.DeviceScaleBox
+import com.vinylla.tv.designsystem.EntryAnchor
 import com.vinylla.tv.designsystem.GlassTokens
 import com.vinylla.tv.designsystem.GlassButton
 import com.vinylla.tv.designsystem.GlassButtonKind
@@ -229,7 +230,6 @@ fun SettingsScreen(
     val phoneImportButtonFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "tools", 0)) }
     // 音源页固定锚点（「从本地导入脚本」按钮）：删掉音源后触发按钮随卡片消失，焦点落到这里。
     val sourcePageAnchorFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "anchor", 0)) }
-    val entry = entryFocus ?: firstChipFocus
     val bannerFocus = remember { focusRegistry.newRequester(FocusKey.of("settings", "banner", 0)) }
     // 二级页开关：true = 显示音源管理整页（返回键回设置主页）。
     var showSourceManager by remember { mutableStateOf(false) }
@@ -238,6 +238,16 @@ fun SettingsScreen(
     var pendingRemoveFocus by remember { mutableStateOf<FocusRequester?>(null) }
 
     DeviceScaleBox(modifier = modifier.fillMaxSize().background(GlassTokens.Canvas)) {
+        // 进内容锚点（trampoline）：常驻 1dp 透明，承接容器 contentFocus 请求；
+        // 拿到焦点后转交首 chip 并回调 onAnchored 清容器 pendingEnterContent。
+        // （与首页/榜单同机制；此前本页无锚点，→ 进内容被 rail 焦点竞争吞掉。）
+        val anchorEntry = entryFocus ?: firstChipFocus
+        EntryAnchor(
+            entryFocus = anchorEntry,
+            firstItemFocus = firstChipFocus,
+            readyKey = showSourceManager,
+            onAnchored = onAnchored,
+        )
         if (showSourceManager) {
             SourceManagerPage(
                 sources = sources,
@@ -326,11 +336,6 @@ fun SettingsScreen(
                 confirmFocusAfter = sourcePageAnchorFocus,
             )
         }
-    }
-
-    // 入口焦点始终挂接（音源管理那一行），避免横幅占屏时初始焦点无处可挂。
-    LaunchedEffect(entry) {
-        runCatching { entry.requestFocus() }
     }
 
     // 二级页返回：焦点回到进来时那一行（音源管理），不留在空处。
