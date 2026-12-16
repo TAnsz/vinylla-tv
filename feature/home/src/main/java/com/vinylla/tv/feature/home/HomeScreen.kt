@@ -76,6 +76,8 @@ fun HomeScreen(
     onAnchored: () -> Unit = {},
     /** 内容区按 ← 回 rail（列表出口契约）。 */
     onReturnToRail: () -> Unit = {},
+    /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
+    canEnterContent: () -> Boolean = { true },
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
 ) {
@@ -106,6 +108,7 @@ fun HomeScreen(
             firstItemFocus = firstChipFocus,
             readyKey = state,
             onAnchored = onAnchored,
+            canTransfer = canEnterContent,
         )
         when (state) {
             HomeUiState.Loading -> {

@@ -91,6 +91,8 @@ fun LibraryScreen(
     onAnchored: () -> Unit = {},
     /** 左栏顶行按 ↑ 回 rail（竖列表出口契约）。 */
     onReturnToRail: () -> Unit = {},
+    /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
+    canEnterContent: () -> Boolean = { true },
     /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
     focusTrackKey: String? = null,
 ) {
@@ -111,6 +113,7 @@ fun LibraryScreen(
             firstItemFocus = firstRowFocus,
             readyKey = state,
             onAnchored = onAnchored,
+            canTransfer = canEnterContent,
         )
         when (state) {
             LibraryUiState.Loading -> {

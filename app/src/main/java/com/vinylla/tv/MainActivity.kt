@@ -1249,6 +1249,8 @@ private fun TabsRoot(
                             state = homeState,
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            // 契约第 1 条：锚点转交只在容器显式进入内容时发生（rail 切页不转交）。
+                            canEnterContent = { pendingEnterContent },
                             // 出口契约：chip 行按 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
                                 railFocus = railFocus.backToRail()
@@ -1283,6 +1285,7 @@ private fun TabsRoot(
                             },
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            canEnterContent = { pendingEnterContent },
                             
                         )
 
@@ -1290,6 +1293,7 @@ private fun TabsRoot(
                             state = playlistState,
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            canEnterContent = { pendingEnterContent },
                             onPlayAllClick = onPlayAll,
                             onTrackClick = onPlayTrack,
                             // 出口契约：歌单内容区按 BACK 回 rail 当前项（不触发切页）。
@@ -1314,6 +1318,7 @@ private fun TabsRoot(
                             },
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            canEnterContent = { pendingEnterContent },
                             
                         )
 
@@ -1342,12 +1347,14 @@ private fun TabsRoot(
                             },
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            canEnterContent = { pendingEnterContent },
                             onFocusPlayerBar = { runCatching { miniPlayerFocus.requestFocus() } },
                         )
 
                         TAB_SETTINGS -> SettingsScreen(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
+                            canEnterContent = { pendingEnterContent },
                             // BACK 语义（总管 12-16）：设置页 BACK 回 rail 当前项。
                             onBack = {
                                 railFocus = railFocus.backToRail()

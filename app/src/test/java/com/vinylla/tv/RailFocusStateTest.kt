@@ -214,4 +214,32 @@ class RailFocusStateTest {
         assertTrue(onRail.focusOnRail)
         assertEquals(onRail, onRail.backToRail()) // 幂等：rail 上再回 rail 无变化
     }
+
+    @Test
+    fun `rail up-down page switch never enters content`() {
+        // 总管 12-16 契约第 1 条：rail ↑/↓ 只切页，焦点留在 rail 新项，
+        // 绝不进内容（focusOnRail 必须保持 true）。连续切页也不得泄漏进内容。
+        var cur = RailFocusState.initial(0)
+        repeat(5) { cur = cur.onRailMove(+1, 6) }
+        assertTrue("rail 切页后 focusOnRail 必须仍为 true", cur.focusOnRail)
+        assertEquals(5, cur.selectedIndex)
+        // 向上切回也不进内容。
+        repeat(5) { cur = cur.onRailMove(-1, 6) }
+        assertTrue(cur.focusOnRail)
+        assertEquals(0, cur.selectedIndex)
+    }
+
+    @Test
+    fun `only explicit enter content (right or OK) leaves rail`() {
+        // 契约第 1 条反面：只有 onEnterContent（→ / 确定键）才把 focusOnRail
+        // 置 false（进内容）。rail 移动的任何组合都不产生这个效果。
+        val onRail = RailFocusState.initial(2)
+        assertTrue(onRail.focusOnRail)
+        val entered = onRail.onEnterContent()
+        assertFalse("onEnterContent 才进内容", entered.focusOnRail)
+        assertEquals(2, entered.lastRailIndex)
+        // 对比：rail 移动（即使切到别的页）仍 focusOnRail=true。
+        assertTrue(onRail.onRailMove(+1, 6).focusOnRail)
+        assertTrue(onRail.onRailMove(-1, 6).focusOnRail)
+    }
 }

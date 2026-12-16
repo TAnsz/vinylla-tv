@@ -119,6 +119,8 @@ fun SettingsScreen(
     entryFocus: FocusRequester? = null,
     /** 锚点获得焦点时回调（容器清 pendingEnterContent；本页无 EntryAnchor 时忽略）。 */
     onAnchored: () -> Unit = {},
+    /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
+    canEnterContent: () -> Boolean = { true },
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
@@ -247,6 +249,7 @@ fun SettingsScreen(
             firstItemFocus = firstChipFocus,
             readyKey = showSourceManager,
             onAnchored = onAnchored,
+            canTransfer = canEnterContent,
         )
         if (showSourceManager) {
             SourceManagerPage(

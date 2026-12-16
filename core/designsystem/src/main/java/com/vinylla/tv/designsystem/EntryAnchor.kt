@@ -42,6 +42,13 @@ fun EntryAnchor(
     readyKey: Any?,
     /** 锚点拿到焦点时回调（容器清 pendingEnterContent 用）。 */
     onAnchored: () -> Unit = {},
+    /**
+     * 转交判据（总管 12-16 契约第 1 条）：只有容器**显式进入内容**
+     * （→ / 确定键置 pendingEnterContent）时，锚点拿到焦点才把焦点转交给
+     * 页内首项；rail ↑/↓ 切页绝不允许转交（焦点必须留在 rail 新项）。
+     * 默认 { true } 兼容旧调用；容器传 { pendingEnterContent } 即收紧。
+     */
+    canTransfer: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     var transferred by remember { mutableStateOf(false) }
@@ -51,7 +58,7 @@ fun EntryAnchor(
 
     // 内容就绪（或 readyKey 变化）时：若还没转交过且锚点正持有焦点，再试一次。
     LaunchedEffect(readyKey) {
-        if (anchored && !transferred && firstItemFocus != null) {
+        if (anchored && !transferred && firstItemFocus != null && canTransfer()) {
             val ok = runCatching { firstItemFocus.requestFocus() }.isSuccess
             if (ok) transferred = true
         }
@@ -66,7 +73,8 @@ fun EntryAnchor(
                     anchored = true
                     onAnchored()
                     // 首项此刻就可能已挂载（Content 态进页）：立即转交一次。
-                    if (!transferred && firstItemFocus != null) {
+                    // 只在容器显式进入内容（canTransfer）时转交——rail 切页不转交。
+                    if (!transferred && firstItemFocus != null && canTransfer()) {
                         val ok = runCatching { firstItemFocus.requestFocus() }.isSuccess
                         if (ok) transferred = true
                     }

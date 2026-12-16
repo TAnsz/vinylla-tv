@@ -74,6 +74,8 @@ fun PlaylistDetailScreen(
     onAnchored: () -> Unit = {},
     /** 内容区按 BACK 回 rail（出口契约：容器放行内容区 BACK，本页自行兜底）。 */
     onReturnToRail: () -> Unit = {},
+    /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
+    canEnterContent: () -> Boolean = { true },
 ) {
     val playAllFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
@@ -94,6 +96,7 @@ fun PlaylistDetailScreen(
             firstItemFocus = playAllFocus,
             readyKey = state,
             onAnchored = onAnchored,
+            canTransfer = canEnterContent,
         )
         when (state) {
             PlaylistUiState.Loading -> Box(
