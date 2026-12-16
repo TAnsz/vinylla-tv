@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.settings
 
 import com.vinylla.tv.designsystem.GlassTokens
+import com.vinylla.tv.designsystem.FocusRingStyle
 import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -136,27 +137,49 @@ class SettingsContractTest {
         assertEquals(2, settingsRowCardIndex(1))
         assertEquals(2, settingsRowCardIndex(3))
         assertEquals(2, settingsRowCardIndex(4))
-        // 末行：检查更新属于「关于」卡 4
-        assertEquals(4, settingsRowCardIndex(2))
+        // 检查更新属于「关于」卡（外观卡插在关于之前后，关于顺延到 5）
+        assertEquals(SETTINGS_CARD_ABOUT, settingsRowCardIndex(2))
+        assertEquals(5, settingsRowCardIndex(2))
+        // 新卡「外观」里的「焦点环」行（行 5）→ 外观卡 4
+        assertEquals(SETTINGS_CARD_APPEARANCE, settingsRowCardIndex(5))
+        assertEquals(4, settingsRowCardIndex(5))
         // 越界行不越出卡范围
-        assertEquals(SETTINGS_CARD_COUNT - 1, settingsRowCardIndex(99))
+        assertEquals(SETTINGS_CARD_ABOUT, settingsRowCardIndex(99))
+        assertEquals(6, SETTINGS_CARD_COUNT)
     }
 
     @Test
     fun `滚动目标随横幅是否显示整体后移`() {
         // 无横幅：item 序号 = 卡序号
         assertEquals(1, settingsScrollTarget(row = 0, bannerVisible = false))
-        assertEquals(4, settingsScrollTarget(row = 2, bannerVisible = false))
+        assertEquals(5, settingsScrollTarget(row = 2, bannerVisible = false))  // 关于卡顺延到 5
+        assertEquals(4, settingsScrollTarget(row = 5, bannerVisible = false))  // 焦点环 → 外观卡 4
         // 有横幅：横幅占 0 号 item，卡整体 +1
         assertEquals(2, settingsScrollTarget(row = 0, bannerVisible = true))
-        assertEquals(5, settingsScrollTarget(row = 2, bannerVisible = true))
-        // 目标永远落在 5 张卡之内（0..4 或 1..5）
-        for (row in 0..4) {
+        assertEquals(6, settingsScrollTarget(row = 2, bannerVisible = true))
+        assertEquals(5, settingsScrollTarget(row = 5, bannerVisible = true))
+        // 目标永远落在 6 张卡之内（0..5 或 1..6）
+        for (row in 0..5) {
             val noBanner = settingsScrollTarget(row, bannerVisible = false)
             val withBanner = settingsScrollTarget(row, bannerVisible = true)
             assertTrue(noBanner in 0 until SETTINGS_CARD_COUNT, "row=$row 无横幅目标 $noBanner 越界")
             assertTrue(withBanner in 1..SETTINGS_CARD_COUNT, "row=$row 有横幅目标 $withBanner 越界")
         }
+    }
+
+    /** 外观卡「焦点环」：两版按钮（外环 / 内描边），默认 OUTER，选中态按当前值判定。 */
+    @Test
+    fun `焦点环两版选项 默认外环 选中按当前值`() {
+        assertEquals(
+            listOf(FocusRingStyle.OUTER to "外环", FocusRingStyle.INNER to "内描边"),
+            FOCUS_RING_OPTIONS,
+        )
+        assertEquals(2, FOCUS_RING_OPTIONS.size)
+        assertTrue(focusRingOptionSelected(FocusRingStyle.OUTER, current = FocusRingStyle.OUTER))
+        assertFalse(focusRingOptionSelected(FocusRingStyle.INNER, current = FocusRingStyle.OUTER))
+        assertTrue(focusRingOptionSelected(FocusRingStyle.INNER, current = FocusRingStyle.INNER))
+        // 形状参数不外泄：designsystem 的枚举只有两版
+        assertEquals(2, FocusRingStyle.entries.size)
     }
 
     @Test

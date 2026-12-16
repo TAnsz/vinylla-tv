@@ -1,6 +1,7 @@
 package com.vinylla.tv.feature.settings
 
 import androidx.compose.ui.unit.dp
+import com.vinylla.tv.designsystem.FocusRingStyle
 
 // ---- 页面自有布局常量（稿中无 token 档位；不是 token 的复本）----
 
@@ -68,14 +69,20 @@ internal data class SettingsOverlayState(
 // ---- 设置页 LazyColumn：行索引 → 卡索引（契约 §5 的滚动目标由 key/index 算）----
 
 /**
- * 设置页 5 张卡在 [LazyColumn] 里的 item 序号（0 起；横幅若显示会整体 +1）。
- * `音乐平台 0 / 音源管理 1 / 音质与缓存 2 / 播放列表与收藏 3 / 关于 4`。
+ * 设置页 6 张卡在 [LazyColumn] 里的 item 序号（0 起；横幅若显示会整体 +1）。
+ * `音乐平台 0 / 音源管理 1 / 音质与缓存 2 / 播放列表与收藏 3 / 外观 4 / 关于 5`。
  */
-internal const val SETTINGS_CARD_COUNT = 5
+internal const val SETTINGS_CARD_COUNT = 6
+
+/** 外观卡（焦点环两版切换）在 LazyColumn 的卡序号。 */
+internal const val SETTINGS_CARD_APPEARANCE = 4
+
+/** 关于卡（检查更新所在）的卡序号。 */
+internal const val SETTINGS_CARD_ABOUT = 5
 
 /**
  * 可聚焦行的稳定行号（与 UI 里的调用点一一对应）：
- * 0 音源管理 / 1 缓存上限 / 2 检查更新 / 3 音频缓存 / 4 取址缓存。
+ * 0 音源管理 / 1 缓存上限 / 2 检查更新 / 3 音频缓存 / 4 取址缓存 / 5 焦点环。
  *
  * 注：平台/音质 chip 行也参与滚动，但它们的落点是各自的卡（0 / 2），
  * 这里只登记「行」这一类焦点目标，chip 走 [settingsRowCardIndex] 的同一张表。
@@ -85,9 +92,25 @@ internal fun settingsRowCardIndex(row: Int): Int = when (row) {
     3 -> 2            // 音频缓存 → 卡 2
     4 -> 2            // 取址缓存 → 卡 2
     1 -> 2            // 缓存上限 → 卡 2
-    2 -> 4            // 检查更新 → 卡 4（关于）
-    else -> SETTINGS_CARD_COUNT - 1
+    2 -> SETTINGS_CARD_ABOUT   // 检查更新 → 关于卡（外观卡插在它前面）
+    5 -> SETTINGS_CARD_APPEARANCE // 焦点环 → 外观卡
+    else -> SETTINGS_CARD_ABOUT
 }
+
+// ---- 外观卡「焦点环」两版选项（菜单数据 + 选中判定，纯逻辑可单测）----
+
+/**
+ * 焦点环两版（designsystem 的 [FocusRingStyle]）→ 设置页上的按钮文字。
+ * 顺序即界面左右顺序；默认值 [FocusRingStyle.OUTER]（外环，按新设计稿）。
+ */
+internal val FOCUS_RING_OPTIONS: List<Pair<FocusRingStyle, String>> = listOf(
+    FocusRingStyle.OUTER to "外环",
+    FocusRingStyle.INNER to "内描边",
+)
+
+/** 当前值 [current] 是否选中 [option]（选中态 = primary 实心，行内 hint 用）。 */
+internal fun focusRingOptionSelected(option: FocusRingStyle, current: FocusRingStyle): Boolean =
+    option == current
 
 /**
  * 滚动目标 item 序号：LazyColumn 里 0 号 item 是「音乐平台」卡，

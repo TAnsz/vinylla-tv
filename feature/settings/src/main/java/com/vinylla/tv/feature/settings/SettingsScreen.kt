@@ -82,6 +82,7 @@ import com.vinylla.tv.designsystem.GlassOverlay
 import com.vinylla.tv.designsystem.vinyllaFocusBorder
 import com.vinylla.tv.designsystem.FocusKey
 import com.vinylla.tv.designsystem.FocusRegistry
+import com.vinylla.tv.designsystem.FocusRingStyle
 import com.vinylla.tv.designsystem.rememberFocusRegistry
 import com.vinylla.tv.designsystem.vinyllaFocusScale
 import com.vinylla.tv.source.SourceManager
@@ -131,6 +132,9 @@ fun SettingsScreen(
     onOpenLibrary: () -> Unit = {},
     quality: String = "auto",
     onQualityChange: (String) -> Unit = {},
+    /** 焦点环样式（两版切换）：默认 OUTER（外环，按新设计稿）。由 app 层持久化并传值进来。 */
+    focusRingStyle: FocusRingStyle = FocusRingStyle.OUTER,
+    onFocusRingStyleChange: (FocusRingStyle) -> Unit = {},
     addressCacheSummary: String = "30 分钟 · 只缓存成功",
     onClearAddressCache: () -> Unit = {},
     audioCacheSizeText: String = "0 MB",
@@ -279,8 +283,10 @@ fun SettingsScreen(
                 platformOptions = platformOptions,
                 sourceCount = sources.size,
                 enabledSourceCount = sources.count { it.enabled },
-                quality = quality,
-                onQualityChange = onQualityChange,
+            quality = quality,
+            onQualityChange = onQualityChange,
+            focusRingStyle = focusRingStyle,
+            onFocusRingStyleChange = onFocusRingStyleChange,
                 addressCacheSummary = addressCacheSummary,
                 onClearAddressCache = onClearAddressCache,
                 audioCacheSizeText = audioCacheSizeText,
@@ -370,6 +376,8 @@ private fun SettingsGroupsPage(
     enabledSourceCount: Int,
     quality: String,
     onQualityChange: (String) -> Unit,
+    focusRingStyle: FocusRingStyle,
+    onFocusRingStyleChange: (FocusRingStyle) -> Unit,
     addressCacheSummary: String,
     onClearAddressCache: () -> Unit,
     audioCacheSizeText: String,
@@ -579,6 +587,21 @@ private fun SettingsGroupsPage(
                         title = "我的收藏、临时播放列表与自建列表",
                         actionLabel = "打开",
                         onClick = onOpenLibrary,
+                    )
+                }
+            }
+
+            // ---- 外观：焦点环两版切换（外环 / 内描边，所选样式由 LocalFocusRingStyle 全站消费）----
+            item(key = "card-appearance") {
+                SettingsCard(title = "外观") {
+                    SettingChipRow(
+                        title = "焦点环",
+                        options = FOCUS_RING_OPTIONS.map { it.first.name to it.second },
+                        selectedId = focusRingStyle.name,
+                        onSelect = { id ->
+                            FOCUS_RING_OPTIONS.firstOrNull { it.first.name == id }
+                                ?.let { onFocusRingStyleChange(it.first) }
+                        },
                     )
                 }
             }
