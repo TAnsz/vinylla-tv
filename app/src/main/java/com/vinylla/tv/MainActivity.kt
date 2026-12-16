@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -1122,6 +1123,10 @@ private fun TabsRoot(
     // 切页/详情态变化时清空注册（防止上一页的处理器残留到下一页）。
     LaunchedEffect(selectedTab, rankDetailId) { contentBackHandler = null }
 
+    // 当前 tab 的实时值：TabsRoot 的 selectedTab 是参数快照，离页后的迟到回调
+    // （DisposableEffect 清理）捕获到的是旧值，不能拿它判定回调是否仍属当前页。
+    val liveSelectedTab by rememberUpdatedState(selectedTab)
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -1430,6 +1435,18 @@ private fun TabsRoot(
                             canEnterContent = { pendingEnterContent },
                             onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             onFocusPlayerBar = { runCatching { miniPlayerFocus.requestFocus() } },
+                            // BACK 二级态注册（总管 12-16）：搜索页在键盘/结果列表时
+                            // 上送「焦点回搜索框」handler，回到搜索框或离页时上送 null。
+                            // 与榜单详情共用 contentBackHandler：只有搜索页仍是当前 tab
+                            // 才写入（含清空），防止离页迟到清理抹掉别的页的处理器。
+                            onContentBackHandlerChange = { h ->
+                                contentBackHandler = assignContentBackHandler(
+                                    current = contentBackHandler,
+                                    registeringTab = TAB_SEARCH,
+                                    activeTab = liveSelectedTab,
+                                    incoming = h,
+                                )
+                            },
                         )
 
                         TAB_SETTINGS -> SettingsScreen(
@@ -1570,6 +1587,18 @@ internal fun formatBytes(bytes: Long): String = when {
     bytes > 0 -> "$bytes B"
     else -> "0 MB"
 }
+
+/**
+ * 容器 `contentBackHandler` 的分派口径（搜索页与榜单详情共用同一格）：
+ * 只有注册方仍是当前 tab 时才写入（含上送 null 清空）；其它 tab 的迟到回调
+ * （如离页 DisposableEffect 清理）一律忽略，不能抹掉新页刚注册的处理器。
+ */
+internal fun assignContentBackHandler(
+    current: (() -> Boolean)?,
+    registeringTab: Int,
+    activeTab: Int,
+    incoming: (() -> Boolean)?,
+): (() -> Boolean)? = if (registeringTab == activeTab) incoming else current
 
 /**
  * 「加入播放列表」选择弹层：列出全部播放列表（收藏固定第一），点选加入。
