@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,6 +36,8 @@ object VinyllaIcons {
     val SkipPrevious = Icons.Filled.SkipPrevious
     val Play = Icons.Filled.PlayArrow
     val Pause = Icons.Filled.Pause
+    /** 加载中占位图标（播放键 loading 态用：禁用防连按 + 图标换成本图标表意「正在加载」）。 */
+    val Loading = Icons.Filled.Autorenew
     val SkipNext = Icons.Filled.SkipNext
     val Repeat = Icons.Filled.Repeat
     val RepeatOne = Icons.Filled.RepeatOne

@@ -436,7 +436,11 @@ fun PlayerScreen(
                         )
                         Spacer(modifier = Modifier.width(GlassTokens.SpaceL))
                         PlayerControl(
-                            icon = if (playerState.isPlaying) {
+                            icon = if (isLoading) {
+                                // 12-16：加载中不靠褪色表达——图标换成 LoadingRing，
+                                // 禁用态本身只负责防连按（SurfaceL3 底 + InkMuted）。
+                                com.vinylla.tv.designsystem.VinyllaIcons.Loading
+                            } else if (playerState.isPlaying) {
                                 com.vinylla.tv.designsystem.VinyllaIcons.Pause
                             } else {
                                 com.vinylla.tv.designsystem.VinyllaIcons.Play
@@ -446,7 +450,7 @@ fun PlayerScreen(
                             focusRequester = playPauseFocus,
                             left = prevFocus,
                             right = nextFocus,
-                            // 加载中禁用防连按（状态规范稿：主色 40% 不透明度、不可触发）。
+                            // 加载中禁用防连按（禁用态 12-16 起：SurfaceL3 底 + InkMuted 图标）。
                             enabled = !isLoading,
                             onClick = {
                                 controller.togglePlay()

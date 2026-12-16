@@ -266,7 +266,8 @@ fun M3IconButton(
     buttonSize: androidx.compose.ui.unit.Dp = 48.dp,
     /** 图标本体边长：默认 24dp；小键配 16dp。 */
     iconSize: androidx.compose.ui.unit.Dp = 24.dp,
-    /** 禁用态：不可触发、主色 40% 不透明度（加载中防连按）。 */
+    /** 禁用态：不可触发、SurfaceL3 底 + InkMuted 图标（加载中防连按；
+     *  12-16 修：原 40% 主色底会让 primary/次级禁用后语义混乱且白字压浅蓝低对比）。 */
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
 ) {
@@ -286,12 +287,13 @@ fun M3IconButton(
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
             containerColor = when {
-                !enabled -> GlassTokens.PrimaryStart.copy(alpha = 0.4f)
+                !enabled -> GlassTokens.SurfaceL3
                 primary -> GlassTokens.PrimaryStart
                 focused -> GlassTokens.SurfaceL3
                 else -> androidx.compose.ui.graphics.Color.Transparent
             },
             contentColor = when {
+                !enabled -> GlassTokens.InkMuted
                 primary -> GlassTokens.OnPrimary
                 active -> GlassTokens.PrimaryStart
                 else -> GlassTokens.Ink
