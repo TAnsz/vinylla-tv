@@ -49,6 +49,12 @@ fun EntryAnchor(
      * 默认 { true } 兼容旧调用；容器传 { pendingEnterContent } 即收紧。
      */
     canTransfer: () -> Boolean = { true },
+    /**
+     * 兜底（总管 12-16 Bug1）：canTransfer 为 false 但锚点确实拿到焦点
+     * （rail 钉焦点竞争失败的时序差）时回调——容器把焦点还给当前 rail 项，
+     * 别让焦点停在 1dp 透明锚点上。
+     */
+    onRejectTransfer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var transferred by remember { mutableStateOf(false) }
@@ -71,13 +77,18 @@ fun EntryAnchor(
             .onFocusChanged {
                 if (it.isFocused && !anchored) {
                     anchored = true
-                    onAnchored()
-                    // 首项此刻就可能已挂载（Content 态进页）：立即转交一次。
-                    // 只在容器显式进入内容（canTransfer）时转交——rail 切页不转交。
-                    if (!transferred && firstItemFocus != null && canTransfer()) {
+                    // 顺序契约（Bug1 修法）：先判 canTransfer 并转交，**最后**才
+                    // onAnchored() 清 pending——此前反着写，onAnchored 把
+                    // pendingEnterContent 清成 false 后 canTransfer() 恒 false，
+                    // 焦点停在 1dp 透明锚点上（→ 进内容「像没进」的真因）。
+                    val mayTransfer = canTransfer()
+                    if (mayTransfer && !transferred && firstItemFocus != null) {
                         val ok = runCatching { firstItemFocus.requestFocus() }.isSuccess
                         if (ok) transferred = true
                     }
+                    onAnchored()
+                    // 异常路径兜底：不允许转交但锚点拿到了焦点——焦点还回 rail。
+                    if (!mayTransfer) onRejectTransfer()
                 }
                 if (!it.isFocused) anchored = false
             }

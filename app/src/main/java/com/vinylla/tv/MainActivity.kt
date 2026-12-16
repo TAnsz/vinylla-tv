@@ -1251,6 +1251,8 @@ private fun TabsRoot(
                             onAnchored = { pendingEnterContent = false },
                             // 契约第 1 条：锚点转交只在容器显式进入内容时发生（rail 切页不转交）。
                             canEnterContent = { pendingEnterContent },
+                            // Bug1 兜底：锚点不该拿焦点却拿了（rail 切页时序差）→ 焦点还回 rail。
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             // 出口契约：chip 行按 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
                                 railFocus = railFocus.backToRail()
@@ -1286,6 +1288,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             canEnterContent = { pendingEnterContent },
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             
                         )
 
@@ -1294,6 +1297,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             canEnterContent = { pendingEnterContent },
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             onPlayAllClick = onPlayAll,
                             onTrackClick = onPlayTrack,
                             // 出口契约：歌单内容区按 BACK 回 rail 当前项（不触发切页）。
@@ -1319,6 +1323,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             canEnterContent = { pendingEnterContent },
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             
                         )
 
@@ -1348,6 +1353,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             canEnterContent = { pendingEnterContent },
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             onFocusPlayerBar = { runCatching { miniPlayerFocus.requestFocus() } },
                         )
 
@@ -1355,6 +1361,7 @@ private fun TabsRoot(
                             entryFocus = contentFocus,
                             onAnchored = { pendingEnterContent = false },
                             canEnterContent = { pendingEnterContent },
+                            onRejectTransfer = { runCatching { tabFocusList[selectedTab].requestFocus() } },
                             // BACK 语义（总管 12-16）：设置页 BACK 回 rail 当前项。
                             onBack = {
                                 railFocus = railFocus.backToRail()

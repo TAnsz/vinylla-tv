@@ -141,6 +141,8 @@ fun SearchScreen(
     onAnchored: () -> Unit = {},
     /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
     canEnterContent: () -> Boolean = { true },
+    /** Bug1 兜底：锚点不该拿焦点却拿了 → 容器把焦点还回 rail。 */
+    onRejectTransfer: () -> Unit = {},
     onFocusPlayerBar: (() -> Unit)? = null,
 ) {
     DeviceScaleBox(
@@ -164,6 +166,7 @@ fun SearchScreen(
             readyKey = results.size,
             onAnchored = onAnchored,
             canTransfer = canEnterContent,
+            onRejectTransfer = onRejectTransfer,
         )
         // 键盘键位也进本页注册表（`search:key:r*10+c`），键位表的目标解析同一套 key。
         val keyboardFirstFocus = remember { focusRegistry.newRequester(FocusKey.of("search", "key", 0)) }

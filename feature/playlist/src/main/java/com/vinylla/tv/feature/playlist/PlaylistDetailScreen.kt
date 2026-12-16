@@ -76,6 +76,8 @@ fun PlaylistDetailScreen(
     onReturnToRail: () -> Unit = {},
     /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
     canEnterContent: () -> Boolean = { true },
+    /** Bug1 兜底：锚点不该拿焦点却拿了 → 容器把焦点还回 rail。 */
+    onRejectTransfer: () -> Unit = {},
 ) {
     val playAllFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
@@ -97,6 +99,7 @@ fun PlaylistDetailScreen(
             readyKey = state,
             onAnchored = onAnchored,
             canTransfer = canEnterContent,
+            onRejectTransfer = onRejectTransfer,
         )
         when (state) {
             PlaylistUiState.Loading -> Box(

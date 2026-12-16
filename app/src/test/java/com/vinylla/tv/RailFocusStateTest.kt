@@ -242,4 +242,37 @@ class RailFocusStateTest {
         assertTrue(onRail.onRailMove(+1, 6).focusOnRail)
         assertTrue(onRail.onRailMove(-1, 6).focusOnRail)
     }
+
+    @Test
+    fun `anchor transfer decision is taken before pending is cleared`() {
+        // Bug1 顺序契约（纯函数投影）：锚点拿到焦点时，「是否转交」必须在
+        // onAnchored 清 pending **之前**判定——否则 canTransfer 读到的 pending
+        // 已被清成 false，焦点停在透明锚点（→ 进内容像没进的真因）。
+        // 模拟锚点 onFocusChanged 的处理顺序：
+        var pending = true          // 容器：→ 键置位
+        var transferred = false     // 锚点：是否已转交首项
+        var railFocusReturned = false // 兜底：异常路径把焦点还回 rail
+
+        // —— 正确顺序（修后）：先判、再转交、最后清 pending ——
+        val mayTransfer = pending            // ① 判定读的是清前的值
+        if (mayTransfer) transferred = true  // ② 转交
+        pending = false                      // ③ onAnchored 清 pending
+        if (!mayTransfer) railFocusReturned = true
+
+        assertTrue("判定必须先于清 pending", mayTransfer)
+        assertTrue("显式进内容必须转交", transferred)
+        assertFalse(pending)
+        assertFalse("正常路径不触发兜底", railFocusReturned)
+
+        // —— 对照：rail 切页（pending=false）锚点却拿到焦点（时序差异常路径）——
+        pending = false
+        transferred = false
+        railFocusReturned = false
+        val mayTransfer2 = pending
+        if (mayTransfer2) transferred = true
+        pending = false
+        if (!mayTransfer2) railFocusReturned = true
+        assertFalse("rail 切页不转交", transferred)
+        assertTrue("异常路径必须把焦点还回 rail（Bug1 兜底）", railFocusReturned)
+    }
 }

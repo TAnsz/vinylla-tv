@@ -121,6 +121,8 @@ fun SettingsScreen(
     onAnchored: () -> Unit = {},
     /** 转交判据：只有容器显式进入内容（→/确定）时锚点才转交首项（契约第 1 条）。 */
     canEnterContent: () -> Boolean = { true },
+    /** Bug1 兜底：锚点不该拿焦点却拿了 → 容器把焦点还回 rail。 */
+    onRejectTransfer: () -> Unit = {},
     onBack: () -> Unit = {},
     platformId: String = "kw",
     onPlatformChange: (String) -> Unit = {},
@@ -250,6 +252,7 @@ fun SettingsScreen(
             readyKey = showSourceManager,
             onAnchored = onAnchored,
             canTransfer = canEnterContent,
+            onRejectTransfer = onRejectTransfer,
         )
         if (showSourceManager) {
             SourceManagerPage(
