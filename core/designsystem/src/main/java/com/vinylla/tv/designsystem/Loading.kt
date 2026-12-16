@@ -217,8 +217,8 @@ fun ErrorCard(
             modifier = Modifier
                 .onFocusChanged { retryFocused = it.isFocused }
                 .clickable(onClick = onRetry)
-                .vinyllaFocusBorder(focused = retryFocused, shape = retryShape)
-                .vinyllaFocusScale(retryFocused),
+                .vinyllaFocusScale(retryFocused)
+                .vinyllaFocusBorder(focused = retryFocused, shape = retryShape),
         ) {
             androidx.tv.material3.Text(
                 text = "重试",

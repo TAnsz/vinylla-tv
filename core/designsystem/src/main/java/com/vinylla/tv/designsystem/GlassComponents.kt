@@ -402,7 +402,6 @@ fun GlassMiniPlayer(
             .semantics {
                 contentDescription = "迷你播放器：$title - $artist，按确定进入播放页"
             }
-            .vinyllaFocusScale(focused)
             .vinyllaFocusBorder(focused = focused, shape = shape)
             .clip(shape)
             .background(if (focused) GlassTokens.SurfaceL3 else GlassTokens.SurfaceL2)

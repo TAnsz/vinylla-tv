@@ -101,8 +101,10 @@ fun M3WideCard(
                 if (it.isFocused) onFocused()
             }
             .clickable(onClick = onClick)
-            .vinyllaFocusBorder(focused = focused, shape = shape)
-            .vinyllaFocusScale(focused),
+            // 缩放必须早于焦点环：环画在缩放层内（随缩放一起放大），
+            // 否则 1.04 放大的内容会盖住环与间隙（OUTER 外环错位）。
+            .vinyllaFocusScale(focused)
+            .vinyllaFocusBorder(focused = focused, shape = shape),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
             containerColor = GlassTokens.SurfaceL2,
@@ -162,8 +164,9 @@ fun M3NavItem(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-            .vinyllaFocusBorder(focused = focused, shape = pillShape)
-            .vinyllaFocusScale(focused),
+            // 缩放早于焦点环：环随缩放层一起放大，不被 1.04 内容盖住。
+            .vinyllaFocusScale(focused)
+            .vinyllaFocusBorder(focused = focused, shape = pillShape),
     ) {
         // 内层药丸：min-h 48dp、px 10dp，选中 bg primary。
         Row(
@@ -280,8 +283,9 @@ fun M3IconButton(
             .size(buttonSize)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick)
-            .vinyllaFocusBorder(focused = focused, shape = shape)
-            .vinyllaFocusScale(focused),
+            // 缩放早于焦点环（同 M3WideCard 说明）。
+            .vinyllaFocusScale(focused)
+            .vinyllaFocusBorder(focused = focused, shape = shape),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(
             containerColor = when {

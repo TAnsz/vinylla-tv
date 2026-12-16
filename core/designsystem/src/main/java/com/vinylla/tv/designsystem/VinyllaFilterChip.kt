@@ -51,9 +51,10 @@ fun VinyllaFilterChip(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick)
-            .vinyllaFocusBorder(focused = focused, shape = pill)
             // 全站唯一焦点缩放路径（12-16 统一）：不用 tv-material 自带 scale。
+            // 缩放必须在焦点环之前（外环画在缩放层内，不被 1.04 内容盖住）。
             .vinyllaFocusScale(focused)
+            .vinyllaFocusBorder(focused = focused, shape = pill)
             .height(36.dp),
         shape = pill,
         colors = SurfaceDefaults.colors(
