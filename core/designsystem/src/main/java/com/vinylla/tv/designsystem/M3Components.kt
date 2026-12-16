@@ -214,26 +214,6 @@ fun M3NavItem(
     }
 }
 
-/** 页面顶部 wordmark + 状态区：不可聚焦，纯展示。 */
-@Composable
-fun M3Wordmark(
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = GlassTokens.SafeMargin),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "VINYLLA TV",
-            color = GlassTokens.Ink,
-            style = GlassTokens.TypeTitle,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        trailing?.invoke()
-    }
-}
-
 /**
  * 图标按钮：48dp 可聚焦区、24dp 图标，tv-material3 Surface 实现。
  * [primary]=true 时 primary 实心圆 + 白图标（播放/暂停主键）；[active]=true 时图标 primary 染色。

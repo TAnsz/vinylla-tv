@@ -1187,7 +1187,8 @@ private fun TabsRoot(
                     }
                 },
         ) {
-            // slim top bar：左 wordmark，右「搜索提示 chip + 状态 chip」。
+            // slim top bar：右侧「搜索提示 chip + 状态 chip」。
+            // 左上角品牌只保留 rail 里的 VinyllaBrandHeader（带 logo），顶栏不再重复 VINYLLA TV 字标。
             // 安全边：左右 24dp、顶部 24dp（稿 px-margin/py-margin）。
             Row(
                 modifier = Modifier
@@ -1200,12 +1201,6 @@ private fun TabsRoot(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(GlassTokens.SpaceM),
             ) {
-                Text(
-                    text = "VINYLLA TV",
-                    color = GlassTokens.Ink,
-                    // 规格 headline-md 32px → 16sp 粗体，TV 下限取区块档 TypeSection 16sp。
-                    style = GlassTokens.TypeSection,
-                )
                 Spacer(modifier = Modifier.weight(1f))
                 // 搜索提示 chip：点击切到搜索页（走 VinyllaFilterChip 组件口径，形状/描边/焦点一致）。
                 com.vinylla.tv.designsystem.VinyllaFilterChip(
