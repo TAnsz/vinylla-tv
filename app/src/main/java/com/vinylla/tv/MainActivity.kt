@@ -811,6 +811,11 @@ private fun AppRoot() {
                     )
                 }
                 rankDetailId = null
+                // v0129f 实证：rankDetailId 清了但画面仍停详情——ToplistScreen 的
+                // 渲染分支吃的是 rankDetailState（Loading/Content/Error），它不随
+                // rankDetailId 自动清（LaunchedEffect(rankDetailId) 对 null 直接
+                // return）。详情→列表必须同清 rankDetailState，否则详情态永远留着。
+                rankDetailState = null
             },
             
             focusTrackKey = lastPlayedKey,
@@ -1106,17 +1111,45 @@ private fun TabsRoot(
         }
     }
 
+    // 内容区 BACK 处理器注册口（总管 12-16 最小方案）：页面进入二级态时设置、
+    // 退出时清空；容器 BACK 分支先调它，返回 true 就消费、否则兜底回 rail。
+    // 不做成 CompositionLocal（页面在 TabsRoot 的 when 分支里，直接透传 lambda
+    // 更简单）——这里用一个可观察的 holder，页面通过 onContentBackChange 回调注册。
+    var contentBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
+
+    // 切页/详情态变化时清空注册（防止上一页的处理器残留到下一页）。
+    LaunchedEffect(selectedTab, rankDetailId) { contentBackHandler = null }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    // 返回键分工（总管 12-16）：内容区 BACK 交给当前页逐级退
-                    // （详情→列表→…，列表顶再回 rail），容器只在 rail 上处理回退/退出。
-                    // onPreviewKeyEvent 父先于子：内容区必须 return false 放行，
-                    // 否则容器先吞掉，页面的 onBackPress（详情→列表）永远收不到。
+                    // 返回键三级退（总管 12-16 终版）：
+                    // ① 内容区二级态（如榜单详情）→ 页面注册的处理器消费（详情→列表）；
+                    // ② 内容区无二级态 → 兜底回 rail（backToRail 幂等）；
+                    // ③ rail 上 → 双击退出。
+                    // 背景：页面级 onPreviewKeyEvent 在某些焦点路径上不触发
+                    // （v0129 KeyWire 实证：放行 false 后无人消费、直落 Activity
+                    // finish），所以逐级退必须由容器触达，不依赖页面 Column。
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                        if (railFocus.focusOnRail) {
+                        // 诊断（总管 12-16 三级退）：钉死 BACK 到达时 focusOnRail 与
+                        // handler 的真实值——v0129d 里详情 BACK 无 rank-back 日志、
+                        // 画面不动，疑 focusOnRail 在详情态为 true 走了双击分支。
+                        if (BuildConfig.DEBUG) {
+                            android.util.Log.i(
+                                "KeyWire",
+                                "back received railOnRail=${railFocus.focusOnRail} handler=${contentBackHandler != null} tab=$selectedTab detail=${rankDetailId != null}",
+                            )
+                        }
+                        // 三级退分级（总管 12-16 终版）：**handler 优先于 focusOnRail**——
+                        // v0129e 实证：详情态 railOnRail=true（进详情时 rail 项仍持焦点、
+                        // onItemFocused 把状态翻回 true），若先判 focusOnRail 会走双击
+                        // 退出分支，详情→列表永远轮不到。有页面注册的二级态处理器就先问它。
+                        val handler = contentBackHandler
+                        if (handler != null && runCatching { handler() }.getOrDefault(false)) {
+                            true
+                        } else if (railFocus.focusOnRail) {
                             // rail 根层：双击窗口内才退出；否则只提示，事件吃掉。
                             val now = android.os.SystemClock.elapsedRealtime()
                             when (ExitBackPress.maybeExit(now, lastBackAt)) {
@@ -1128,17 +1161,23 @@ private fun TabsRoot(
                             }
                             true
                         } else {
-                            // 内容区：放行给页面（页面 onBack 逐级退；列表顶页自行回 rail）。
-                            // APKSim 实证（v0129 KeyWire）：放行 false 后**没有任何页面
-                            // 节点消费**（LibraryScreen:152 / SettingsScreen:422 的
-                            // onPreviewKeyEvent 都没触发），事件直落 Activity 默认
-                            // onBackPressed → task root finishing（用户按 BACK 直接退出
-                            // App 的真因）。onPreviewKeyEvent 的父先于子遍历在
-                            // preview 阶段对这些页面不生效——改为容器兜底回 rail，
-                            // 页面侧有 onBack 的（榜单详情/搜索/设置/播放列表）仍由
-                            // 各自 onKey 钩子或出口契约处理，语义不冲突。
+                            // 内容区无二级态：兜底回 rail 当前项（不切页）。
                             railFocus = railFocus.backToRail()
-                            runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.i(
+                                    "KeyWire",
+                                    "back content fallback tab=$selectedTab -> rail idx=${railFocus.selectedIndex}",
+                                )
+                            }
+                            val ok = runCatching {
+                                tabFocusList[railFocus.selectedIndex].requestFocus()
+                            }.isSuccess
+                            if (BuildConfig.DEBUG && !ok) {
+                                android.util.Log.w(
+                                    "KeyWire",
+                                    "back content fallback requestFocus FAILED idx=${railFocus.selectedIndex}",
+                                )
+                            }
                             true
                         }
                     } else {
@@ -1335,14 +1374,24 @@ private fun TabsRoot(
                             onTrackClick = onPlayTrack,
                             // 榜单页 BACK 分级（总管 12-16 Bug2）：详情态 → 回列表
                             // （rankDetailId 置 null，页面随 state 撤详情）；列表态
-                            // 不做事——容器兜底回 rail（backToRail 幂等）。
-                            // 诊断+回列表走 onBackFromRankDetail（它捕获外层 rankDetailId var，
-                            // lambda 里不能直接给 TabsRoot 的 val 参数赋值——编译错误实证）。
-                            onBack = {
-                                // 日志在调用方打（rankDetailId 是 TabsRoot 的 val 参数，
-                                // 这里读不到它之前的值；was= 由 onBackFromRankDetail 打）。
-                                android.util.Log.i("KeyWire", "rank-back detail->list invoked")
-                                onBackFromRankDetail()
+                            onBack = onBackFromRankDetail,
+                            // 三级退注册（总管 12-16）：ToplistScreen 在详情态变化时回调
+                            // （SideEffect，detailState null↔非 null 各一次）；详情态 →
+                            // 注册「详情→列表」处理器，容器 BACK 分支先调它（页面级
+                            // onPreviewKeyEvent 在某些焦点路径不触发，v0129 实证）。
+                            onContentBackChange = { inDetail ->
+                                contentBackHandler = if (inDetail && selectedTab == TAB_RANK) {
+                                    {
+                                        android.util.Log.i(
+                                            "KeyWire",
+                                            "rank-back detail->list rankDetailId was=$rankDetailId",
+                                        )
+                                        onBackFromRankDetail()
+                                        true
+                                    }
+                                } else {
+                                    null
+                                }
                             },
                             // 网格出口契约：首行 ↑ / 首列 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {

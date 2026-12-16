@@ -89,9 +89,20 @@ fun ToplistScreen(
     canEnterContent: () -> Boolean = { true },
     /** Bug1 兜底：锚点不该拿焦点却拿了 → 容器把焦点还回 rail。 */
     onRejectTransfer: () -> Unit = {},
+    /**
+     * 三级退注册（总管 12-16）：详情态变化时回调，容器据此注册/注销
+     * 「详情→列表」的内容区 BACK 处理器（页面级 onPreviewKeyEvent 在某些
+     * 焦点路径不触发，逐级退由容器触达）。参数 = 是否处于详情态。
+     */
+    onContentBackChange: ((Boolean) -> Unit)? = null,
     /** 要恢复焦点的曲目 key（`source|songmid`）：从播放页返回时落在这行；null/匹配不到走默认。 */
     focusTrackKey: String? = null,
 ) {
+    // 详情态变化时向容器注册/注销 BACK 处理器（SideEffect：组合后同步一次，
+    // detailState null↔非 null 各触发一次）。
+    androidx.compose.runtime.SideEffect {
+        onContentBackChange?.invoke(detailState != null)
+    }
     DeviceScaleBox(modifier = modifier) {
         // 进内容锚点（trampoline）：常驻；两个子页共用（readyKey=当前态），
         // 就绪后列表页转交首卡 / 曲目页转交「播放全部」。
@@ -443,6 +454,18 @@ private fun ToplistDetailPage(
                                             else -> null
                                         },
                                         onClick = { onTrackClick(meta) },
+                                        // 三级退（总管 12-16）：焦点节点自身接 BACK → 详情回列表。
+                                        // 容器/父容器的 onPreviewKeyEvent 在此焦点路径不触发
+                                        // （v0129 实证 BACK 落 Activity finish），dispatch 阶段
+                                        // 焦点节点的 onKeyEvent 必达。
+                                        onBackKey = {
+                                            android.util.Log.i(
+                                                "KeyWire",
+                                                "rank-back detail->list via track row",
+                                            )
+                                            onBack()
+                                            true
+                                        },
                                         leading = {
                                             Text(
                                                 text = (index + 1).toString().padStart(2, '0'),

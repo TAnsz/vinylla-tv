@@ -31,6 +31,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +105,13 @@ fun GlassListRow(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit = {},
+    /**
+     * 焦点节点级 BACK 钩子（总管 12-16 三级退）：返回 true 表示消费。
+     * 挂在**焦点节点自己**的 onKeyEvent 上——容器/父容器的 onPreviewKeyEvent
+     * 在某些焦点路径不触发（v0129 实证：榜单详情 BACK 落 Activity finish），
+     * 焦点节点自身的 onKeyEvent 是 dispatch 阶段必达的路。
+     */
+    onBackKey: (() -> Boolean)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -111,6 +123,19 @@ fun GlassListRow(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
+            .then(
+                if (onBackKey != null) {
+                    Modifier.onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                            onBackKey()
+                        } else {
+                            false
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clickable { onClick() }
             .semantics { contentDescription = subtitle?.let { "$title，$it" } ?: title },
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
@@ -382,5 +407,3 @@ fun glassAccentOf(id: String): Pair<Color, Color> =
 /** 渐变画刷的便捷构造：给卡片占位底用。 */
 fun accentBrush(accent: Pair<Color, Color>): Brush =
     Brush.linearGradient(listOf(accent.first, accent.second))
-
-
