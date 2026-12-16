@@ -1068,9 +1068,9 @@ private fun TabsRoot(
         }
     }
 
-                // 事件驱动（0.12.8）：pendingEnterContent 不再限时数帧——由页面 EntryAnchor
-                // 拿到焦点后回调 onAnchored 清零；锚点常驻（1dp focusable），Loading/错误/空态
-                // 都能挂上。失败日志保留（KeyWire），但「最终放弃」分支退化为兜底告警。
+    // 事件驱动（0.12.8）：pendingEnterContent 不再限时数帧——由页面 EntryAnchor
+    // 拿到焦点后回调 onAnchored 清零；锚点常驻（1dp focusable），Loading/错误/空态
+    // 都能挂上。失败日志保留（KeyWire），但「最终放弃」分支退化为兜底告警。
     LaunchedEffect(pendingEnterContent) {
         if (pendingEnterContent) {
             repeat(2) { withFrameNanos { } }
@@ -1226,7 +1226,11 @@ private fun TabsRoot(
                         // 只同步焦点事实，绝不写 selectedTab（内容区焦点回流不改页）；
                         // index=-1（rail 容器整体失焦）→ focusOnRail=false，
                         // 否则进内容后 BACK 的「focusOnRail 为 false 才回 rail」判断永远不成立。
-                        railFocus = railFocus.onRailFocusFact(index)
+                        railFocus = if (index >= 0) {
+                            railFocus.copy(selectedIndex = index, lastRailIndex = index, focusOnRail = true)
+                        } else {
+                            railFocus.copy(focusOnRail = false)
+                        }
                     },
                     header = { com.vinylla.tv.designsystem.VinyllaBrandHeader() },
                 )
@@ -1297,17 +1301,10 @@ private fun TabsRoot(
                             onToplistClick = onToplistClick,
                             onPlayAll = onPlayAllRank,
                             onTrackClick = onPlayTrack,
-                            // 榜单页 BACK：详情态先回列表（原 onBackFromRankDetail）；
-                            // 列表态由页面放行给容器回 rail（focusOnRail=false 分支）。
-                            onBack = {
-                                if (rankDetailId != null) {
-                                    onBackFromRankDetail()
-                                }
-                                // 列表态不在这里回 rail：事件放行给容器统一处理。
-                            },
+                            onBack = onBackFromRankDetail,
                             // 网格出口契约：首行 ↑ / 首列 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
-                                railFocus = railFocus.onBackToRail()
+                                railFocus = railFocus.backToRail()
                                 runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
                             },
                             entryFocus = contentFocus,
