@@ -1,7 +1,6 @@
 package com.vinylla.tv.feature.settings
 
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -48,7 +47,11 @@ internal fun PressableSurface(
             .vinyllaFocusScale(focused),
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            // 贴内容自适应（总管 12-16）：原 fillMaxSize 让 Row 里第一颗 chip 吃掉
+            // 全部剩余宽度（无 weight 时后面 chip 被压成 0）。需要满宽的调用方
+            // （设置行/横幅/音源卡）已显式传 Modifier.fillMaxWidth()。
+            // 高度仍由内容 defaultMinSize 决定，不强制撑满。
+            modifier = Modifier,
             shape = shape,
             colors = colors,
             content = content,

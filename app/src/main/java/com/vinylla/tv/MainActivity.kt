@@ -802,7 +802,16 @@ private fun AppRoot() {
                 metas.firstOrNull()?.let { markPlayed(it, FocusRestore.Origin.RANK_DETAIL) }
                 playAll(context, metas, scope) { route = Route.Player }
             },
-            onBackFromRankDetail = { rankDetailId = null },
+            onBackFromRankDetail = {
+                // 诊断（总管 12-16 Bug2 证据链）：详情 BACK 是否真的被调到、状态是否变化。
+                if (BuildConfig.DEBUG) {
+                    android.util.Log.i(
+                        "KeyWire",
+                        "rank-back detail->list rankDetailId was=${rankDetailId}",
+                    )
+                }
+                rankDetailId = null
+            },
             
             focusTrackKey = lastPlayedKey,
             controller = controller,
@@ -1120,7 +1129,17 @@ private fun TabsRoot(
                             true
                         } else {
                             // 内容区：放行给页面（页面 onBack 逐级退；列表顶页自行回 rail）。
-                            false
+                            // APKSim 实证（v0129 KeyWire）：放行 false 后**没有任何页面
+                            // 节点消费**（LibraryScreen:152 / SettingsScreen:422 的
+                            // onPreviewKeyEvent 都没触发），事件直落 Activity 默认
+                            // onBackPressed → task root finishing（用户按 BACK 直接退出
+                            // App 的真因）。onPreviewKeyEvent 的父先于子遍历在
+                            // preview 阶段对这些页面不生效——改为容器兜底回 rail，
+                            // 页面侧有 onBack 的（榜单详情/搜索/设置/播放列表）仍由
+                            // 各自 onKey 钩子或出口契约处理，语义不冲突。
+                            railFocus = railFocus.backToRail()
+                            runCatching { tabFocusList[railFocus.selectedIndex].requestFocus() }
+                            true
                         }
                     } else {
                         false
@@ -1314,7 +1333,17 @@ private fun TabsRoot(
                             onToplistClick = onToplistClick,
                             onPlayAll = onPlayAllRank,
                             onTrackClick = onPlayTrack,
-                            onBack = onBackFromRankDetail,
+                            // 榜单页 BACK 分级（总管 12-16 Bug2）：详情态 → 回列表
+                            // （rankDetailId 置 null，页面随 state 撤详情）；列表态
+                            // 不做事——容器兜底回 rail（backToRail 幂等）。
+                            // 诊断+回列表走 onBackFromRankDetail（它捕获外层 rankDetailId var，
+                            // lambda 里不能直接给 TabsRoot 的 val 参数赋值——编译错误实证）。
+                            onBack = {
+                                // 日志在调用方打（rankDetailId 是 TabsRoot 的 val 参数，
+                                // 这里读不到它之前的值；was= 由 onBackFromRankDetail 打）。
+                                android.util.Log.i("KeyWire", "rank-back detail->list invoked")
+                                onBackFromRankDetail()
+                            },
                             // 网格出口契约：首行 ↑ / 首列 ← 回 rail 当前项（不触发切页）。
                             onReturnToRail = {
                                 railFocus = railFocus.backToRail()
