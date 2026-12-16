@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +145,12 @@ fun SearchScreen(
     /** Bug1 兜底：锚点不该拿焦点却拿了 → 容器把焦点还回 rail。 */
     onRejectTransfer: () -> Unit = {},
     onFocusPlayerBar: (() -> Unit)? = null,
+    /**
+     * 二级态 BACK 处理器上送（契约：handler 优先于容器回 rail 兜底）。
+     * 焦点在键盘网格或结果列表时上送 `{ 焦点回搜索框; return true }`；
+     * 焦点在搜索框/其它处或离开本页时上送 null（容器走既有回 rail 路径）。
+     */
+    onContentBackHandlerChange: ((() -> Boolean)?) -> Unit = {},
 ) {
     DeviceScaleBox(
         modifier = modifier
@@ -192,6 +199,28 @@ fun SearchScreen(
 
         var platformPickerOpen by remember { mutableStateOf(false) }
         val hasResultList = results.isNotEmpty() && !isLoading && errorMessage == null
+
+        // ---- 契约：真实焦点区判定（不靠静态 zone 猜）→ 二级态时向容器上送 BACK handler ----
+        // 键盘子树 / 结果面板子树各用 onFocusChanged 的 hasFocus 跟踪（父容器 hasFocus 含子树），
+        // 由 resolveSearchFocusZone 合成当前区，再用纯函数 contentBackHandlerFor 产出 handler。
+        var keyboardHasFocus by remember { mutableStateOf(false) }
+        var resultsHasFocus by remember { mutableStateOf(false) }
+        val focusZone = resolveSearchFocusZone(
+            overlayOpen = phoneImportOpen || platformPickerOpen,
+            keyboardHasFocus = keyboardHasFocus,
+            resultsHasFocus = resultsHasFocus,
+        )
+        val onContentBackHandlerChangeLatest by rememberUpdatedState(onContentBackHandlerChange)
+        // 只在区切换时上送（避免每帧换 lambda 触发容器反复写状态）：二级态送 handler，其余送 null。
+        LaunchedEffect(focusZone) {
+            onContentBackHandlerChangeLatest(
+                contentBackHandlerFor(focusZone) { runCatching { fieldFocus.requestFocus() } },
+            )
+        }
+        // 离开本页必须清 null，防止容器残留指向已销毁页面的 handler。
+        DisposableEffect(Unit) {
+            onDispose { onContentBackHandlerChangeLatest(null) }
+        }
 
         Column(
             modifier = Modifier
@@ -259,6 +288,8 @@ fun SearchScreen(
                     modifier = Modifier
                         .weight(0.55f)
                         .fillMaxHeight()
+                        // 真实焦点事实：键盘子树有焦点（hasFocus 含子树）→ 二级态「键盘」。
+                        .onFocusChanged { keyboardHasFocus = it.hasFocus }
                         // BACK 矩阵：键盘 → 收起键盘、回搜索框（Keyboard → ToInput）。
                         // 只处理这一个键，其余方向键一律放行，不吞事件。
                         .onPreviewKeyEvent { event ->
@@ -285,7 +316,11 @@ fun SearchScreen(
                 }
 
                 ResultsPanel(
-                    modifier = Modifier.weight(0.45f).fillMaxSize(),
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxSize()
+                        // 真实焦点事实：结果面板子树有焦点 → 二级态「结果列表」。
+                        .onFocusChanged { resultsHasFocus = it.hasFocus },
                     query = query,
                     results = results,
                     isLoading = isLoading,

@@ -4,6 +4,7 @@ import com.vinylla.tv.designsystem.GlassTokens
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -164,6 +165,43 @@ class SearchContractTest {
                 "$zone 没有明确动作",
             )
         }
+    }
+
+    /**
+     * 0.12.11 真机/APKSim 报「键盘态 BACK 被容器兜底抢去回 rail」。
+     * 修法：二级态（键盘 / 结果列表）由页面向容器上送 handler（先回搜索框），其余上送 null。
+     */
+    @Test
+    fun `真实焦点区决定是否上送 BACK handler`() {
+        // 焦点区由真实焦点事实合成：弹层优先 > 键盘 > 结果 > 其余（搜索框/顶栏/无焦点）
+        assertEquals(SearchFocusZone.Overlay, resolveSearchFocusZone(true, true, true))
+        assertEquals(SearchFocusZone.Keyboard, resolveSearchFocusZone(false, true, false))
+        assertEquals(SearchFocusZone.Results, resolveSearchFocusZone(false, false, true))
+        assertEquals(SearchFocusZone.Input, resolveSearchFocusZone(false, false, false))
+        // 二级态才有 handler
+        assertTrue(needsContentBackHandler(SearchFocusZone.Keyboard))
+        assertTrue(needsContentBackHandler(SearchFocusZone.Results))
+        assertFalse(needsContentBackHandler(SearchFocusZone.Input))
+        assertFalse(needsContentBackHandler(SearchFocusZone.Overlay))
+    }
+
+    @Test
+    fun `二级态 handler 回搜索框并消费 输入档上送 null`() {
+        var moved = 0
+        val keyboardHandler = contentBackHandlerFor(SearchFocusZone.Keyboard) { moved++ }
+        assertTrue(keyboardHandler != null, "键盘区必须上送 handler")
+        assertTrue(keyboardHandler!!.invoke(), "键盘态 BACK 应被页面消费（不回 rail）")
+        assertEquals(1, moved, "必须把焦点移回搜索框")
+
+        val resultsHandler = contentBackHandlerFor(SearchFocusZone.Results) { moved++ }
+        assertTrue(resultsHandler != null, "结果列表必须上送 handler")
+        assertTrue(resultsHandler!!.invoke())
+        assertEquals(2, moved)
+
+        // 搜索框（Input）与弹层（Overlay）上送 null：让容器走既有回 rail / 关弹层路径
+        assertTrue(contentBackHandlerFor(SearchFocusZone.Input) { moved++ } == null)
+        assertTrue(contentBackHandlerFor(SearchFocusZone.Overlay) { moved++ } == null)
+        assertEquals(2, moved, "Input/Overlay 档不得触发移焦点")
     }
 
     @Test

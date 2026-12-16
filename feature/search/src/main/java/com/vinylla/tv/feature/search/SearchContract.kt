@@ -200,6 +200,49 @@ internal fun searchBackAction(zone: SearchFocusZone): SearchBackAction = when (z
 }
 
 /**
+ * 由真实焦点事实推出当前焦点区（不靠静态常量猜）。
+ * - 弹层开着 = [SearchFocusZone.Overlay]；
+ * - 键盘子树有焦点（`hasFocus`）= [SearchFocusZone.Keyboard]；
+ * - 结果面板子树有焦点 = [SearchFocusZone.Results]；
+ * - 其余（搜索框 / 顶栏 chip / 无焦点）= [SearchFocusZone.Input]。
+ */
+internal fun resolveSearchFocusZone(
+    overlayOpen: Boolean,
+    keyboardHasFocus: Boolean,
+    resultsHasFocus: Boolean,
+): SearchFocusZone = when {
+    overlayOpen -> SearchFocusZone.Overlay
+    keyboardHasFocus -> SearchFocusZone.Keyboard
+    resultsHasFocus -> SearchFocusZone.Results
+    else -> SearchFocusZone.Input
+}
+
+/**
+ * 页面是否处于「BACK 应先回搜索框」的二级态：键盘网格 / 结果列表。
+ * 只有这两个区才向容器上送 `onContentBackHandlerChange` 的 handler；
+ * 搜索框（Input）与弹层（Overlay）上送 null，让容器走既有回 rail / 关弹层路径。
+ */
+internal fun needsContentBackHandler(zone: SearchFocusZone): Boolean =
+    zone == SearchFocusZone.Keyboard || zone == SearchFocusZone.Results
+
+/**
+ * 生成上送给容器的 BACK handler：
+ * - 二级态（键盘 / 结果列表）→ `{ 焦点回搜索框; true }`（消费 BACK，不回 rail）；
+ * - 其余 → null（不占用，容器走默认：弹层自己关 / 搜索框回 rail）。
+ */
+internal fun contentBackHandlerFor(
+    zone: SearchFocusZone,
+    moveFocusToInput: () -> Unit,
+): (() -> Boolean)? = if (needsContentBackHandler(zone)) {
+    {
+        moveFocusToInput()
+        true
+    }
+} else {
+    null
+}
+
+/**
  * 旧的「按行宽猜边界」规则已删除：真机上 ↑ 失效的根因是**几何导航找不到目标**
  * （四行键宽不同又居中，上下列不重叠），所以由 [keyboardNavTable] 的显式目标表取代，
  * 首行/末行的跨区块语义在 [com.vinylla.tv.feature.search.applyKeyNav] 里绑定。
